@@ -102,6 +102,9 @@ namespace Koppe.Windows
                     _down.Add(_mainKey);
                     _firstPress = true;
                 }
+                // ここまでの間に、もう離されていることがある。いつ離したかは分からないが、すぐ離したのは確か。
+                // 後から気づいた時刻で数えると、koppe が重いときに「長く押した」と取り違えて、勝手に貼り付けてしまう。
+                if (hook != IntPtr.Zero && !ModifiersDown(_modifiers)) Finish(0);
                 ready.Set();
                 if (hook == IntPtr.Zero) return;
 

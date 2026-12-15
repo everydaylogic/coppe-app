@@ -147,8 +147,30 @@ namespace Koppe.UI
             {
                 if (_mode != Mode.Hidden) return;
                 _keys.Start(_settings.Modifiers, _settings.Key, Environment.TickCount);
+                WarmRest();
                 HidePanel();
             }));
+        }
+
+        /// <summary>
+        /// 編集の画面と右クリックのメニューも、画面の外で一度作っておく。
+        /// 起動して初めて使うときに Windows の部品を読み込むので、ディスクが遅いと数秒固まることがあったため。
+        /// </summary>
+        private void WarmRest()
+        {
+            SetText(BodyBox, "準備");
+            EditView.Visibility = Visibility.Visible;
+            UpdateLayout();
+            EditView.Visibility = Visibility.Collapsed;
+            SetText(BodyBox, "");
+
+            var menu = new ContextMenu { FontFamily = FontFamily };
+            menu.Items.Add(new MenuItem { Header = "準備" });
+            menu.Measure(new Size(300, 300));
+            // メニューを載せる小さな窓。見えないものを出して、すぐ閉じる
+            var popup = new Popup { AllowsTransparency = true, StaysOpen = true, Child = new Border { Width = 1, Height = 1 } };
+            popup.IsOpen = true;
+            popup.IsOpen = false;
         }
 
         // ---- 開く、閉じる ----

@@ -494,6 +494,8 @@ internal static partial class Program
             Ui(() => _box.Text = "");
         });
 
+        Try("重い間に短く押す", TapWhileBusy);
+
         Try("画面の端", () =>
         {
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
@@ -656,6 +658,39 @@ internal static partial class Program
                 if (ms > 250) Console.WriteLine("      [koppe が止まった " + ms + "ms " + DateTime.Now.ToString("HH:mm:ss.fff") + "]");
             }
         }) { IsBackground = true }.Start();
+    }
+
+    /// <summary>中身を渡すのに時間がかかるアプリのまね。</summary>
+    private sealed class SlowData : DataObject
+    {
+        public SlowData(string text) { SetData(DataFormats.UnicodeText, text); }
+        public override object GetData(string format, bool autoConvert) { Thread.Sleep(700); return base.GetData(format, autoConvert); }
+    }
+
+    /// <summary>コピー元の返事が遅くて koppe が待っている間に短く押しても、貼り付けずに開くこと。</summary>
+    private static void TapWhileBusy()
+    {
+        int opened = 0, pasted = 0;
+        string detail = "";
+        for (int i = 0; i < 10; i++)
+        {
+            Copy("重い時の目印");
+            Focus();
+            Ui(() => _box.Text = "");
+            string text = "遅いアプリのコピー" + i;
+            Ui(() => Clipboard.SetDataObject(new SlowData(text), false));
+            Down(ALT); Down('V'); Up('V'); Up(ALT);
+            for (int w = 0; w < 500 && !PanelVisible(); w++) Sleep(10);
+            Sleep(1500);
+            bool open = PanelVisible();
+            if (open) opened++;
+            if (Ui(() => _box.TextLength) > 0) pasted++;
+            detail += open ? "開 " : "閉 ";
+            for (int e = 0; e < 4 && PanelVisible(); e++) { Tap(ESC); Sleep(250); }
+            Sleep(1500);
+        }
+        Console.WriteLine("      重い間に短く押す: " + detail);
+        Report("koppe が重い間に短く押しても、貼り付けずに開く", "10 0", opened + " " + pasted);
     }
 
     private static void Stress()

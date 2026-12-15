@@ -91,6 +91,9 @@ namespace Koppe.Windows
         /// </summary>
         public void Warm()
         {
+            // 暗号化と、同じ内容かどうかの計算も、初回は準備に時間がかかる
+            _store.EncryptImage(new byte[1]);
+            ClipStore.HashBytes(new byte[1]);
             try
             {
                 if (!IsFree()) return;
