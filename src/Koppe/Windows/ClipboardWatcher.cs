@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -29,10 +30,13 @@ namespace Koppe.Windows
         private readonly ClipStore _store;
         private readonly Settings _settings;
         private readonly DispatcherTimer _timer;
-        private int _attempts;
+        private int _waitStart;
 
         /// <summary>履歴に1件入った。</summary>
         public event Action Added;
+
+        /// <summary>コピーを履歴に保存できなかった（ディスクがいっぱいなど）。</summary>
+        public event Action SaveFailed;
 
         private Clip _currentClip;
         private uint _currentSequence;
@@ -51,6 +55,17 @@ namespace Koppe.Windows
             return clip == _currentClip && _currentSequence == Native.GetClipboardSequenceNumber();
         }
 
+        /// <summary>
+        /// 今すぐ使えるか。WPF の Clipboard は、他のアプリが使っていると最大1秒その場で待つ。
+        /// その間は画面が固まるので、先にこれで確かめ、使えなければ時間を置く。
+        /// </summary>
+        public static bool IsFree()
+        {
+            if (!Native.OpenClipboard(IntPtr.Zero)) return false;
+            Native.CloseClipboard();
+            return true;
+        }
+
         /// <summary>WM_CLIPBOARDUPDATE を受け取ったときに呼ぶ。</summary>
         public void OnClipboardChanged()
         {
@@ -63,10 +78,28 @@ namespace Koppe.Windows
             if (_settings.IsExcluded(ProcessName(Native.GetClipboardOwner()))) return;
             if (_settings.IsExcluded(ProcessName(Native.GetForegroundWindow()))) return;
 
-            // 1回のコピーで何度か通知が来るアプリがあるので、少し待ってまとめる
-            _attempts = 0;
+            // 少し待ってから読む。1回のコピーで何度か通知が来るアプリがあるため。
+            // 早く読みすぎると、まだ書き終えていないコピー元のアプリの邪魔をしてしまう（20ミリ秒では実際に起きた）。
+            _waitStart = Environment.TickCount;
             _timer.Interval = TimeSpan.FromMilliseconds(50);
             _timer.Start();
+        }
+
+        /// <summary>
+        /// 読む手順を一度通しておく。初回は準備に時間がかかり、その間に次のコピーがあると、
+        /// 起動して最初の1件を取りこぼすため。読んだ内容は記録しない。
+        /// </summary>
+        public void Warm()
+        {
+            try
+            {
+                if (!IsFree()) return;
+                IDataObject data = Clipboard.GetDataObject();
+                if (data != null && data.GetDataPresent(DataFormats.UnicodeText, true)) ClipText.IsUrl(data.GetData(DataFormats.UnicodeText, true) as string ?? "");
+                data?.GetDataPresent(DataFormats.Bitmap, true);
+                ProcessName(Native.GetForegroundWindow());
+            }
+            catch (ExternalException) { }   // 準備なので、読めなくても構わない
         }
 
         /// <summary>まだ読んでいないコピーがあれば、すぐに読む。コピーした直後に開いても間に合うように。</summary>
@@ -78,6 +111,12 @@ namespace Koppe.Windows
         private void Capture()
         {
             _timer.Stop();
+            int waited = unchecked(Environment.TickCount - _waitStart);
+            if (!IsFree())
+            {
+                if (waited < 10000) Retry(waited < 1000 ? 30 : 200);
+                return;
+            }
             try
             {
                 Read();
@@ -85,14 +124,17 @@ namespace Koppe.Windows
             catch (Exception e) when (e is ExternalException || e is OutOfMemoryException || e is NotSupportedException
                 || e is ArgumentException || e is IOException)
             {
-                // 他のアプリがクリップボードを使っている最中。少し待って読み直す。
-                if (++_attempts < 8)
-                {
-                    _timer.Interval = TimeSpan.FromMilliseconds(100);
-                    _timer.Start();
-                }
-                else Log.Write(e);
+                // 読む直前に他のアプリが使い始めたか、保存に失敗した。少し待ってやり直す。
+                if (waited < 3000) { Retry(200); return; }
+                Log.Write(e);
+                if (e is IOException) SaveFailed?.Invoke();
             }
+        }
+
+        private void Retry(int milliseconds)
+        {
+            _timer.Interval = TimeSpan.FromMilliseconds(milliseconds);
+            _timer.Start();
         }
 
         private void Read()
@@ -131,8 +173,9 @@ namespace Koppe.Windows
             byte[] png = null;
             BitmapSource bitmap = null;
             if (hasPng && data.GetData("PNG", false) is MemoryStream stream) png = stream.ToArray();
-            else
+            if (png == null || !ImageTools.IsPng(png))
             {
+                png = null;
                 BitmapSource source = Clipboard.GetImage();
                 if (source == null) return;
                 // 透明度の情報が壊れて真っ黒や透明になるアプリがあるため、透明度なしに揃える
@@ -155,6 +198,7 @@ namespace Koppe.Windows
             catch (Exception e)
             {
                 Log.Write(e);
+                if (e is IOException) SaveFailed?.Invoke();
             }
             finally
             {
@@ -233,6 +277,12 @@ namespace Koppe.Windows
             var pixels = new byte[stride * source.PixelHeight];
             source.CopyPixels(pixels, stride, 0);
             return source.PixelWidth + "x" + source.PixelHeight + ":" + ClipStore.HashBytes(pixels);
+        }
+
+        public static bool IsPng(byte[] data)
+        {
+            byte[] signature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+            return data.Length > 24 && signature.SequenceEqual(data.Take(8));
         }
 
         public static byte[] ToPng(BitmapSource bitmap)

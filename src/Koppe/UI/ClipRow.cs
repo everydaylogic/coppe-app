@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Windows.Media;
 using Koppe.Core;
 using Koppe.Windows;
@@ -72,7 +74,7 @@ namespace Koppe.UI
 
                 default:
                     List<string> lines = ClipText.PreviewLines(Clip.Text, 2);
-                    _primary = lines.Count > 0 ? lines[0] : "";
+                    _primary = lines.Count > 0 && lines[0].Any(IsVisible) ? lines[0] : "（目に見えない文字）";
                     if (lines.Count > 1) _secondary = lines[1];
                     break;
             }
@@ -100,6 +102,11 @@ namespace Koppe.UI
             if (time.Date == now.Date) return clock;
             if (time.Date == now.Date.AddDays(-1)) return "昨日 " + clock;
             return time.Month + "/" + time.Day + " " + clock;
+        }
+
+        private static bool IsVisible(char c)
+        {
+            return CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format;
         }
 
         private static string FileName(string path)

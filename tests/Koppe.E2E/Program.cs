@@ -12,9 +12,10 @@ using System.Windows.Automation;
 using System.Windows.Forms;
 
 // 本物の koppe.exe を動かし、実際のキー入力とクリップボードで確かめる。
-// 使い方: Koppe.E2E.exe <koppe.exe> <画面を保存するフォルダ>
+// 使い方: Koppe.E2E.exe <koppe.exe> <画面を保存するフォルダ> [場面]
+// 場面を省くと基本の動作だけを確かめる。ほかの場面は Scenarios.cs にある。
 // 実行中はキーボードとクリップボードを占有するので、普段使いのPCでは動かさないこと。
-internal static class Program
+internal static partial class Program
 {
     private const int ALT = 0x12, CTRL = 0x11, SHIFT = 0x10, ENTER = 0x0D, TAB = 0x09, ESC = 0x1B, DOWN = 0x28;
 
@@ -33,10 +34,17 @@ internal static class Program
         Directory.CreateDirectory(_shots);
 
         StartForm();
+        WatchFront();
         try
         {
-            StartKoppe();
-            Run();
+            string suite = args.Length > 2 ? args[2] : "";
+            if (suite == "")
+            {
+                Focus();    // 起動直後の Windows で開いたままの「検索」などをどける
+                StartKoppe();
+                Run();
+            }
+            else RunSuite(suite);
         }
         catch (Exception e)
         {
@@ -47,6 +55,7 @@ internal static class Program
         finally
         {
             foreach (int k in new[] { ALT, CTRL, SHIFT }) Up(k);
+            Ui(() => { UnhookWinEvent(_frontHook); });     // 終わる途中で呼ばれると落ちる
             try { if (!_koppe.HasExited) _koppe.Kill(); } catch (InvalidOperationException) { }
         }
 
@@ -66,10 +75,18 @@ internal static class Program
         Shot("welcome");
         Check("初めて起動するとパネルが出る", true, () => welcomed);
 
-        Copy("りんご");
-        Copy("みかん");
-        Copy("https://example.com/access");
-        Copy("ぶどう");
+        // 初めての起動の直後は遅いことがあるので、記録されるまでの時間も測る
+        string history = Path.Combine(_data, "history.dat");
+        long Size() => File.Exists(history) ? new FileInfo(history).Length : 0;
+        foreach (string text in new[] { "りんご", "みかん", "https://example.com/access", "ぶどう" })
+        {
+            long size = Size();
+            Stopwatch time = Stopwatch.StartNew();
+            Ui(() => Clipboard.SetDataObject(text, true, 10, 50));
+            while (Size() == size && time.ElapsedMilliseconds < 10000) Sleep(5);
+            Console.WriteLine("      コピーが記録されるまで " + time.ElapsedMilliseconds + "ms");
+            Sleep(250);
+        }
 
         // Alt+V、V、離す → 2つ目が貼り付く
         Check("2つ目を選んで離すと貼り付く", "https://example.com/access", () =>
@@ -116,6 +133,8 @@ internal static class Program
         {
             Down(ALT); Tap('V'); WaitPanel(true); Sleep(300); Tap(ESC); Sleep(200); Up(ALT);
         });
+
+        Report("閉じた後に、Vが押されたままの扱いにならない", "", StuckKeys());
 
         // 短く押す → 開いたまま → 検索して Enter
         Check("短く押すと開いたままになり検索して貼れる", "りんご", () =>
@@ -535,6 +554,7 @@ internal static class Program
             _form.Controls.Add(menu);
             _form.MainMenuStrip = menu;
             _form.Shown += (s, e) => ready.Set();
+            _form.FormClosing += (s, e) => { e.Cancel = true; Console.WriteLine("      Alt+F4 がテストの窓に届いた: " + Fronts()); };
             Application.Run(_form);
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
@@ -542,37 +562,88 @@ internal static class Program
         ready.WaitOne();
     }
 
+    // 前面のウィンドウが変わった記録。失敗したとき、ほかの画面に割り込まれたのかどうかを見分ける
+    private delegate void WinEvent(IntPtr hook, uint e, IntPtr hwnd, int obj, int child, uint thread, uint time);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEvent proc, uint pid, uint tid, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] private static extern uint WindowPid(IntPtr hwnd, out uint pid);
+    private static readonly List<string> _fronts = new List<string>();
+    private static readonly WinEvent _onFront = (hook, e, hwnd, obj, child, thread, time) =>
+    {
+        string name = "?";
+        try { WindowPid(hwnd, out uint pid); name = Process.GetProcessById((int)pid).ProcessName; } catch { }
+        lock (_fronts) _fronts.Add(DateTime.Now.ToString("ss.fff") + " " + name);
+    };
+
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    private static IntPtr _frontHook;
+    private static void WatchFront() => Ui(() => { _frontHook = SetWinEventHook(3, 3, IntPtr.Zero, _onFront, 0, 0, 0); });
+
+    /// <summary>koppe とテスト自身のほかに、前面へ割り込んできたものがあるか。</summary>
+    private static bool Interrupted(int from)
+    {
+        lock (_fronts) return _fronts.Skip(from).Any(x => !x.EndsWith(" koppe") && !x.EndsWith(" Koppe.E2E"));
+    }
+
+    /// <summary>
+    /// 検証用のマシンでは OneDrive の案内などが途中で前面に出てくる。
+    /// うまくいかず、しかも割り込みがあったときだけ、2回までやり直す。
+    /// </summary>
+    private static object Attempt(string name, object expected, Func<object> act)
+    {
+        for (int i = 0; ; i++)
+        {
+            Focus();
+            int from; lock (_fronts) from = _fronts.Count;
+            object actual = act();
+            if (Equals(expected, actual) || i == 2 || !Interrupted(from)) return actual;
+            Console.WriteLine("      割り込みがあったのでやり直す: " + name + "（" + actual + "） " + Fronts());
+            foreach (int k in new[] { ALT, CTRL, SHIFT }) Up(k);
+            if (PanelVisible()) { Tap(ESC); Tap(ESC); Sleep(300); }
+            Sleep(1000);
+        }
+    }
+
+    private static string Fronts()
+    {
+        lock (_fronts) return DateTime.Now.ToString("ss.fff") + " まで: " + string.Join(" → ", _fronts.Skip(Math.Max(0, _fronts.Count - 8)));
+    }
+
     private static void StartKoppe()
     {
+        Stopwatch time = Stopwatch.StartNew();
         _koppe = Process.Start(new ProcessStartInfo(_exe, "--data \"" + _data + "\"") { UseShellExecute = false });
         for (int i = 0; i < 100 && FindWindow(null, "koppe パネル") == IntPtr.Zero; i++)
         {
             Sleep(100);
             if (_koppe.HasExited) throw new Exception("koppe が終了した: " + _koppe.ExitCode);
         }
+        // 準備が終わって、返事ができるようになるまで待つ
+        SendMessageTimeout(FindWindow(null, "koppe パネル"), 0, IntPtr.Zero, IntPtr.Zero, 0, 20000, out _);
+        Console.WriteLine("      起動にかかった時間 " + time.ElapsedMilliseconds + "ms");
         Sleep(2500);
     }
 
     /// <summary>入力欄を空にして act を行い、貼り付いた文字を確かめる。</summary>
     private static void Check(string name, string expected, Action act)
     {
-        Focus();
-        Ui(() => _box.Text = "");
-        act();
-        string actual = null;
-        for (int i = 0; i < 20; i++)
+        Report(name, expected, Attempt(name, expected, () =>
         {
-            Sleep(100);
-            actual = Ui(() => _box.Text);
-            if (actual == expected && i >= 4) break;
-        }
-        Report(name, expected, actual);
+            Ui(() => _box.Text = "");
+            act();
+            string actual = null;
+            for (int i = 0; i < 20; i++)
+            {
+                Sleep(100);
+                actual = Ui(() => _box.Text);
+                if (actual == expected && i >= 4) break;
+            }
+            return actual;
+        }));
     }
 
     private static void Check<T>(string name, T expected, Func<T> act)
     {
-        Focus();
-        Report(name, expected, act());
+        Report(name, expected, Attempt(name, expected, () => act()));
     }
 
     private static void Report(string name, object expected, object actual)
@@ -581,6 +652,7 @@ internal static class Program
         Console.WriteLine((ok ? "ok    " : "FAIL  ") + name + (ok ? "" : "\n      期待: " + expected + "\n      実際: " + actual));
         if (ok) return;
         _failed++;
+        Console.WriteLine("      前面の移り変わり " + Fronts());
         Shot("fail");
         foreach (int k in new[] { ALT, CTRL, SHIFT }) Up(k);
         if (PanelVisible()) { Tap(ESC); Tap(ESC); Sleep(300); }
@@ -591,7 +663,12 @@ internal static class Program
         SendInput(1, new[] { new INPUT() }, Marshal.SizeOf(typeof(INPUT)));     // 前面に出す許可を得る
         Ui(() => { SetForegroundWindow(_form.Handle); _form.Activate(); _box.Focus(); });
         Sleep(250);
-        if (GetForegroundWindow() != Ui(() => _form.Handle)) Console.WriteLine("      注意: 貼り付け先が前面になっていない");
+        if (GetForegroundWindow() == Ui(() => _form.Handle)) return;
+        string other = Title();
+        Click(Ui(() => _form.Left) + 200, Ui(() => _form.Top) + 12);
+        Sleep(300);
+        bool back = GetForegroundWindow() == Ui(() => _form.Handle);
+        Console.WriteLine("      注意: 「" + other + "」が前面にあった。" + (back ? "戻した" : "戻せない"));
     }
 
     private static void Copy(string text)

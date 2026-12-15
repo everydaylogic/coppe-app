@@ -69,6 +69,7 @@ namespace Koppe.Windows
             private volatile bool _finished;
             private volatile uint _threadId;
             private volatile int _lastEvent;
+            private bool _firstPress;       // 呼び出しに使ったキーが、まだ押されたまま
 
             public Session(HoldKeyboard owner, int modifiers, int mainKey, int startTick)
             {
@@ -96,7 +97,11 @@ namespace Koppe.Windows
                 _threadId = Native.GetCurrentThreadId();
                 IntPtr hook = Native.SetWindowsHookEx(WH_KEYBOARD_LL, _proc, Native.GetModuleHandle(null), 0);
                 // 呼び出しに使ったキーは、ふつうまだ押されている。素早く離されていれば数えない。
-                if (KeySender.IsDown(_mainKey)) _down.Add(_mainKey);
+                if (KeySender.IsDown(_mainKey))
+                {
+                    _down.Add(_mainKey);
+                    _firstPress = true;
+                }
                 ready.Set();
                 if (hook == IntPtr.Zero) return;
 
@@ -167,6 +172,16 @@ namespace Koppe.Windows
                 bool down = wParam == (IntPtr)Native.WM_KEYDOWN || wParam == (IntPtr)Native.WM_SYSKEYDOWN;
 
                 bool pass = info.dwExtraInfo == KeySender.Marker;
+
+                if (!pass && !down && vk == _mainKey && _firstPress)
+                {
+                    // 最初に押したことは Windows も知っている。離したことも伝えないと、
+                    // 他のアプリからは、このキーがずっと押されたままに見えてしまう。
+                    _firstPress = false;
+                    _down.Remove(vk);
+                    if (_finished && _down.Count == 0) Native.PostThreadMessage(_threadId, WM_FINISHED, IntPtr.Zero, IntPtr.Zero);
+                    return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+                }
 
                 if (_finished)
                 {

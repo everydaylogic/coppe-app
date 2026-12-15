@@ -1,0 +1,101 @@
+name: いろいろな場面の検証
+
+# 時間がかかるので、verify ブランチに送ったときと、手動のときだけ動かす
+on:
+  push:
+    branches: [verify]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [odd, trouble, stress, apps, ime, password]
+        os: [windows-latest]
+        include:
+          - suite: ''
+            os: windows-11-arm
+    name: ${{ matrix.suite || 'win11' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      KOPPE_LOG_SHOTS: 1
+      KOPPE_TOOLS: ${{ github.workspace }}\tests\apps
+      KOPPE_KDBX: ${{ github.workspace }}\test.kdbx
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ビルド
+        run: |
+          dotnet build src/Koppe -c Release -o publish
+          dotnet build tests/Koppe.E2E -c Release -o e2e
+
+      - name: Windows 11 の初期設定の画面などを閉じる
+        if: matrix.os == 'windows-11-arm'
+        run: |
+          New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Force | New-ItemProperty -Name DisablePrivacyExperience -Value 1 -PropertyType DWord -Force | Out-Null
+          for ($i = 0; $i -lt 12; $i++) {
+            $shown = Get-Process | Where-Object MainWindowTitle | Select-Object -ExpandProperty ProcessName
+            "$i : $shown"
+            Stop-Process -Name WWAHost, WebExperienceHostApp, UserOOBEBroker, wsl, WindowsTerminal -Force -ErrorAction SilentlyContinue
+            Get-Process | Where-Object { $_.ProcessName -like '*OOBE*' -or $_.ProcessName -like '*ExperienceHost*' } | ForEach-Object { $_.ProcessName; Stop-Process $_ -Force -ErrorAction SilentlyContinue }
+            Start-Sleep 5
+          }
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
+          exit 0
+
+      - name: 相手のアプリを用意
+        if: matrix.suite == 'apps'
+        run: |
+          pip install -q PySide6-Essentials
+          choco install libreoffice-fresh -y --no-progress | Select-Object -Last 3
+          cd tests/apps
+          npm init -y | Out-Null
+          npm install --no-save electron@latest
+          node node_modules/electron/install.js
+          Get-ChildItem node_modules/electron/dist/electron.exe
+
+      - name: 日本語入力を用意
+        if: matrix.suite == 'ime'
+        shell: powershell
+        run: |
+          function Tips { Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\CTF\TIP' | ForEach-Object {
+            $c = $_.PSChildName; $k = Join-Path $_.PSPath 'LanguageProfile\0x00000411'
+            if (Test-Path $k) { Get-ChildItem $k | ForEach-Object { '0411:' + $c + $_.PSChildName } } } }
+          'before'; Tips
+          choco install googlejapaneseinput -y --no-progress --ignore-checksums | Select-Object -Last 5
+          'after'; $tips = @(Tips); $tips
+          $l = New-WinUserLanguageList ja-JP
+          $l[0].InputMethodTips.Clear()
+          $google = $tips | Where-Object { $_ -like '*D5A86FD5*' }
+          if ($google) { $l[0].InputMethodTips.Add(@($google)[0]) } else { $l[0].InputMethodTips.Add($tips[0]) }
+          Set-WinUserLanguageList $l -Force
+          Set-WinDefaultInputMethodOverride -InputTip $l[0].InputMethodTips[0]
+          Get-WinUserLanguageList
+
+      - name: パスワード管理アプリを用意
+        if: matrix.suite == 'password'
+        shell: bash
+        run: |
+          choco install keepass keepassxc -y --no-progress | tail -3
+          X="/c/Program Files/KeePassXC/keepassxc-cli.exe"
+          mkdir -p "$APPDATA/KeePass" "$APPDATA/KeePassXC"
+          # 初回の「更新を確認しますか」を出さない
+          echo '<?xml version="1.0" encoding="utf-8"?><Configuration><Application><Start><CheckForUpdate>false</CheckForUpdate><CheckForUpdateConfigured>true</CheckForUpdateConfigured></Start></Application></Configuration>' > "$APPDATA/KeePass/KeePass.config.xml"
+          printf '[General]\nUpdateCheckMessageShown=true\n[GUI]\nCheckForUpdates=false\n' > "$APPDATA/KeePassXC/keepassxc.ini"
+          printf 'master\nmaster\n' | "$X" db-create --set-password test.kdbx
+          printf 'master\nhimitsu-Passw0rd\n' | "$X" add -u user -p test.kdbx entry1
+          printf 'master\n' | "$X" ls test.kdbx
+
+      - name: 検証
+        run: |
+          # Windows 11 のマシンでは、OneDrive や WSL の案内が途中で前面に出てくるので、出たら閉じる
+          if ('${{ matrix.os }}' -eq 'windows-11-arm') {
+            Start-Process powershell -WindowStyle Hidden -ArgumentList '-Command "while (1) { Stop-Process -Name wsl, wslservice, WindowsTerminal, OneDrive, OneDriveSetup -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 }"'
+          }
+          ./e2e/Koppe.E2E.exe publish/koppe.exe shots ${{ matrix.suite }}
+          exit $LASTEXITCODE

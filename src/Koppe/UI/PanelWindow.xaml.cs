@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -42,16 +43,18 @@ namespace Koppe.UI
         private readonly Action<string, string> _notify;
         private readonly Action _openSettings;
         private readonly HoldKeyboard _keys;
-        private readonly DispatcherTimer _frontWatch;
+        private readonly DispatcherTimer _frontWatch, _searchTimer;
         private readonly IntPtr _hwnd;
 
         private Mode _mode = Mode.Hidden;
         private IntPtr _target;
-        private bool _targetRefusesInput;
+        private bool _targetRefusesInput, _targetIsDesktop;
+        private bool? _targetImeOn;
+        private bool _composing, _searchWaiting;
         private bool _usedKey;
         private int _frontTries;
         private int _openedTick, _lostFocusTick, _viewTick;
-        private bool _dialogOpen;
+        private bool _dialogOpen, _wasFront;
         private ContextMenu _menu;
         private object _pressedRow;
         private Point? _mouseAtOpen;
@@ -90,6 +93,8 @@ namespace Koppe.UI
 
             _frontWatch = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
             _frontWatch.Tick += (s, e) => CheckFront();
+            _searchTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
+            _searchTimer.Tick += (s, e) => SearchNow();
             Deactivated += (s, e) =>
             {
                 if (_mode != Mode.Open || _dialogOpen) return;
@@ -103,9 +108,17 @@ namespace Koppe.UI
                 Dispatcher.BeginInvoke(new Action(CloseAndReturn));
             };
             // 日本語を変換している間も「検索」の文字が重ならないようにする
-            TextCompositionManager.AddPreviewTextInputStartHandler(SearchBox, (s, e) => SearchHint.Visibility = Visibility.Collapsed);
+            TextCompositionManager.AddPreviewTextInputStartHandler(SearchBox, (s, e) =>
+            {
+                _composing = true;
+                SearchHint.Visibility = Visibility.Collapsed;
+            });
             TextCompositionManager.AddPreviewTextInputHandler(SearchBox, (s, e) =>
-                Dispatcher.BeginInvoke(new Action(UpdateSearchHint)));
+            {
+                _composing = false;
+                Dispatcher.BeginInvoke(new Action(UpdateSearchHint));
+                SearchLater();
+            });
             PreviewKeyDown += OnPreviewKeyDown;
             PreviewKeyUp += (s, e) => { if (IsAltKey(e)) e.Handled = true; };
         }
@@ -117,7 +130,16 @@ namespace Koppe.UI
             UpdateHints();
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, -32000, -32000, PanelWidth, PanelHeight, Native.SWP_NOACTIVATE);
             Show();
-            ForegroundWindow.GetCaret(ForegroundWindow.GetTarget());
+            UpdateLayout();
+            // 見つからないときの表示も一度通しておく
+            _loading = true;
+            SearchBox.Text = "\u0001";
+            Reload(ClipFilter.All);
+            UpdateLayout();
+            SearchBox.Text = "";
+            Reload(ClipFilter.All);
+            _loading = false;
+            ForegroundWindow.GetCaret(ForegroundWindow.GetTarget(), out _);
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
                 if (_mode != Mode.Hidden) return;
@@ -139,12 +161,14 @@ namespace Koppe.UI
 
             _target = ForegroundWindow.GetTarget();
             _targetRefusesInput = ForegroundWindow.RefusesInput(_target);
+            _targetIsDesktop = ForegroundWindow.IsDesktop(_target);
+            _targetImeOn = ImeState.IsOn(_target);
             _mode = Mode.Hold;
             _usedKey = false;
             _keys.Start(_settings.Modifiers, _settings.Key, tick);
             KeySender.SendNeutralKey();
             _watcher.Flush();
-            ShowList(ForegroundWindow.GetCaret(_target));
+            ShowList(ForegroundWindow.GetCaret(_target, out Anchor kind), kind);
             // 管理者として動くアプリの上では、押している間のキーを受け取れない。前面に出して選べるようにする。
             if (_targetRefusesInput) KeepOpen();
         }
@@ -165,14 +189,15 @@ namespace Koppe.UI
             if (_mode == Mode.Edit) { ForegroundWindow.Activate(_hwnd); return; }
             HidePanel();
             _target = IntPtr.Zero;
-            _targetRefusesInput = false;
+            _targetRefusesInput = _targetIsDesktop = false;
+            _targetImeOn = null;
             _mode = Mode.Hold;
             _watcher.Flush();
-            ShowList(ForegroundWindow.GetCaret(IntPtr.Zero));
+            ShowList(ForegroundWindow.GetCaret(IntPtr.Zero, out Anchor kind), kind);
             KeepOpen();
         }
 
-        private void ShowList(Native.RECT anchor)
+        private void ShowList(Native.RECT anchor, Anchor kind)
         {
             SetActivatable(false);
             EditView.Visibility = Visibility.Collapsed;
@@ -180,6 +205,7 @@ namespace Koppe.UI
             _loading = true;
             SearchBox.Text = "";
             TabAll.IsChecked = true;
+            _composing = _searchWaiting = false;
             _loading = false;
             _folder = null;
             _openedTick = _viewTick = Environment.TickCount;
@@ -187,10 +213,10 @@ namespace Koppe.UI
             Items.Tag = null;
             Reload(ClipFilter.All);
             UpdateHints();
-            Place(anchor);
+            Place(anchor, kind);
         }
 
-        private void Place(Native.RECT anchor)
+        private void Place(Native.RECT anchor, Anchor kind)
         {
             IntPtr monitor = Native.MonitorFromPoint(new Native.POINT { X = anchor.Left, Y = anchor.Bottom }, 2);
             var info = new Native.MONITORINFO { cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO)) };
@@ -201,9 +227,15 @@ namespace Koppe.UI
 
             int x = Math.Max(info.rcWork.Left, Math.Min(anchor.Left, info.rcWork.Right - width));
             int y;
-            if (below >= height) y = anchor.Bottom + gap;
+            if (kind == Anchor.Center)
+            {
+                height = Math.Min(height, info.rcWork.Bottom - info.rcWork.Top);
+                x = Math.Max(info.rcWork.Left, Math.Min(anchor.Left - width / 2, info.rcWork.Right - width));
+                y = Math.Max(info.rcWork.Top, Math.Min(anchor.Top - height / 2, info.rcWork.Bottom - height));
+            }
+            else if (below >= height) y = anchor.Bottom + gap;
             else if (above >= height) y = anchor.Top - gap - height;
-            else if (_target != IntPtr.Zero && Math.Max(below, above) >= PanelMinHeight * scale)
+            else if (kind == Anchor.Caret && Math.Max(below, above) >= PanelMinHeight * scale)
             {
                 // どちらにも入りきらなければ、書いている文字を隠さないよう、広いほうに合わせて縮める
                 height = Math.Max(below, above);
@@ -230,19 +262,32 @@ namespace Koppe.UI
             SearchRow.Visibility = Visibility.Visible;
             UpdateHints();
             FocusField(SearchBox);
+            FollowIme();
+        }
+
+        /// <summary>日本語を書いている途中に開いたら検索や編集も日本語で、そうでなければ英数で始める。</summary>
+        private void FollowIme()
+        {
+            if (_targetImeOn == null) return;
+            InputMethod.Current.ImeState = _targetImeOn.Value ? InputMethodState.On : InputMethodState.Off;
+            if (!_targetImeOn.Value) return;
+            InputMethod.Current.ImeConversionMode = ImeConversionModeValues.Native | ImeConversionModeValues.FullShape | ImeConversionModeValues.Roman;
         }
 
         /// <summary>
         /// Windows が前面への切り替えを断ることがある。少しの間やり直し、
         /// それでもだめなら、操作できないパネルを残さないように閉じる。
+        /// 前面になった後も見張る。Deactivated の知らせが来ないまま、別のウィンドウに移ることがあるため。
         /// </summary>
         private void CheckFront()
         {
             if ((_mode != Mode.Open && _mode != Mode.Edit) || _dialogOpen) { _frontWatch.Stop(); return; }
-            if (Native.GetForegroundWindow() == _hwnd) { _frontWatch.Stop(); return; }
-            if (++_frontTries <= 5) { ForegroundWindow.Activate(_hwnd); return; }
+            if (Native.GetForegroundWindow() == _hwnd) { _wasFront = true; return; }
+            if (!_wasFront && ++_frontTries <= 5) { ForegroundWindow.Activate(_hwnd); return; }
             _frontWatch.Stop();
-            if (_mode == Mode.Open) HidePanel();
+            if (_mode != Mode.Open) return;
+            _lostFocusTick = Environment.TickCount;
+            HidePanel();
         }
 
         private void ActivatePanel()
@@ -251,6 +296,7 @@ namespace Koppe.UI
             ForegroundWindow.Activate(_hwnd);
             Activate();
             _frontTries = 0;
+            _wasFront = false;
             _frontWatch.Start();
         }
 
@@ -298,7 +344,10 @@ namespace Koppe.UI
             if (snippets) BuildFolderChips();
             FolderRow.Visibility = snippets ? Visibility.Visible : Visibility.Collapsed;
 
+            _searchWaiting = false;
             string query = SearchBox.Text;
+            // 「みかn」のような打ちかけのローマ字は、まだ探す言葉に入れない
+            if (_composing) query = query.TrimEnd(HalfTyped);
             string[] terms = ClipText.Terms(query);
             _rows = new List<ClipRow>();
             int number = 0, pins = 0;
@@ -328,6 +377,9 @@ namespace Koppe.UI
             if (keep == null) ScrollTo(Math.Max(0, index - 2));     // ピン留めは2件だけ見せ、残りは上に隠す
             Select(index);
         }
+
+        private static readonly char[] HalfTyped = Enumerable.Range(0, 26)
+            .SelectMany(i => new[] { (char)('a' + i), (char)('ａ' + i), (char)('A' + i), (char)('Ａ' + i) }).ToArray();
 
         private void ScrollTo(int row)
         {
@@ -408,7 +460,7 @@ namespace Koppe.UI
             MenuButton.Visibility = !hold && clip != null ? Visibility.Visible : Visibility.Collapsed;
             OpenButton.Visibility = clip != null && clip.Kind == ClipKind.Url ? Visibility.Visible : Visibility.Collapsed;
             PasteHint.Text = clip == null ? ""
-                : hold ? "離すと貼り付け"
+                : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
                 : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
         }
 
@@ -427,7 +479,8 @@ namespace Koppe.UI
         private static bool CanEdit(Clip clip) => IsText(clip) && clip.Text.Length <= MaxEditLength;
 
         /// <summary>キーを送れる相手がいないので、クリップボードに入れるだけにする。</summary>
-        private bool CopyOnly => _target == IntPtr.Zero || _targetRefusesInput;
+        private bool CopyOnly => _target == IntPtr.Zero || _targetRefusesInput
+            || (_targetIsDesktop && Selected?.Kind != ClipKind.Files);
 
         // ---- Alt を押している間の操作 ----
 
@@ -521,6 +574,7 @@ namespace Koppe.UI
             }
 
             if (_mode != Mode.Open) return;
+            SearchNow();
             switch (e.Key)
             {
                 case Key.Down: Move(1); break;
@@ -564,7 +618,28 @@ namespace Koppe.UI
         private void OnSearchChanged(object sender, TextChangedEventArgs e)
         {
             UpdateSearchHint();
-            if (!_loading && _store != null) Reload(_filter);
+            if (!_loading && _store != null) SearchLater();
+        }
+
+        /// <summary>
+        /// たまっているキーを先に処理してから、一覧を作り直す。
+        /// 日本語の変換中は、さらに手が止まるのを待つ。一覧を作っている間に次のキーが来ると、
+        /// 変換が勝手に確定されてしまうことがあるため。
+        /// </summary>
+        private void SearchLater()
+        {
+            _searchWaiting = true;
+            _searchTimer.Stop();
+            _searchTimer.Interval = TimeSpan.FromMilliseconds(_composing ? 250 : 0);
+            _searchTimer.Start();
+        }
+
+        /// <summary>待っている検索があれば、今すぐ行う。打った直後の Enter や矢印が、古い一覧に効かないように。</summary>
+        private void SearchNow()
+        {
+            _searchTimer.Stop();
+            if (_searchWaiting && _mode == Mode.Open) Reload(_filter);
+            _searchWaiting = false;
         }
 
         private void OnItemsMouseMove(object sender, MouseEventArgs e)
@@ -667,10 +742,14 @@ namespace Koppe.UI
         {
             IntPtr target = _target;
             bool refuses = _targetRefusesInput;
+            if (_targetIsDesktop && clip.Kind != ClipKind.Files) target = IntPtr.Zero;
             bool alreadyThere = _watcher.IsCurrent(clip);
             HidePanel();
             try
             {
+                // 他のアプリが使っていれば、固まらずに少し待つ
+                for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
+
                 // 今クリップボードにあるものなら置き直さない。書式も元のまま貼り付けられる。
                 if (!alreadyThere && !ClipboardWriter.Set(clip, _store))
                 {
@@ -793,6 +872,7 @@ namespace Koppe.UI
 
             ActivatePanel();
             FocusField(image ? TitleBox : BodyBox);
+            FollowIme();
             BodyBox.CaretIndex = BodyBox.Text.Length;
         }
 

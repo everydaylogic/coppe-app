@@ -8,6 +8,12 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <!-- 履歴に何が残ったかを、保存されたファイルから直接確かめるため -->
+    <Compile Include="../../src/Koppe/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="../../src/Koppe/Windows/DataKey.cs;../../src/Koppe/Windows/Log.cs" LinkBase="Windows" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Security" />
     <Reference Include="UIAutomationClient" />
     <Reference Include="UIAutomationTypes" />
     <Reference Include="WindowsBase" />

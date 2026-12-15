@@ -39,7 +39,7 @@ namespace Koppe.Core
                 {
                     space = sb.Length > 0;
                 }
-                else if (sb.Length < maxLength)
+                else if (sb.Length < maxLength || (sb.Length == maxLength && char.IsLowSurrogate(text[i])))   // 絵文字を半分に切らない
                 {
                     if (space) sb.Append(' ');
                     space = false;

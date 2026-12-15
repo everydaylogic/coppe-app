@@ -6,10 +6,18 @@ using Accessibility;
 
 namespace Koppe.Windows
 {
+    /// <summary>パネルを出す目安にする点が、何の位置か。</summary>
+    internal enum Anchor
+    {
+        Caret,      // 文字カーソル
+        Mouse,
+        Center,     // 使っているウィンドウの中央
+    }
+
     /// <summary>今使っているウィンドウと、その中の文字カーソルの位置。</summary>
     internal static class ForegroundWindow
     {
-        /// <summary>貼り付け先になるウィンドウ。デスクトップやタスクバーなら IntPtr.Zero。</summary>
+        /// <summary>貼り付け先になるウィンドウ。タスクバーなら IntPtr.Zero。</summary>
         public static IntPtr GetTarget()
         {
             IntPtr hwnd = Native.GetForegroundWindow();
@@ -18,8 +26,6 @@ namespace Koppe.Windows
             Native.GetClassName(hwnd, name, name.Capacity);
             switch (name.ToString())
             {
-                case "Progman":
-                case "WorkerW":
                 case "Shell_TrayWnd":
                 case "Shell_SecondaryTrayWnd":
                 case "NotifyIconOverflowWindow":
@@ -27,6 +33,14 @@ namespace Koppe.Windows
                     return IntPtr.Zero;
             }
             return hwnd;
+        }
+
+        /// <summary>デスクトップか。ファイルは貼れるが、文字や画像は貼れない。</summary>
+        public static bool IsDesktop(IntPtr hwnd)
+        {
+            var name = new StringBuilder(256);
+            Native.GetClassName(hwnd, name, name.Capacity);
+            return name.ToString() == "Progman" || name.ToString() == "WorkerW";
         }
 
         public static bool Activate(IntPtr hwnd)
@@ -99,8 +113,9 @@ namespace Koppe.Windows
         /// 文字カーソルの位置を画面の座標で返す。分からなければマウスの位置。
         /// マウスが別のウィンドウの上にあるときは、使っているウィンドウの中央。
         /// </summary>
-        public static Native.RECT GetCaret(IntPtr hwnd)
+        public static Native.RECT GetCaret(IntPtr hwnd, out Anchor kind)
         {
+            kind = Anchor.Caret;
             Native.RECT window = default(Native.RECT);
             bool hasWindow = hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out window);
             if (hasWindow)
@@ -129,9 +144,19 @@ namespace Koppe.Windows
             }
 
             Native.GetCursorPos(out Native.POINT p);
-            if (hasWindow && !Contains(window, p.X, p.Y))
+            kind = hasWindow && !Contains(window, p.X, p.Y) ? Anchor.Center : Anchor.Mouse;
+            if (kind == Anchor.Center)
                 p = new Native.POINT { X = (window.Left + window.Right) / 2, Y = (window.Top + window.Bottom) / 2 };
             return new Native.RECT { Left = p.X, Top = p.Y, Right = p.X, Bottom = p.Y };
+        }
+
+        /// <summary>そのウィンドウの中で、今キー入力を受け取っている部品。</summary>
+        public static IntPtr FocusIn(IntPtr hwnd)
+        {
+            var info = new Native.GUITHREADINFO();
+            info.cbSize = Marshal.SizeOf(info);
+            uint thread = Native.GetWindowThreadProcessId(hwnd, out _);
+            return Native.GetGUIThreadInfo(thread, ref info) && info.hwndFocus != IntPtr.Zero ? info.hwndFocus : hwnd;
         }
 
         private static bool Contains(Native.RECT r, int x, int y)

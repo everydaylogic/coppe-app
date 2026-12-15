@@ -26,6 +26,7 @@ namespace Koppe
         private TrayIcon _tray;
         private PanelWindow _panel;
         private SettingsWindow _settingsWindow;
+        private DateTime? _saveFailedAt;
 
         private string SettingsPath => Path.Combine(_directory, "settings.ini");
 
@@ -94,8 +95,10 @@ namespace Koppe
             _tray.MenuRequested += OnMenu;
 
             _watcher = new ClipboardWatcher(_store, _settings, Dispatcher);
+            _watcher.SaveFailed += OnSaveFailed;
             _panel = new PanelWindow(_store, _settings, _watcher, _tray.Notify, OpenSettings);
             _panel.Warm();
+            _watcher.Warm();
 
             if (!Native.AddClipboardFormatListener(_messages.Handle)) throw new InvalidOperationException("コピーを見張れませんでした");
             bool ready = RegisterHotkey();
@@ -119,6 +122,14 @@ namespace Koppe
             var purge = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromHours(1) };
             purge.Tick += (s, a) => Purge();
             purge.Start();
+        }
+
+        private void OnSaveFailed()
+        {
+            // コピーのたびに出るとうるさいので、10分に1回まで
+            if (_saveFailedAt != null && DateTime.UtcNow - _saveFailedAt.Value < TimeSpan.FromMinutes(10)) return;
+            _saveFailedAt = DateTime.UtcNow;
+            _tray.Notify("履歴を保存できません", "ディスクの空きを確かめてください。終了すると、今の分は消えることがあります。");
         }
 
         private void Purge()

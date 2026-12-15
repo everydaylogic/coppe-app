@@ -349,8 +349,18 @@ namespace Koppe.Core
 
         private void Append(byte op, Clip clip)
         {
-            WriteRecord(_log, op, clip);
-            _log.Flush();
+            long end = _log.Length;
+            try
+            {
+                WriteRecord(_log, op, clip);
+                _log.Flush();
+            }
+            catch (IOException)
+            {
+                // ディスクがいっぱいなどで途中まで書けた分が残ると、その後の記録まで読めなくなる
+                DropPartialRecord(end);
+                throw;
+            }
             if (_staleRecords <= 200 || _staleRecords <= _clips.Count + _snippets.Count) return;
             try { Compact(); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
@@ -358,6 +368,15 @@ namespace Koppe.Core
                 // 整理できなくても記録は済んでいる。しばらくしてからやり直す。
                 _staleRecords = 0;
             }
+        }
+
+        private void DropPartialRecord(long end)
+        {
+            // FileStream は書けなかった分を抱えたままなので、開き直してから切り詰める
+            try { _log.Dispose(); } catch (IOException) { }
+            using (var fs = new FileStream(_logPath, FileMode.Open, FileAccess.Write, FileShare.Read))
+                if (fs.Length > end) fs.SetLength(end);
+            OpenLog();
         }
 
         private void WriteRecord(Stream stream, byte op, Clip clip)

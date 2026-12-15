@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -329,6 +330,104 @@ internal static class Tests
         Equal("", ClipText.Excerpt("なし", T("目印")));
         Equal("0-2,3-6", string.Join(",", ClipText.Matches("ABxabcd", new[] { "ab", "bc", "abc" }).Select(m => m.Key + "-" + m.Value)));
         Equal(0, ClipText.Matches("abc", new string[0]).Count);
+    }
+
+    public static void でたらめな操作を続けても手本と同じになる(string dir)
+    {
+        for (int seed = 0; seed < 30; seed++)
+        {
+            string d = Path.Combine(dir, "s" + seed);
+            var rng = new Random(seed);
+            var model = new List<KeyValuePair<string, bool>>();     // 新しい順の、内容とピン留め
+            var s = new ClipStore(d, Key);
+            DateTime now = T0;
+            for (int i = 0; i < 400; i++)
+            {
+                now = now.AddMinutes(1);
+                int at = model.Count == 0 ? -1 : rng.Next(model.Count);
+                switch (rng.Next(12))
+                {
+                    case 0: if (at >= 0) { s.Delete(s.Clips[at]); model.RemoveAt(at); } break;
+                    case 1:
+                        if (at < 0) break;
+                        s.SetPinned(s.Clips[at], !model[at].Value);
+                        model[at] = new KeyValuePair<string, bool>(model[at].Key, !model[at].Value);
+                        break;
+                    case 2: s.Dispose(); s = new ClipStore(d, Key); break;
+                    case 3: if (rng.Next(15) == 0) { s.ClearHistory(); model.RemoveAll(m => !m.Value); } break;
+                    default:
+                        string t = "t" + rng.Next(40);
+                        int old = model.FindIndex(m => m.Key == t);
+                        bool pin = old >= 0 && model[old].Value;
+                        if (old >= 0) model.RemoveAt(old);
+                        model.Insert(0, new KeyValuePair<string, bool>(t, pin));
+                        s.AddText(ClipKind.Text, t, now);
+                        break;
+                }
+                string want = string.Join(",", model.Select(m => m.Key + m.Value)), got = string.Join(",", s.Clips.Select(c => c.Text + c.Pinned));
+                if (want != got) throw new Exception("種 " + seed + " 手順 " + i + "\n" + want + "\n" + got);
+            }
+            s.Dispose();
+            Equal(0, Directory.GetFiles(d, "*.broken-*").Length);
+        }
+    }
+
+    public static void どこが壊れていても起動でき壊れた所より前は残る(string dir)
+    {
+        string path = Path.Combine(dir, "a", "history.dat");
+        var ends = new List<long>();
+        using (var s = new ClipStore(Path.Combine(dir, "a"), Key))
+            for (int i = 0; i < 20; i++) { s.AddText(ClipKind.Text, "c" + i, T0.AddMinutes(i)); ends.Add(new FileInfo(path).Length); }
+        byte[] good = File.ReadAllBytes(path);
+        var rng = new Random(1);
+        for (int n = 0; n < 300; n++)
+        {
+            string d = Path.Combine(dir, "b" + n);
+            Directory.CreateDirectory(d);
+            byte[] bad = (byte[])good.Clone();
+            int at = rng.Next(bad.Length);
+            if (n % 3 == 0) Array.Resize(ref bad, at);
+            else for (int i = at; i < Math.Min(bad.Length, at + rng.Next(1, 40)); i++) bad[i] = (byte)rng.Next(256);
+            File.WriteAllBytes(Path.Combine(d, "history.dat"), bad);
+            using (var s = new ClipStore(d, Key))
+            {
+                var texts = new HashSet<string>(s.Clips.Select(c => c.Text));
+                for (int i = 0; i < 20; i++) if (ends[i] <= at) True(texts.Contains("c" + i), "壊れた所より前が残る " + n);
+                s.AddText(ClipKind.Text, "後", T0.AddDays(1));
+            }
+            using (var s = new ClipStore(d, Key)) Equal("後", s.Clips[0].Text);
+            Directory.Delete(d, true);
+        }
+    }
+
+    /// <summary>KOPPE_SMALL_DISK に、数百KBしかない置き場所を渡したときだけ試す。</summary>
+    public static void ディスクがいっぱいになっても保存済みの履歴は無事(string dir)
+    {
+        string disk = Environment.GetEnvironmentVariable("KOPPE_SMALL_DISK");
+        if (disk == null) return;
+        string d = Path.Combine(disk, "full");
+        int saved = 0, failed = 0;
+        using (var s = new ClipStore(d, Key))
+        {
+            for (int i = 0; i < 400; i++)
+            {
+                try { s.AddText(ClipKind.Text, i + new string('x', 3000), T0.AddMinutes(i)); if (failed == 0) saved++; }
+                catch (IOException) { failed++; }
+            }
+            True(failed > 0, "いっぱいになった");
+        }
+        using (var s = new ClipStore(d, Key))
+        {
+            Equal(null, s.BrokenFileBackup);
+            True(s.Clips.Count >= saved, "保存できた分が残る " + s.Clips.Count + "/" + saved);
+        }
+        Console.WriteLine("      保存 " + saved + " 失敗 " + failed);
+    }
+
+    public static void 一覧用の短縮は絵文字を半分に切らない(string dir)
+    {
+        string line = ClipText.PreviewLines(new string('x', 119) + "🍞🍞", 1)[0];
+        True(!char.IsHighSurrogate(line[line.Length - 1]), "末尾が半分");
     }
 
     public static void URLの判定(string dir)

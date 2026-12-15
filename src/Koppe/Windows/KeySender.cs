@@ -54,6 +54,7 @@ namespace Koppe.Windows
                 await Task.Delay(10);
             if (Native.GetForegroundWindow() != target) return false;
 
+            bool ime = await ImeState.CommitAsync(target);
             var inputs = new List<Native.INPUT>();
             foreach (int vk in ModifierKeys)
                 if (IsDown(vk)) inputs.Add(Key((ushort)vk, true));
@@ -61,7 +62,13 @@ namespace Koppe.Windows
             inputs.Add(Key(VK_V, false));
             inputs.Add(Key(VK_V, true));
             inputs.Add(Key(Native.VK_LCONTROL, true));
-            return Send(inputs.ToArray());
+            bool sent = Send(inputs.ToArray());
+            if (ime)
+            {
+                await Task.Delay(60);
+                ImeState.TurnOn(target);
+            }
+            return sent;
         }
 
         private static bool AnyModifierDown()
