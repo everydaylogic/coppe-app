@@ -125,6 +125,12 @@ namespace Koppe.Windows
         [DllImport("user32.dll", SetLastError = true)] public static extern bool AddClipboardFormatListener(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern IntPtr GetClipboardOwner();
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool EmptyClipboard();
+        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetClipboardData(uint format, IntPtr memory);
+        [DllImport("kernel32.dll")] public static extern IntPtr GlobalAlloc(uint flags, UIntPtr size);
+        [DllImport("kernel32.dll")] public static extern IntPtr GlobalLock(IntPtr memory);
+        [DllImport("kernel32.dll")] public static extern bool GlobalUnlock(IntPtr memory);
+        [DllImport("kernel32.dll")] public static extern IntPtr GlobalFree(IntPtr memory);
         [DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr hwnd);
         [DllImport("user32.dll")] public static extern bool CloseClipboard();
         [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();

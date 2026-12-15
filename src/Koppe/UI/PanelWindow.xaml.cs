@@ -43,7 +43,8 @@ namespace Koppe.UI
         private readonly Action<string, string> _notify;
         private readonly Action _openSettings;
         private readonly HoldKeyboard _keys;
-        private readonly DispatcherTimer _frontWatch, _searchTimer;
+        private readonly DispatcherTimer _frontWatch, _searchTimer, _uncloak;
+        private int _framesDrawn;
         private readonly IntPtr _hwnd;
 
         private Mode _mode = Mode.Hidden;
@@ -95,6 +96,9 @@ namespace Koppe.UI
             _frontWatch.Tick += (s, e) => CheckFront();
             _searchTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
             _searchTimer.Tick += (s, e) => SearchNow();
+            // 描いた知らせが来なくても、見えないままにはしない
+            _uncloak = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
+            _uncloak.Tick += (s, e) => Uncloak();
             Deactivated += (s, e) =>
             {
                 if (_mode != Mode.Open || _dialogOpen) return;
@@ -201,7 +205,6 @@ namespace Koppe.UI
         {
             SetActivatable(false);
             EditView.Visibility = Visibility.Collapsed;
-            SearchRow.Visibility = Visibility.Collapsed;
             _loading = true;
             SearchBox.Text = "";
             TabAll.IsChecked = true;
@@ -249,8 +252,35 @@ namespace Koppe.UI
 
             // 先に移動しておくと、拡大率の違う画面でも正しい大きさで描かれる
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, x, y, width, height, Native.SWP_NOACTIVATE);
+            Cloak(true);
             Show();
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, x, y, width, height, Native.SWP_NOACTIVATE);
+            _framesDrawn = 0;
+            CompositionTarget.Rendering -= OnRendering;
+            CompositionTarget.Rendering += OnRendering;
+            _uncloak.Start();
+        }
+
+        /// <summary>
+        /// 描き終えるまで見せない。すぐに見せると、前に閉じたときの画面や、描きかけの画面が一瞬見えることがある。
+        /// 2回目の知らせが来たときには、1回目の分が描き終わっている。
+        /// </summary>
+        private void OnRendering(object sender, EventArgs e)
+        {
+            if (++_framesDrawn >= 2) Uncloak();
+        }
+
+        private void Uncloak()
+        {
+            CompositionTarget.Rendering -= OnRendering;
+            _uncloak.Stop();
+            Cloak(false);
+        }
+
+        private void Cloak(bool value)
+        {
+            int cloak = value ? 1 : 0;
+            Native.DwmSetWindowAttribute(_hwnd, 13, ref cloak, sizeof(int));    // DWMWA_CLOAK
         }
 
         /// <summary>Alt を離しても閉じないようにし、検索できる状態にする。</summary>
@@ -259,7 +289,6 @@ namespace Koppe.UI
             _keys.Stop();
             _mode = Mode.Open;
             ActivatePanel();
-            SearchRow.Visibility = Visibility.Visible;
             UpdateHints();
             FocusField(SearchBox);
             FollowIme();
@@ -449,11 +478,11 @@ namespace Koppe.UI
             Clip clip = Selected;
             NextHint.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
             SetHint(NextHint, _settings.Key.ToString(), "次へ");
-            SetHint(SearchButton, hold ? "F" : null, "検索");
+            // 検索欄は押している間も出しておく。離したときに現れると、一覧が下にずれて見える
+            SetHint(SearchHint, hold ? "F" : null, "検索");
             SetHint(PinButton, hold ? "P" : null, clip != null && clip.Pinned ? "ピンを外す" : "ピン");
             SetHint(EditButton, hold ? "E" : null, "編集");
             SetHint(OpenButton, hold ? "R" : null, "開く");
-            SearchButton.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
             PinButton.Visibility = clip != null && !clip.IsSnippet ? Visibility.Visible : Visibility.Collapsed;
             EditButton.Visibility = clip != null && CanEdit(clip) ? Visibility.Visible : Visibility.Collapsed;
             SetHint(MenuButton, null, "その他");
@@ -680,7 +709,12 @@ namespace Koppe.UI
             _openSettings();
         }
 
-        private void OnSearchButton(object sender, RoutedEventArgs e) => KeepOpen();
+        private void OnSearchPress(object sender, MouseButtonEventArgs e)
+        {
+            if (_mode != Mode.Hold) return;
+            KeepOpen();
+            e.Handled = true;
+        }
         private void OnPinButton(object sender, RoutedEventArgs e) => TogglePin(Selected);
         private void OnEditButton(object sender, RoutedEventArgs e) => EditAndPaste(Selected);
         private void OnOpenButton(object sender, RoutedEventArgs e) => OpenUrl(Selected);
@@ -751,7 +785,7 @@ namespace Koppe.UI
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
 
                 // 今クリップボードにあるものなら置き直さない。書式も元のまま貼り付けられる。
-                if (!alreadyThere && !ClipboardWriter.Set(clip, _store))
+                if (!alreadyThere && !await ClipboardWriter.SetAsync(_hwnd, clip, _store))
                 {
                     _notify("貼り付けできませんでした", "元のファイルが見つかりません。移動か削除された可能性があります。");
                     return;
@@ -935,7 +969,6 @@ namespace Koppe.UI
             EditView.Visibility = Visibility.Collapsed;
             _mode = Mode.Open;
             _viewTick = Environment.TickCount;
-            SearchRow.Visibility = Visibility.Visible;
             UpdateHints();
             FocusField(SearchBox);
         }

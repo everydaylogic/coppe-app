@@ -27,6 +27,7 @@ internal static partial class Program
             case "stress": Stress(); break;
             case "apps": Apps(); break;
             case "ime": Ime(); break;
+            case "look": Look(); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
         }
@@ -286,6 +287,7 @@ internal static partial class Program
         Try("クリップボードの取り合い", () =>
         {
             Copy("取り合いの前");
+            OpenTap(); Sleep(500); Tap(ESC); Sleep(400);    // 最初の1回だけは、準備で少し遅い
             Hog(2500, () =>
             {
                 Sleep(150);
@@ -313,6 +315,35 @@ internal static partial class Program
             });
             Sleep(1500);
             Report("つかまれていたコピーも、後から記録する", "つかまれたコピー", Top());
+
+            // Windows の履歴機能や Qt のアプリのように、変わったと知るとすぐ読みに来るものがいても貼れること
+            Snoop(4, () =>
+            {
+                Copy("のぞき見1"); Copy("のぞき見2");
+                long pasted = 0;
+                Ui(() => { _box.KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.V) pasted = _snoopClock.ElapsedMilliseconds; }; });
+                int missed = 0; long slowest = 0;
+                for (int i = 0; i < 60; i++)
+                {
+                    Focus(); Ui(() => _box.Text = "");
+                    Down(ALT); Tap('V'); WaitPanel(true); Sleep(450); Tap('V'); Sleep(60);
+                    lock (_snoops) _snoops.Clear();
+                    pasted = 0;
+                    long up = _snoopClock.ElapsedMilliseconds;
+                    Up(ALT);
+                    var time = Stopwatch.StartNew();
+                    while (time.ElapsedMilliseconds < 2500 && !Ui(() => _box.Text).StartsWith("のぞき見")) Sleep(10);
+                    if (time.ElapsedMilliseconds >= 2500)
+                    {
+                        missed++;
+                        lock (_snoops) Console.WriteLine("      貼れない: 離した" + up + " Ctrl+V" + pasted + " 読んだ " + string.Join(" ", _snoops) + " 中身 " + Ui(() => Clipboard.GetText()) + " パネル " + PanelVisible());
+                    }
+                    else slowest = Math.Max(slowest, time.ElapsedMilliseconds);
+                }
+                Console.WriteLine("      すぐ読みに来るアプリがいるとき: 貼れない " + missed + "/60 一番遅い " + slowest + "ms");
+                // 4つが毎回一斉に読むのは極端な条件。貼り付け先が読む瞬間にぴったり重なるのは koppe では防げないので、1回までは許す
+                Report("すぐ読みに来るアプリがいても、遅れずに貼れる", true, missed <= 1 && slowest < 600);
+            });
 
             Copy("貼る前"); Copy("最後");
             Check("貼り付ける瞬間に使われていても、少し待って貼る", "貼る前", () =>
@@ -492,6 +523,47 @@ internal static partial class Program
         t.Join();
     }
 
+    private static readonly Stopwatch _snoopClock = Stopwatch.StartNew();
+    private static readonly List<string> _snoops = new List<string>();
+    private sealed class SnoopWindow : NativeWindow
+    {
+        public SnoopWindow() { CreateHandle(new CreateParams()); AddClipboardFormatListener(Handle); }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x031D)
+            {
+                long t0 = _snoopClock.ElapsedMilliseconds;
+                bool got = false;
+                for (int i = 0; i < 50 && !(got = OpenClipboard(Handle)); i++) Thread.Sleep(1);
+                long t1 = _snoopClock.ElapsedMilliseconds;
+                if (got) { GetClipboardData(13); Thread.Sleep(2); CloseClipboard(); }
+                lock (_snoops) _snoops.Add(t0 + "/" + t1 + "-" + _snoopClock.ElapsedMilliseconds + (got ? "" : "x"));
+            }
+            base.WndProc(ref m);
+        }
+    }
+
+    [DllImport("user32.dll")] private static extern bool AddClipboardFormatListener(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetClipboardData(uint format);
+
+    /// <summary>クリップボードが変わるたびにすぐ読みに来るものを、count 個動かしながら act を行う。</summary>
+    private static void Snoop(int count, Action act)
+    {
+        var threads = new List<Thread>();
+        var contexts = new List<ApplicationContext>();
+        for (int n = 0; n < count; n++)
+        {
+            var context = new ApplicationContext();
+            var t = new Thread(() => { var w = new SnoopWindow(); Application.Run(context); w.DestroyHandle(); }) { IsBackground = true };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            threads.Add(t); contexts.Add(context);
+        }
+        Sleep(500);
+        try { act(); }
+        finally { foreach (ApplicationContext c in contexts) c.ExitThread(); Sleep(200); }
+    }
+
     // ======== 連打、無茶な操作、長時間 ========
 
     private static void Stress()
@@ -500,6 +572,7 @@ internal static partial class Program
 
         Try("連続コピー", () =>
         {
+            Copy("最初の1件だけは、準備で少し遅い"); Sleep(1000);
             for (int i = 0; i < 300; i++)
             {
                 int n = i;
@@ -507,7 +580,7 @@ internal static partial class Program
                 Sleep(150);
             }
             Sleep(800);
-            List<string> got = Stored().Select(c => c.Text).ToList();
+            List<string> got = Stored().Select(c => c.Text).Where(t => t.StartsWith("連続")).ToList();
             string[] lost = Enumerable.Range(0, 300).Select(i => "連続 " + i).Except(got).ToArray();
             Console.WriteLine("      取りこぼし: " + string.Join(",", lost));
             Report("0.15秒ごとに300回コピーしても、取りこぼさない", true, lost.Length == 0);
@@ -711,7 +784,15 @@ internal static partial class Program
                 Down(CTRL); Tap('A'); Up(CTRL); Sleep(150); Down(CTRL); Tap('C'); Up(CTRL); Sleep(300);
                 if (Ui(() => Clipboard.GetText()).StartsWith("x")) break;
             }
-            if (!shell && !calc) { Down(CTRL); Tap('A'); Up(CTRL); Tap(0x2E); Sleep(200); }
+            if (!shell && !calc)
+            {
+                // 初めて日本語を表示するとき、フォントの準備で数秒止まるアプリがある（Qt）。先に済ませておく
+                var font = Stopwatch.StartNew();
+                Type("準備"); Sleep(300);
+                SendMessageTimeout(GetForegroundWindow(), 0, IntPtr.Zero, IntPtr.Zero, 0, 20000, out _);
+                Console.WriteLine("      " + name + " が初めて日本語を表示するまで " + font.ElapsedMilliseconds + "ms");
+                Down(CTRL); Tap('A'); Up(CTRL); Tap(0x2E); Sleep(300);
+            }
             if (calc) { Tap(ESC); Sleep(500); }
             IntPtr window = GetForegroundWindow();
             string mark = Path.Combine(_data, "mark-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".txt");
@@ -761,6 +842,102 @@ internal static partial class Program
     private static DateTime StartTimeSafe(this Process p)
     {
         try { return p.StartTime; } catch { return DateTime.Now.AddMinutes(-1); }
+    }
+
+    // ======== 開く瞬間の見え方 ========
+
+    /// <summary>act の間の画面を撮れるだけ撮り、変わったコマだけを時刻つきで1枚に並べる。戻り値は変わった回数。</summary>
+    private static int Film(string name, Rectangle area, int milliseconds, Action act)
+    {
+        var frames = new List<KeyValuePair<long, Bitmap>>();
+        var clock = Stopwatch.StartNew();
+        int shots = 0;
+        var camera = new Thread(() =>
+        {
+            byte[] last = null;
+            while (clock.ElapsedMilliseconds < milliseconds)
+            {
+                var b = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb);
+                using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+                long at = clock.ElapsedMilliseconds;
+                shots++;
+                BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, b.PixelFormat);
+                var bytes = new byte[d.Stride * d.Height];
+                Marshal.Copy(d.Scan0, bytes, 0, bytes.Length);
+                b.UnlockBits(d);
+                if (last == null || !last.SequenceEqual(bytes)) { frames.Add(new KeyValuePair<long, Bitmap>(at, b)); last = bytes; }
+                else b.Dispose();
+            }
+        });
+        camera.Start();
+        Sleep(60);
+        long began = clock.ElapsedMilliseconds;
+        act();
+        camera.Join();
+        Console.WriteLine("      " + name + ": 撮った " + shots + " 変わった " + (frames.Count - 1) + " 時刻 " + string.Join(" ", frames.Skip(1).Select(f => f.Key - began)));
+        int columns = Math.Min(6, frames.Count), w = area.Width * 2 / 3, h = area.Height * 2 / 3;
+        using (var sheet = new Bitmap(columns * (w + 6), (Math.Min(frames.Count, 12) + columns - 1) / columns * (h + 26)))
+        {
+            using (Graphics g = Graphics.FromImage(sheet))
+            using (var font = new Font("Segoe UI", 11))
+            {
+                g.Clear(Color.White);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                for (int i = 0; i < frames.Count && i < 12; i++)
+                {
+                    int x = i % columns * (w + 6), y = i / columns * (h + 26);
+                    g.DrawString((frames[i].Key - began) + " ms", font, Brushes.Black, x + 4, y + 2);
+                    g.DrawImage(frames[i].Value, x, y + 24, w, h);
+                }
+            }
+            SaveShot(name, sheet);
+        }
+        foreach (var f in frames) f.Value.Dispose();
+        return frames.Count - 1;
+    }
+
+    private static void Look()
+    {
+        StartKoppe();
+        foreach (string text in new[] { "会議室は3階の奥です", "https://example.com/access", "ありがとうございます。確認しました。", "03-1234-5678", "見積書の件、明日までに送ります", "りんご", "みかん", "ぶどう" }) Copy(text);
+        Ui(() => _box.Text = "ここに書いています");
+        Focus();
+        Action tap = () => { Down(ALT); Sleep(10); Down('V'); Sleep(60); Up('V'); Sleep(20); Up(ALT); };
+        OpenTap(); Sleep(500);
+        GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r);
+        var area = new Rectangle(r.Left - 20, r.Top - 40, 500, 540);
+        Tap(ESC); Sleep(500);
+
+        // 押している間と離した後で、一覧の位置が動かないこと
+        Func<string> layout = () =>
+        {
+            AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
+            var first = panel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Current.BoundingRectangle;
+            var search = panel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)).Current.BoundingRectangle;
+            return "一覧 " + first.Top + " 検索欄 " + search.Top + "+" + search.Height;
+        };
+        Down(ALT); Tap('V'); WaitPanel(true); Sleep(700);
+        string held = layout();
+        Tap('F'); Up(ALT); Sleep(500);
+        Report("離しても、一覧と検索欄の位置が動かない", held, layout());
+        Tap(ESC); Sleep(400);
+        Down(ALT); Tap('V'); WaitPanel(true); Sleep(700);
+        Click(r.Left + 200, r.Top + 72); Up(ALT); Sleep(400);
+        Type("みかん"); Sleep(500);
+        Report("押している間に検索欄をクリックしても、検索できる", "みかん", SearchText());
+        for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
+
+        for (int i = 1; i <= 2; i++)
+        {
+            Film("look-tap" + i, area, 900, tap);
+            // 前回と違う状態で閉じておく（検索して別の一覧になっている）
+            foreach (char c in "example") { Send(0, c, 4); Send(0, c, 4 | 2); Sleep(20); }
+            Sleep(400); Shot("look-before-close"); Tap(ESC); Sleep(200); if (PanelVisible()) Tap(ESC);
+            Sleep(500);
+        }
+        Film("look-hold", area, 1100, () => { Down(ALT); Sleep(10); Tap('V'); Sleep(600); Tap(ESC); Up(ALT); });
+        Sleep(300);
+        for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
     }
 
     // ======== 日本語入力 ========

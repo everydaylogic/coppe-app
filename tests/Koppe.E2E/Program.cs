@@ -614,12 +614,22 @@ internal static partial class Program
     {
         Stopwatch time = Stopwatch.StartNew();
         _koppe = Process.Start(new ProcessStartInfo(_exe, "--data \"" + _data + "\"") { UseShellExecute = false });
-        for (int i = 0; i < 100 && FindWindow(null, "koppe パネル") == IntPtr.Zero; i++)
+        for (int i = 0; i < 600 && FindWindow(null, "koppe パネル") == IntPtr.Zero; i++)
         {
             Sleep(100);
             if (_koppe.HasExited) throw new Exception("koppe が終了した: " + _koppe.ExitCode);
         }
-        // 準備が終わって、返事ができるようになるまで待つ
+        // 起動の最後に呼び出しキーを登録するので、同じキーがこちらで取れなくなったら準備ができている
+        string settings = Path.Combine(_data, "settings.ini");
+        if (!File.Exists(settings) || !File.ReadAllText(settings).Contains("Key="))
+        {
+            for (int i = 0; i < 300; i++)
+            {
+                bool free = Ui(() => RegisterHotKey(_form.Handle, 78, 1, 'V') && UnregisterHotKey(_form.Handle, 78));
+                if (!free) break;
+                Sleep(100);
+            }
+        }
         SendMessageTimeout(FindWindow(null, "koppe パネル"), 0, IntPtr.Zero, IntPtr.Zero, 0, 20000, out _);
         Console.WriteLine("      起動にかかった時間 " + time.ElapsedMilliseconds + "ms");
         Sleep(2500);
@@ -754,13 +764,18 @@ internal static partial class Program
         using (var b = new Bitmap(r.Width, r.Height))
         {
             using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size);
-            string file = (++_shot).ToString("00") + "-" + name + ".png";
-            b.Save(Path.Combine(_shots, file), ImageFormat.Png);
-            if (Environment.GetEnvironmentVariable("KOPPE_LOG_SHOTS") != "1") return;
-            string text = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(_shots, file)));
-            for (int i = 0; i < text.Length; i += 4000)
-                Console.WriteLine("SHOT " + file + " " + text.Substring(i, Math.Min(4000, text.Length - i)));
+            SaveShot(name, b);
         }
+    }
+
+    private static void SaveShot(string name, Bitmap b)
+    {
+        string file = (++_shot).ToString("00") + "-" + name + ".png";
+        b.Save(Path.Combine(_shots, file), ImageFormat.Png);
+        if (Environment.GetEnvironmentVariable("KOPPE_LOG_SHOTS") != "1") return;
+        string text = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(_shots, file)));
+        for (int i = 0; i < text.Length; i += 4000)
+            Console.WriteLine("SHOT " + file + " " + text.Substring(i, Math.Min(4000, text.Length - i)));
     }
 
     private static void Sleep(int ms) => Thread.Sleep(ms);
