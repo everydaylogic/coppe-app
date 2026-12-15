@@ -521,8 +521,10 @@ internal static partial class Program
             PostMessage(FindWindow(null, "koppe"), 0x8001, IntPtr.Zero, (IntPtr)0x0205);
             Sleep(700);
             Shot("menu");
-            Tap(DOWN); Tap(DOWN); Tap(ENTER); Sleep(1200);
-            IntPtr window = FindWindow(null, "koppe の設定");
+            Tap(DOWN); Tap(DOWN); Tap(ENTER);
+            IntPtr window = IntPtr.Zero;
+            for (int i = 0; i < 50 && (window = FindWindow(null, "koppe の設定")) == IntPtr.Zero; i++) Sleep(100);
+            Sleep(800);
             Shot("settings");
             SetForegroundWindow(window);
             Sleep(200);

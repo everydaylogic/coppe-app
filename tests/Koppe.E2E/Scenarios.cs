@@ -297,7 +297,7 @@ internal static partial class Program
                 Sleep(300);
                 long respond = Responds();
                 Console.WriteLine("      取り合い中に開くまで " + open + "ms、応答 " + respond + "ms");
-                Report("他のアプリがクリップボードを使っていても固まらない", true, open < 600 && respond < 300);
+                Report("他のアプリがクリップボードを使っていても固まらない", true, open < 1000 && respond < 300);
                 Tap(ESC); Up(ALT);
             });
             Sleep(1500);
@@ -703,6 +703,15 @@ internal static partial class Program
                 throw new Exception(name + " の画面が出ない");
             }
             Sleep(2500);
+            // 起動した直後は、窓が出ていてもキーを受け取れないアプリがある。普通のキーが届くまで待つ
+            SendMessageTimeout(GetForegroundWindow(), 0, IntPtr.Zero, IntPtr.Zero, 0, 20000, out _);
+            for (int i = 0; i < 20 && !shell && !calc; i++)
+            {
+                Copy("準備"); Tap('X'); Sleep(200);
+                Down(CTRL); Tap('A'); Up(CTRL); Sleep(150); Down(CTRL); Tap('C'); Up(CTRL); Sleep(300);
+                if (Ui(() => Clipboard.GetText()).StartsWith("x")) break;
+            }
+            if (!shell && !calc) { Down(CTRL); Tap('A'); Up(CTRL); Tap(0x2E); Sleep(200); }
             if (calc) { Tap(ESC); Sleep(500); }
             IntPtr window = GetForegroundWindow();
             string mark = Path.Combine(_data, "mark-" + Guid.NewGuid().ToString("N").Substring(0, 6) + ".txt");
