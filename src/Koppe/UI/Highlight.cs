@@ -12,19 +12,20 @@ namespace Koppe.UI
         public static readonly DependencyProperty TextProperty = DependencyProperty.RegisterAttached(
             "Text", typeof(string), typeof(Highlight), new PropertyMetadata(null, OnChanged));
 
+        // 中身は string[]。XAML が配列型の添付プロパティを扱えないので object にしている。
         public static readonly DependencyProperty TermsProperty = DependencyProperty.RegisterAttached(
-            "Terms", typeof(string[]), typeof(Highlight), new PropertyMetadata(null, OnChanged));
+            "Terms", typeof(object), typeof(Highlight), new PropertyMetadata(null, OnChanged));
 
         public static string GetText(DependencyObject d) => (string)d.GetValue(TextProperty);
         public static void SetText(DependencyObject d, string value) => d.SetValue(TextProperty, value);
-        public static string[] GetTerms(DependencyObject d) => (string[])d.GetValue(TermsProperty);
-        public static void SetTerms(DependencyObject d, string[] value) => d.SetValue(TermsProperty, value);
+        public static object GetTerms(DependencyObject d) => d.GetValue(TermsProperty);
+        public static void SetTerms(DependencyObject d, object value) => d.SetValue(TermsProperty, value);
 
         private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var block = (TextBlock)d;
             string text = GetText(d) ?? "";
-            string[] terms = GetTerms(d);
+            var terms = GetTerms(d) as string[];
             block.Inlines.Clear();
             if (terms == null || terms.Length == 0)
             {
