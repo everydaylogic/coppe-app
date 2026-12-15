@@ -6,7 +6,7 @@
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         WindowStartupLocation="Manual" Background="White" BorderBrush="#AEBAC7" BorderThickness="1" Foreground="{StaticResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="15" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display">
+        TextOptions.TextFormattingMode="Display" TextBlock.LineHeight="20">
     <Grid>
         <!-- 一覧 -->
         <Grid x:Name="ListView">
@@ -52,7 +52,7 @@
             </Border>
 
             <ListBox x:Name="Items" Grid.Row="3" BorderThickness="0" Padding="0" Background="White" Focusable="False"
-                     HorizontalContentAlignment="Stretch" SelectionMode="Single"
+                     HorizontalContentAlignment="Stretch" SelectionMode="Single" PreviewMouseMove="OnItemsMouseMove"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                      VirtualizingPanel.ScrollUnit="Item">
@@ -70,9 +70,14 @@
                                         <ContentPresenter/>
                                     </Border>
                                     <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
+                                        <!-- 開いたときにたまたまマウスの下にある行は、マウスを動かすまで色を変えない -->
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
+                                            </MultiDataTrigger.Conditions>
                                             <Setter TargetName="Box" Property="Background" Value="{StaticResource Soft}"/>
-                                        </Trigger>
+                                        </MultiDataTrigger>
                                         <Trigger Property="IsSelected" Value="True">
                                             <Setter TargetName="Box" Property="Background" Value="{StaticResource Pick}"/>
                                         </Trigger>
@@ -84,7 +89,7 @@
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid MinHeight="52">
+                        <Grid MinHeight="53">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="26"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -96,9 +101,9 @@
                                   StrokeThickness="1.5" VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="Collapsed"/>
                             <Image x:Name="Thumb" Grid.Column="1" Source="{Binding Thumb, IsAsync=True}" Width="84" Height="48"
                                    Stretch="Uniform" Margin="0,5,12,5" Visibility="Collapsed"/>
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,8">
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,7">
                                 <TextBlock ui:Highlight.Text="{Binding Primary}" ui:Highlight.Terms="{Binding Terms}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,4,0,0"
+                                <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" LineHeight="17" Margin="0,1,0,0"
                                            Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                             <TextBlock Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}"

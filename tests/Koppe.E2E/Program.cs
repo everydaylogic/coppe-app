@@ -333,6 +333,39 @@ internal static class Program
         Console.WriteLine("      待機中のCPU 10秒で " + (_koppe.TotalProcessorTime - before).TotalMilliseconds + "ms");
         Console.WriteLine("      メモリ 実使用 " + _koppe.WorkingSet64 / 1048576 + "MB / 専有 " + _koppe.PrivateMemorySize64 / 1048576 + "MB");
         Console.WriteLine("      exeの大きさ " + new FileInfo(_exe).Length / 1024 + "KB");
+
+        Elevated();
+    }
+
+    /// <summary>
+    /// koppe を普通の権限で動かし、管理者権限のこのテストの上で使ってみる。
+    /// キーは送れないが、選んでコピーするところまではできるはず。
+    /// </summary>
+    private static void Elevated()
+    {
+        _koppe.Kill();
+        _koppe.WaitForExit();
+        string data = _data + "-normal";
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "settings.ini"), "Welcomed=1\r\n");
+        Process.Start(new ProcessStartInfo("runas.exe", "/trustlevel:0x20000 \"\\\"" + _exe + "\\\" --data \\\"" + data + "\\\"\"") { UseShellExecute = false }).WaitForExit();
+        for (int i = 0; i < 50 && FindWindow(null, "koppe パネル") == IntPtr.Zero; i++) Sleep(100);
+        _koppe = Process.GetProcessesByName("koppe").FirstOrDefault();
+        if (_koppe == null) { Console.WriteLine("      普通の権限で動かせないので飛ばす"); return; }
+        Sleep(2500);
+        Copy("ひとつめ");
+        Copy("ふたつめ");
+        Check("管理者のアプリの上でも、選んでコピーできる", "前面 ひとつめ", () =>
+        {
+            Ui(() => _box.Text = "");
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(700); Up(ALT); Sleep(300);
+            string front = GetForegroundWindow() == FindWindow(null, "koppe パネル") ? "前面 " : "前面でない ";
+            Shot("elevated");
+            Tap(DOWN); Sleep(100); Tap(ENTER); Sleep(800);
+            return front + Ui(() => Clipboard.GetText() + _box.Text);
+        });
+        string log = Path.Combine(data, "error.log");
+        if (File.Exists(log)) Report("普通の権限でエラーが出ない", "", File.ReadAllText(log));
     }
 
     private static void BigImage()
@@ -370,6 +403,10 @@ internal static class Program
         string dir = Path.Combine(_data, "browser-" + name);
         Directory.CreateDirectory(dir);
         string page = Path.Combine(dir, "page.html");
+        File.WriteAllText(Path.Combine(dir, "user.js"),     // Firefox の初回の案内を出さない
+            "user_pref('browser.aboutwelcome.enabled', false);\nuser_pref('browser.preonboarding.enabled', false);\n"
+            + "user_pref('termsofuse.bypassNotification', true);\nuser_pref('datareporting.policy.dataSubmissionEnabled', false);\n"
+            + "user_pref('browser.shell.checkDefaultBrowser', false);\n");
         File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>koppe-page</title><body style='margin:120px 200px'>"
             + "<textarea autofocus style='width:400px;height:160px;font-size:16px' oninput=\"document.title='koppe-page['+this.value+']'\"></textarea>");
         Copy(name + "に貼る");

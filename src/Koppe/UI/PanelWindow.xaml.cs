@@ -54,6 +54,7 @@ namespace Koppe.UI
         private bool _dialogOpen;
         private ContextMenu _menu;
         private object _pressedRow;
+        private Point? _mouseAtOpen;
         private bool _loading;
         private ClipFilter _filter;
         private string _folder;
@@ -182,6 +183,8 @@ namespace Koppe.UI
             _loading = false;
             _folder = null;
             _openedTick = _viewTick = Environment.TickCount;
+            _mouseAtOpen = null;
+            Items.Tag = null;
             Reload(ClipFilter.All);
             UpdateHints();
             Place(anchor);
@@ -200,7 +203,7 @@ namespace Koppe.UI
             int y;
             if (below >= height) y = anchor.Bottom + gap;
             else if (above >= height) y = anchor.Top - gap - height;
-            else if (Math.Max(below, above) >= PanelMinHeight * scale)
+            else if (_target != IntPtr.Zero && Math.Max(below, above) >= PanelMinHeight * scale)
             {
                 // どちらにも入りきらなければ、書いている文字を隠さないよう、広いほうに合わせて縮める
                 height = Math.Max(below, above);
@@ -564,6 +567,14 @@ namespace Koppe.UI
             if (!_loading && _store != null) Reload(_filter);
         }
 
+        private void OnItemsMouseMove(object sender, MouseEventArgs e)
+        {
+            if (Items.Tag != null) return;
+            Point now = e.GetPosition(this);
+            if (_mouseAtOpen == null) _mouseAtOpen = now;
+            else if ((now - _mouseAtOpen.Value).Length > 3) Items.Tag = "moved";
+        }
+
         private void OnItemPress(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
@@ -673,6 +684,7 @@ namespace Koppe.UI
                 }
                 else if (!await KeySender.PasteIntoAsync(target))
                     _notify("コピーしました", "貼り付けたい場所で Ctrl+V を押してください。");
+                if (clip.Kind == ClipKind.Image) ImageTools.ReleaseMemoryLater();
             }
             catch (Exception e)
             {

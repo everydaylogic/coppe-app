@@ -2,7 +2,9 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
@@ -154,6 +156,10 @@ namespace Koppe.Windows
             {
                 Log.Write(e);
             }
+            finally
+            {
+                ImageTools.ReleaseMemoryLater();
+            }
         }
 
         private void SetCurrent(Clip clip, uint sequence)
@@ -202,6 +208,23 @@ namespace Koppe.Windows
 
     internal static class ImageTools
     {
+        private static readonly Timer ReleaseTimer = new Timer(_ =>
+        {
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        });
+
+        /// <summary>
+        /// 大きな画像を扱った後、使い終わったメモリを返す。
+        /// 普段ほとんど動かないアプリなので、任せておくと数百MBを持ったままになる。
+        /// </summary>
+        public static void ReleaseMemoryLater()
+        {
+            ReleaseTimer.Change(2000, Timeout.Infinite);
+        }
+
         /// <summary>見た目が同じなら同じ値になる。同じ画像でもアプリによってファイルの中身は違うため。</summary>
         public static string PixelHash(BitmapSource bitmap)
         {
