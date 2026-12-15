@@ -6,7 +6,7 @@
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         WindowStartupLocation="Manual" Background="White" BorderBrush="#AEBAC7" BorderThickness="1" Foreground="{StaticResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="15" UseLayoutRounding="True" SnapsToDevicePixels="True"
-        TextOptions.TextFormattingMode="Display" TextBlock.LineHeight="20">
+        TextOptions.TextFormattingMode="Display">
     <Grid>
         <!-- 一覧 -->
         <Grid x:Name="ListView">
@@ -89,7 +89,7 @@
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid MinHeight="53">
+                        <Grid MinHeight="52">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="26"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -103,7 +103,7 @@
                                    Stretch="Uniform" Margin="0,5,12,5" Visibility="Collapsed"/>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,7">
                                 <TextBlock ui:Highlight.Text="{Binding Primary}" ui:Highlight.Terms="{Binding Terms}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" LineHeight="17" Margin="0,1,0,0"
+                                <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,3,0,0"
                                            Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                             <TextBlock Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}"

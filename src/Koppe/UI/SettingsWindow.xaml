@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="koppe の設定" Width="460" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         Background="White" Foreground="{StaticResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="15"
-        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" TextBlock.LineHeight="20">
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <StackPanel Margin="26,22,26,24">
         <TextBlock Style="{StaticResource Label}">呼び出すキー</TextBlock>
         <StackPanel Orientation="Horizontal">

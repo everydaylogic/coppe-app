@@ -9,14 +9,14 @@
     <SolidColorBrush x:Key="Outline" Color="#8694A3"/>
     <SolidColorBrush x:Key="Pick" Color="#FFD95A"/>
     <SolidColorBrush x:Key="Link" Color="#1F5FBF"/>
-    <FontFamily x:Key="UiFont">BIZ UDPGothic, Yu Gothic UI, Meiryo UI</FontFamily>
+    <!-- BIZ UDPゴシックは、WPF だと p や g の下が欠けるので使わない -->
+    <FontFamily x:Key="UiFont">Yu Gothic UI, Meiryo UI, Segoe UI</FontFamily>
 
     <!-- 上に並ぶ切り替えボタン -->
     <Style x:Key="Chip" TargetType="RadioButton">
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
         <Setter Property="FontSize" Value="13"/>
-        <Setter Property="TextBlock.LineHeight" Value="17"/>
         <Setter Property="Margin" Value="0,0,6,0"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -43,7 +43,6 @@
         <Setter Property="Focusable" Value="False"/>
         <Setter Property="Foreground" Value="#3D4856"/>
         <Setter Property="FontSize" Value="12"/>
-        <Setter Property="TextBlock.LineHeight" Value="16"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -119,7 +118,6 @@
     <Style x:Key="Label" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource Sub}"/>
         <Setter Property="FontSize" Value="12"/>
-        <Setter Property="LineHeight" Value="17"/>
         <Setter Property="Margin" Value="0,0,0,4"/>
     </Style>
 

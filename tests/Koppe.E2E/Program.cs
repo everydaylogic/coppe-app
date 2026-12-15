@@ -348,10 +348,10 @@ internal static class Program
         string data = _data + "-normal";
         Directory.CreateDirectory(data);
         File.WriteAllText(Path.Combine(data, "settings.ini"), "Welcomed=1\r\n");
-        Process.Start(new ProcessStartInfo("runas.exe", "/trustlevel:0x20000 \"\\\"" + _exe + "\\\" --data \\\"" + data + "\\\"\"") { UseShellExecute = false }).WaitForExit();
+        if (!StartAsNormalUser("\"" + _exe + "\" --data \"" + data + "\"")) { Console.WriteLine("      普通の権限で動かせないので飛ばす " + Marshal.GetLastWin32Error()); return; }
         for (int i = 0; i < 50 && FindWindow(null, "koppe パネル") == IntPtr.Zero; i++) Sleep(100);
         _koppe = Process.GetProcessesByName("koppe").FirstOrDefault();
-        if (_koppe == null) { Console.WriteLine("      普通の権限で動かせないので飛ばす"); return; }
+        if (_koppe == null) { Console.WriteLine("      普通の権限では起動しなかったので飛ばす"); return; }
         Sleep(2500);
         Copy("ひとつめ");
         Copy("ふたつめ");
@@ -363,6 +363,12 @@ internal static class Program
             Shot("elevated");
             Tap(DOWN); Sleep(100); Tap(ENTER); Sleep(800);
             return front + Ui(() => Clipboard.GetText() + _box.Text);
+        });
+        Copy("みっつめ");
+        Check("管理者のアプリの上では、勝手に貼り付けない", "", () =>
+        {
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(700); Up(ALT); Sleep(300);
+            Tap(ESC); Sleep(400);
         });
         string log = Path.Combine(data, "error.log");
         if (File.Exists(log)) Report("普通の権限でエラーが出ない", "", File.ReadAllText(log));
@@ -409,17 +415,28 @@ internal static class Program
             + "user_pref('browser.shell.checkDefaultBrowser', false);\n");
         File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>koppe-page</title><body style='margin:120px 200px'>"
             + "<textarea autofocus style='width:400px;height:160px;font-size:16px' oninput=\"document.title='koppe-page['+this.value+']'\"></textarea>");
-        Copy(name + "に貼る");
         Cursor.Position = new Point(1000, 5);
         Process.Start(new ProcessStartInfo(exe, string.Format(arguments, dir, new Uri(page).AbsoluteUri)) { UseShellExecute = false });
         for (int i = 0; i < 40 && !Title().Contains("koppe-page"); i++) Sleep(500);
-        Sleep(2000);
-        Down(ALT); Tap('V'); WaitPanel(true); Sleep(800);
-        Shot("browser-" + name);
-        Up(ALT); Sleep(1200);
-        string title = Title();
-        Report(name + " の入力欄に貼れる", true, title.Contains("koppe-page[" + name + "に貼る]"));
-        if (!title.Contains("[")) Console.WriteLine("      タイトル: " + title);
+        Sleep(3000);
+        string expected = "";
+        for (int n = 1; n <= 4; n++)
+        {
+            // 書式ごと貼る場合（今コピーしたもの）と、履歴から貼る場合を交互に試す
+            string text = name + n + " ";
+            Copy(text);
+            if (n % 2 == 0) Copy("ほかのコピー" + n);
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(500);
+            if (n % 2 == 0) Tap('V');
+            Sleep(100);
+            if (n == 1) Shot("browser-" + name);
+            Up(ALT);
+            expected += text;
+            string title = "";
+            for (int i = 0; i < 40 && !title.Contains("koppe-page[" + expected + "]"); i++) { Sleep(150); title = Title(); }
+            Report(name + " の入力欄に貼れる（" + n + "回目）", true, title.Contains("koppe-page[" + expected + "]"));
+            if (!title.Contains("koppe-page[" + expected + "]")) { Console.WriteLine("      タイトル: " + title); break; }
+        }
         Down(ALT); Tap(0x73); Up(ALT); Sleep(1000);
         Focus();
     }
@@ -449,6 +466,33 @@ internal static class Program
         Tap(ESC); Up(ALT); Sleep(300);
         Report("拡大率を戻すと元の大きさになる", 440, r.Right - r.Left);
     }
+
+    /// <summary>自分の権限を「中」に下げてアプリを始める。ふつうにダブルクリックしたときと同じ強さ。</summary>
+    private static bool StartAsNormalUser(string command)
+    {
+        if (!OpenProcessToken(Process.GetCurrentProcess().Handle, 0xF01FF, out IntPtr token)) return false;
+        if (!DuplicateTokenEx(token, 0x2000000, IntPtr.Zero, 2, 1, out IntPtr copy)) return false;
+        ConvertStringSidToSid("S-1-16-8192", out IntPtr sid);
+        var label = new TOKEN_MANDATORY_LABEL { Sid = sid, Attributes = 0x20 };
+        if (!SetTokenInformation(copy, 25, ref label, Marshal.SizeOf(label) + 12)) return false;
+        var startup = new STARTUPINFO();
+        startup.cb = Marshal.SizeOf(startup);
+        return CreateProcessWithTokenW(copy, 0, null, new StringBuilder(command), 0, IntPtr.Zero, null, ref startup, out _);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct TOKEN_MANDATORY_LABEL { public IntPtr Sid; public int Attributes; }
+    [StructLayout(LayoutKind.Sequential)] private struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int pid, tid; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct STARTUPINFO
+    {
+        public int cb; public string reserved, desktop, title;
+        public int x, y, w, h, cx, cy, fill, flags; public short show, reserved2; public IntPtr reserved3, stdin, stdout, stderr;
+    }
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool DuplicateTokenEx(IntPtr token, uint access, IntPtr attributes, int level, int type, out IntPtr copy);
+    [DllImport("advapi32.dll", EntryPoint = "ConvertStringSidToSidW", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool ConvertStringSidToSid(string text, out IntPtr sid);
+    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool SetTokenInformation(IntPtr token, int kind, ref TOKEN_MANDATORY_LABEL label, int length);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateProcessWithTokenW(IntPtr token, int logon, string app, StringBuilder command, int flags, IntPtr env, string dir, ref STARTUPINFO startup, out PROCESS_INFORMATION info);
 
     private static void Settings()
     {
