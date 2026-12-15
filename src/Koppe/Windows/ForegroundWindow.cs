@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using Accessibility;
@@ -46,13 +47,66 @@ namespace Koppe.Windows
             return Native.GetForegroundWindow() == hwnd;
         }
 
-        /// <summary>文字カーソルの位置を画面の座標で返す。分からなければマウスの位置。</summary>
+        /// <summary>
+        /// koppe より強い権限で動いているか（管理者として実行したアプリなど）。
+        /// Windows の決まりで、そういうアプリにはキー入力を送れない。
+        /// </summary>
+        public static bool RefusesInput(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            Native.GetWindowThreadProcessId(hwnd, out uint pid);
+            const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+            IntPtr process = Native.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (process == IntPtr.Zero) return false;
+            try
+            {
+                int mine = IntegrityLevel(Native.GetCurrentProcess(), out _);
+                int theirs = IntegrityLevel(process, out bool denied);
+                return denied || theirs > mine;
+            }
+            finally { Native.CloseHandle(process); }
+        }
+
+        private static int IntegrityLevel(IntPtr process, out bool denied)
+        {
+            const uint TOKEN_QUERY = 8;
+            const int TokenIntegrityLevel = 25, ERROR_ACCESS_DENIED = 5;
+            denied = false;
+            if (!Native.OpenProcessToken(process, TOKEN_QUERY, out IntPtr token))
+            {
+                denied = Marshal.GetLastWin32Error() == ERROR_ACCESS_DENIED;
+                return -1;
+            }
+            IntPtr buffer = IntPtr.Zero;
+            try
+            {
+                Native.GetTokenInformation(token, TokenIntegrityLevel, IntPtr.Zero, 0, out int length);
+                if (length <= 0) return -1;
+                buffer = Marshal.AllocHGlobal(length);
+                if (!Native.GetTokenInformation(token, TokenIntegrityLevel, buffer, length, out _)) return -1;
+                IntPtr sid = Marshal.ReadIntPtr(buffer);
+                byte count = Marshal.ReadByte(Native.GetSidSubAuthorityCount(sid));
+                return Marshal.ReadInt32(Native.GetSidSubAuthority(sid, (uint)(count - 1)));
+            }
+            finally
+            {
+                if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+                Native.CloseHandle(token);
+            }
+        }
+
+        /// <summary>
+        /// 文字カーソルの位置を画面の座標で返す。分からなければマウスの位置。
+        /// マウスが別のウィンドウの上にあるときは、使っているウィンドウの中央。
+        /// </summary>
         public static Native.RECT GetCaret(IntPtr hwnd)
         {
-            if (hwnd != IntPtr.Zero)
+            Native.RECT window = default(Native.RECT);
+            bool hasWindow = hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out window);
+            if (hasWindow)
             {
                 var info = new Native.GUITHREADINFO();
-                info.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(info);
+                info.cbSize = Marshal.SizeOf(info);
                 uint thread = Native.GetWindowThreadProcessId(hwnd, out _);
                 if (Native.GetGUIThreadInfo(thread, ref info))
                 {
@@ -62,18 +116,27 @@ namespace Koppe.Windows
                         var bottomRight = new Native.POINT { X = info.rcCaret.Right, Y = info.rcCaret.Bottom };
                         Native.ClientToScreen(info.hwndCaret, ref topLeft);
                         Native.ClientToScreen(info.hwndCaret, ref bottomRight);
-                        return new Native.RECT { Left = topLeft.X, Top = topLeft.Y, Right = bottomRight.X, Bottom = bottomRight.Y };
+                        var caret = new Native.RECT { Left = topLeft.X, Top = topLeft.Y, Right = bottomRight.X, Bottom = bottomRight.Y };
+                        if (Contains(window, caret.Left, caret.Bottom)) return caret;
                     }
 
                     // ブラウザなど、独自に文字カーソルを描くアプリ。応答が遅いアプリは待たない。
                     IntPtr focus = info.hwndFocus != IntPtr.Zero ? info.hwndFocus : hwnd;
                     Task<Native.RECT?> task = Task.Run(() => AccessibleCaret(focus));
-                    if (task.Wait(60) && task.Result != null) return task.Result.Value;
+                    if (task.Wait(60) && task.Result != null && Contains(window, task.Result.Value.Left, task.Result.Value.Bottom))
+                        return task.Result.Value;
                 }
             }
 
             Native.GetCursorPos(out Native.POINT p);
+            if (hasWindow && !Contains(window, p.X, p.Y))
+                p = new Native.POINT { X = (window.Left + window.Right) / 2, Y = (window.Top + window.Bottom) / 2 };
             return new Native.RECT { Left = p.X, Top = p.Y, Right = p.X, Bottom = p.Y };
+        }
+
+        private static bool Contains(Native.RECT r, int x, int y)
+        {
+            return x >= r.Left && x <= r.Right && y >= r.Top && y <= r.Bottom;
         }
 
         private static Native.RECT? AccessibleCaret(IntPtr hwnd)

@@ -26,15 +26,20 @@ namespace Koppe.Core
         public List<string> ExcludedApps { get; set; } = DefaultExcludedApps.ToList();
         public bool Welcomed { get; set; }
 
-        public string HotkeyText
+        public string HotkeyText => ModifierText + "+" + Key;
+
+        /// <summary>「Altを押したまま V」</summary>
+        public string HoldText => ModifierText + "を押したまま " + Key;
+
+        private string ModifierText
         {
             get
             {
-                string s = "";
-                if ((Modifiers & ModCtrl) != 0) s += "Ctrl+";
-                if ((Modifiers & ModAlt) != 0) s += "Alt+";
-                if ((Modifiers & ModShift) != 0) s += "Shift+";
-                return s + Key;
+                var names = new List<string>();
+                if ((Modifiers & ModCtrl) != 0) names.Add("Ctrl");
+                if ((Modifiers & ModAlt) != 0) names.Add("Alt");
+                if ((Modifiers & ModShift) != 0) names.Add("Shift");
+                return string.Join("+", names);
             }
         }
 

@@ -7,20 +7,23 @@
     <StackPanel Margin="26,22,26,24">
         <TextBlock Style="{StaticResource Label}">呼び出すキー</TextBlock>
         <StackPanel Orientation="Horizontal">
-            <ComboBox x:Name="ModifierBox" Width="140" Height="34" VerticalContentAlignment="Center" AutomationProperties.Name="押したままにするキー"/>
+            <ComboBox x:Name="ModifierBox" Width="140" AutomationProperties.Name="押したままにするキー"/>
             <TextBlock Text="＋" Margin="10,0" VerticalAlignment="Center"/>
-            <ComboBox x:Name="KeyBox" Width="70" Height="34" VerticalContentAlignment="Center" AutomationProperties.Name="組み合わせるキー"/>
+            <ComboBox x:Name="KeyBox" Width="70" AutomationProperties.Name="組み合わせるキー"/>
         </StackPanel>
 
         <TextBlock Style="{StaticResource Label}" Margin="0,20,0,5">履歴を残す期間（ピン留めと定型文は消えません）</TextBlock>
-        <ComboBox x:Name="DaysBox" Width="140" Height="34" HorizontalAlignment="Left" VerticalContentAlignment="Center" AutomationProperties.Name="履歴を残す期間"/>
+        <ComboBox x:Name="DaysBox" Width="140" HorizontalAlignment="Left" AutomationProperties.Name="履歴を残す期間"/>
 
         <TextBlock Style="{StaticResource Label}" Margin="0,20,0,5">記録しないアプリ（1行に1つ）</TextBlock>
         <TextBox x:Name="AppsBox" Style="{StaticResource Field}" Height="112" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="記録しないアプリ"/>
-        <ComboBox x:Name="RunningBox" Height="34" Margin="0,8,0,0" VerticalContentAlignment="Center" SelectionChanged="OnRunningPicked"
+        <ComboBox x:Name="RunningBox" Margin="0,8,0,0" SelectionChanged="OnRunningPicked"
                   DropDownOpened="OnRunningOpened" AutomationProperties.Name="今開いているアプリから追加"/>
 
-        <CheckBox x:Name="StartupBox" Margin="0,22,0,0" VerticalContentAlignment="Center" Content="パソコンの起動時に koppe も始める"/>
+        <DockPanel Margin="0,22,0,0" LastChildFill="False">
+            <CheckBox x:Name="StartupBox" VerticalContentAlignment="Center" Content="パソコンの起動時に koppe も始める"/>
+            <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+        </DockPanel>
 
         <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,14,0,0" Visibility="Collapsed"/>
 

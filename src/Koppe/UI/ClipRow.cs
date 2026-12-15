@@ -12,8 +12,9 @@ namespace Koppe.UI
         private readonly ClipStore _store;
         private string _primary, _secondary;
 
-        public ClipRow(Clip clip, ClipStore store, int number)
+        public ClipRow(Clip clip, ClipStore store, int number, string[] terms = null)
         {
+            Terms = terms ?? new string[0];
             Clip = clip;
             _store = store;
             Number = number > 0 && number <= 9 ? number.ToString() : "";
@@ -21,6 +22,9 @@ namespace Koppe.UI
 
         public Clip Clip { get; }
         public string Number { get; }
+
+        /// <summary>検索語。一覧で当たった所に線を引く。</summary>
+        public string[] Terms { get; }
         public bool IsPinned => Clip.Pinned;
         public bool IsImage => Clip.Kind == ClipKind.Image;
         public string Label => Clip.IsSnippet ? Clip.Folder : "";
@@ -57,7 +61,7 @@ namespace Koppe.UI
             {
                 case ClipKind.Image:
                     _primary = "画像";
-                    _secondary = Clip.Width + " × " + Clip.Height;
+                    _secondary = Clip.Width + " × " + Clip.Height + (Clip.IsSnippet ? "" : "　" + TimeText(Clip.CopiedUtc.ToLocalTime(), DateTime.Now));
                     break;
 
                 case ClipKind.Files:
@@ -77,6 +81,25 @@ namespace Koppe.UI
                 _secondary = _primary;
                 _primary = Clip.Title;
             }
+
+            // 見えている2行に検索語がなければ、当たった所を見せる
+            foreach (string term in Terms)
+            {
+                if (ClipText.Contains(_primary, term) || ClipText.Contains(_secondary, term)) continue;
+                string excerpt = ClipText.Excerpt(Clip.Text, term);
+                if (excerpt.Length == 0) continue;
+                _secondary = excerpt;
+                break;
+            }
+        }
+
+        /// <summary>画像は見分けにくいので、コピーした時刻を添える。</summary>
+        internal static string TimeText(DateTime time, DateTime now)
+        {
+            string clock = time.ToString("H:mm");
+            if (time.Date == now.Date) return clock;
+            if (time.Date == now.Date.AddDays(-1)) return "昨日 " + clock;
+            return time.Month + "/" + time.Day + " " + clock;
         }
 
         private static string FileName(string path)

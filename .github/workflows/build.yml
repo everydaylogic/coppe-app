@@ -26,7 +26,17 @@ jobs:
       - name: ビルド
         run: dotnet build src/Koppe -c Release -o publish
 
+      - name: フォント（確認用）
+        run: |
+          foreach ($w in 'Regular','Bold') {
+            $f = "BIZUDPGothic-$w.ttf"
+            Invoke-WebRequest "https://github.com/googlefonts/morisawa-biz-ud-gothic/raw/main/fonts/ttf/$f" -OutFile "C:\Windows\Fonts\$f"
+            New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts' -Name "BIZ UDPGothic $w (TrueType)" -Value $f -Force | Out-Null
+          }
+
       - name: 動作テスト（実際にキーを押して確かめる）
+        env:
+          KOPPE_LOG_SHOTS: 1
         run: |
           dotnet build tests/Koppe.E2E -c Release -o e2e
           ./e2e/Koppe.E2E.exe publish/koppe.exe shots

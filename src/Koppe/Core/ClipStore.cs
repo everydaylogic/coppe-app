@@ -84,8 +84,8 @@ namespace Koppe.Core
             {
                 Clip existing = _clips[index];
                 _clips.RemoveAt(index);
-                _clips.Insert(0, existing);
                 existing.CopiedUtc = clip.CopiedUtc;
+                InsertByTime(existing);
                 _staleRecords++;
                 Append(OpPut, existing);
                 return existing;
@@ -96,9 +96,17 @@ namespace Koppe.Core
                 File.WriteAllBytes(ImagePath(clip.Id), png);
                 File.WriteAllBytes(ThumbPath(clip.Id), thumb);
             }
-            _clips.Insert(0, clip);
+            InsertByTime(clip);
             Append(OpPut, clip);
             return clip;
+        }
+
+        /// <summary>大きな画像は処理に時間がかかる。その間に別のコピーがあっても、コピーした順に並べる。</summary>
+        private void InsertByTime(Clip clip)
+        {
+            int index = 0;
+            while (index < _clips.Count && _clips[index].CopiedUtc > clip.CopiedUtc) index++;
+            _clips.Insert(index, clip);
         }
 
         public void SetPinned(Clip clip, bool pinned)
@@ -137,6 +145,12 @@ namespace Koppe.Core
             return copy;
         }
 
+        /// <summary>ToSnippet で作ったものを保存せずにやめる。</summary>
+        public void DiscardSnippet(Clip snippet)
+        {
+            if (!_snippets.Contains(snippet) && !_clips.Contains(snippet)) DeleteImageFiles(snippet);
+        }
+
         public void Delete(Clip clip)
         {
             if (!_clips.Remove(clip) && !_snippets.Remove(clip)) return;
@@ -156,7 +170,10 @@ namespace Koppe.Core
         /// <summary>ピン留めと定型文以外の履歴をすべて消す。</summary>
         public int ClearHistory()
         {
-            return RemoveAll(c => !c.Pinned);
+            int count = RemoveAll(c => !c.Pinned);
+            // 壊れたときに取っておいた控えにも、消したい内容が入っている
+            foreach (string backup in Directory.GetFiles(_dir, "history.dat.broken-*")) TryDelete(backup);
+            return count;
         }
 
         private int RemoveAll(Predicate<Clip> match)
@@ -334,7 +351,13 @@ namespace Koppe.Core
         {
             WriteRecord(_log, op, clip);
             _log.Flush();
-            if (_staleRecords > 200 && _staleRecords > _clips.Count + _snippets.Count) Compact();
+            if (_staleRecords <= 200 || _staleRecords <= _clips.Count + _snippets.Count) return;
+            try { Compact(); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // 整理できなくても記録は済んでいる。しばらくしてからやり直す。
+                _staleRecords = 0;
+            }
         }
 
         private void WriteRecord(Stream stream, byte op, Clip clip)

@@ -62,6 +62,10 @@ internal static class Program
 
     private static void Run()
     {
+        bool welcomed = PanelVisible();
+        Shot("welcome");
+        Check("初めて起動するとパネルが出る", true, () => welcomed);
+
         Copy("りんご");
         Copy("みかん");
         Copy("https://example.com/access");
@@ -82,6 +86,19 @@ internal static class Program
             Down(ALT); Down('V'); WaitPanel(true);
             for (int i = 0; i < 20; i++) { Sleep(30); Down('V'); }
             Up('V'); Up(ALT);
+        });
+
+        Check("Altを先に離しても、押したままのVが文字として入らない", "ぶどう", () =>
+        {
+            Down(ALT); Down('V'); WaitPanel(true); Sleep(600);
+            Up(ALT);
+            for (int i = 0; i < 25; i++) { Sleep(30); Down('V'); }
+            Up('V');
+        });
+        Check("その後はVが普通に打てる", true, () =>
+        {
+            Ui(() => _box.Text = ""); Tap('V'); Sleep(200);
+            return Ui(() => _box.Text).ToLower() == "v";
         });
 
         Check("Shift+Vで戻れる", "ぶどう", () =>
@@ -134,6 +151,37 @@ internal static class Program
             return PanelVisible();
         });
 
+        Check("Alt+F4で隠れ、また開ける", "ぶどう", () =>
+        {
+            Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
+            Down(ALT); Tap(0x73); Up(ALT); WaitPanel(false); Sleep(300);
+            Focus();
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(700); Up(ALT);
+        });
+
+        Check("コピーした直後に開いても最新が出る", "できたて", () =>
+        {
+            Ui(() => Clipboard.SetDataObject("できたて", true, 10, 50));
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(700); Up(ALT);
+        });
+        Copy("ぶどう");
+
+        Check("常駐アイコンのダブルクリックで開いたままになる", true, () =>
+        {
+            IntPtr main = FindWindow(null, "koppe");
+            PostMessage(main, 0x8001, IntPtr.Zero, (IntPtr)0x0202); Sleep(120);
+            PostMessage(main, 0x8001, IntPtr.Zero, (IntPtr)0x0202); Sleep(600);
+            bool open = PanelVisible();
+            Tap(ESC); Sleep(300);
+            return open && !PanelVisible();
+        });
+
+        Check("編集中のCtrl+Zで中身が消えない", "ぶどう", () =>
+        {
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(300); Tap('E'); Sleep(300); Up(ALT); Sleep(300);
+            Down(CTRL); Tap('Z'); Tap('Z'); Tap(ENTER); Up(CTRL);
+        });
+
         Check("編集して貼り付け", "ぶどう狩り", () =>
         {
             Down(ALT); Tap('V'); WaitPanel(true); Sleep(300); Tap('E'); Sleep(300); Up(ALT); Sleep(300);
@@ -153,7 +201,7 @@ internal static class Program
                 Clipboard.SetDataObject(d, true, 10, 50);
             });
             Sleep(500);
-            Down(ALT); Tap('V'); WaitPanel(true); Sleep(400); Up(ALT);
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(700); Up(ALT);
         });
 
         // 画像
@@ -172,7 +220,7 @@ internal static class Program
         {
             Down(ALT); Tap('V'); WaitPanel(true); Sleep(300); Tap(DOWN); Tap(DOWN); Sleep(100); Tap('P'); Sleep(200);
             Tap(ESC); Up(ALT); Sleep(300);
-            Down(ALT); Tap('V'); WaitPanel(true); Sleep(500);
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(700);
             Shot("pin");
             Up(ALT);
         });
@@ -210,6 +258,28 @@ internal static class Program
             Tap(ENTER);
         });
 
+        Check("登録をやめると、検索の途中に戻る", "ぶどう", () =>
+        {
+            Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
+            Type("ぶどう"); Sleep(300); Tap(DOWN); Sleep(100);
+            Invoke("その他"); Sleep(500);
+            Shot("more-menu");
+            for (int i = 0; i < 4; i++) Tap(DOWN);
+            Tap(ENTER); Sleep(500);
+            Tap(ESC); Sleep(300);
+            Tap(ENTER);
+        });
+
+        Copy("会議のメモ\r\n日時は未定\r\n三行目\r\n四行目\r\n持ち物は筆記用具とノート\r\n以上");
+        Check("見えていない行に当たったら、その行を見せる", true, () =>
+        {
+            Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
+            Type("筆記"); Sleep(400);
+            Shot("search-deep");
+            Tap(ESC); Tap(ESC); Sleep(300);
+            return !PanelVisible();
+        });
+
         // たくさんコピーした状態
         for (int i = 1; i <= 12; i++) Copy("メモ " + i + "\r\n2行目の内容 " + i);
         Check("ファイルを記録できる", true, () =>
@@ -224,9 +294,16 @@ internal static class Program
         });
 
         Settings();
+        BigImage();
+        Browser("Edge", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            "--no-first-run --no-default-browser-check --user-data-dir=\"{0}\" --window-position=60,20 --window-size=900,700 --app=\"{1}\"");
+        Browser("Firefox", @"C:\Program Files\Mozilla Firefox\firefox.exe", "-no-remote -profile \"{0}\" -width 900 -height 700 \"{1}\"");
+        Scaled();
 
         // 再起動
-        Check("再起動しても履歴が残る", "メモ 12\r\n2行目の内容 12", () =>
+        Copy("再起動の前");
+        Copy("最後のコピー");
+        Check("再起動しても履歴が残る", "再起動の前", () =>
         {
             _koppe.Kill();
             _koppe.WaitForExit();
@@ -256,6 +333,84 @@ internal static class Program
         Console.WriteLine("      待機中のCPU 10秒で " + (_koppe.TotalProcessorTime - before).TotalMilliseconds + "ms");
         Console.WriteLine("      メモリ 実使用 " + _koppe.WorkingSet64 / 1048576 + "MB / 専有 " + _koppe.PrivateMemorySize64 / 1048576 + "MB");
         Console.WriteLine("      exeの大きさ " + new FileInfo(_exe).Length / 1024 + "KB");
+    }
+
+    private static void BigImage()
+    {
+        Check("大きな画像と、その直後の文字が、コピーした順に並ぶ", "大きな画像の後", () =>
+        {
+            Ui(() =>
+            {
+                using (var b = new Bitmap(3840, 2160, PixelFormat.Format32bppRgb))
+                {
+                    BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.WriteOnly, b.PixelFormat);
+                    var noise = new byte[d.Stride * d.Height];
+                    new Random(1).NextBytes(noise);
+                    Marshal.Copy(noise, 0, d.Scan0, noise.Length);
+                    b.UnlockBits(d);
+                    Clipboard.SetImage(b);
+                }
+            });
+            Sleep(400);
+            Ui(() => Clipboard.SetDataObject("大きな画像の後", true, 10, 50));
+            Sleep(5000);
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(800);
+            Shot("big-image");
+            Up(ALT);
+        });
+        Sleep(8000);
+        _koppe.Refresh();
+        Console.WriteLine("      4K画像の後のメモリ 実使用 " + _koppe.WorkingSet64 / 1048576 + "MB / 専有 " + _koppe.PrivateMemorySize64 / 1048576 + "MB");
+    }
+
+    /// <summary>ブラウザの入力欄に貼る。結果はページのタイトルで確かめる。</summary>
+    private static void Browser(string name, string exe, string arguments)
+    {
+        if (!File.Exists(exe)) { Console.WriteLine("      " + name + " がないので飛ばす"); return; }
+        string dir = Path.Combine(_data, "browser-" + name);
+        Directory.CreateDirectory(dir);
+        string page = Path.Combine(dir, "page.html");
+        File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>koppe-page</title><body style='margin:120px 200px'>"
+            + "<textarea autofocus style='width:400px;height:160px;font-size:16px' oninput=\"document.title='koppe-page['+this.value+']'\"></textarea>");
+        Copy(name + "に貼る");
+        Cursor.Position = new Point(1000, 5);
+        Process.Start(new ProcessStartInfo(exe, string.Format(arguments, dir, new Uri(page).AbsoluteUri)) { UseShellExecute = false });
+        for (int i = 0; i < 40 && !Title().Contains("koppe-page"); i++) Sleep(500);
+        Sleep(2000);
+        Down(ALT); Tap('V'); WaitPanel(true); Sleep(800);
+        Shot("browser-" + name);
+        Up(ALT); Sleep(1200);
+        string title = Title();
+        Report(name + " の入力欄に貼れる", true, title.Contains("koppe-page[" + name + "に貼る]"));
+        if (!title.Contains("[")) Console.WriteLine("      タイトル: " + title);
+        Down(ALT); Tap(0x73); Up(ALT); Sleep(1000);
+        Focus();
+    }
+
+    private static string Title()
+    {
+        var text = new StringBuilder(500);
+        GetWindowText(GetForegroundWindow(), text, text.Capacity);
+        return text.ToString();
+    }
+
+    /// <summary>画面の拡大率 150% での見た目。変えられない環境では飛ばす。</summary>
+    private static void Scaled()
+    {
+        if (!SystemParametersInfo(0x009F, 2, IntPtr.Zero, 1)) { Console.WriteLine("      拡大率を変えられないので飛ばす"); return; }
+        Sleep(2500);
+        Focus(); Ui(() => _box.Text = "");
+        Down(ALT); Tap('V'); WaitPanel(true); Sleep(800);
+        GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r);
+        Console.WriteLine("      拡大後のパネル " + r.Left + "," + r.Top + " " + (r.Right - r.Left) + "x" + (r.Bottom - r.Top));
+        Shot("scaled");
+        Tap(ESC); Up(ALT); Sleep(300);
+        SystemParametersInfo(0x009F, 0, IntPtr.Zero, 1);
+        Sleep(2500);
+        Down(ALT); Tap('V'); WaitPanel(true); Sleep(800);
+        GetWindowRect(FindWindow(null, "koppe パネル"), out r);
+        Tap(ESC); Up(ALT); Sleep(300);
+        Report("拡大率を戻すと元の大きさになる", 440, r.Right - r.Left);
     }
 
     private static void Settings()
@@ -478,6 +633,8 @@ internal static class Program
     [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
+    [DllImport("user32.dll", EntryPoint = "GetWindowTextW", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] private static extern bool SystemParametersInfo(uint action, int param, IntPtr value, uint flags);
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);

@@ -29,6 +29,9 @@ namespace Koppe.Windows
         private readonly DispatcherTimer _timer;
         private int _attempts;
 
+        /// <summary>履歴に1件入った。</summary>
+        public event Action Added;
+
         private Clip _currentClip;
         private uint _currentSequence;
 
@@ -64,6 +67,12 @@ namespace Koppe.Windows
             _timer.Start();
         }
 
+        /// <summary>まだ読んでいないコピーがあれば、すぐに読む。コピーした直後に開いても間に合うように。</summary>
+        public void Flush()
+        {
+            if (_timer.IsEnabled) Capture();
+        }
+
         private void Capture()
         {
             _timer.Stop();
@@ -86,7 +95,6 @@ namespace Koppe.Windows
 
         private void Read()
         {
-            uint sequence = Native.GetClipboardSequenceNumber();
             IDataObject data = Clipboard.GetDataObject();
             if (data == null) return;
             if (data.GetDataPresent(HistoryFormat, false) && data.GetData(HistoryFormat, false) is MemoryStream flag
@@ -98,23 +106,25 @@ namespace Koppe.Windows
 
             if (hasImage && !hasText)
             {
-                ReadImage(data, hasPng, sequence);
+                ReadImage(data, hasPng);
             }
             else if (data.GetDataPresent(DataFormats.FileDrop, false))
             {
                 if (data.GetData(DataFormats.FileDrop, false) is string[] files && files.Length > 0)
-                    SetCurrent(_store.AddText(ClipKind.Files, string.Join("\n", files), DateTime.UtcNow), sequence);
+                    SetCurrent(_store.AddText(ClipKind.Files, string.Join("\n", files), DateTime.UtcNow), Native.GetClipboardSequenceNumber());
             }
             else if (hasText)
             {
                 var text = data.GetData(DataFormats.UnicodeText, true) as string;
                 if (string.IsNullOrWhiteSpace(text) || text.Length > ClipStore.MaxTextLength) return;
                 ClipKind kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text;
-                SetCurrent(_store.AddText(kind, text, DateTime.UtcNow), sequence);
+                // 番号は読んだ後に取る。読むことで番号が進むアプリがあるため。
+                SetCurrent(_store.AddText(kind, text, DateTime.UtcNow), Native.GetClipboardSequenceNumber());
             }
         }
 
-        private async void ReadImage(IDataObject data, bool hasPng, uint sequence)
+        // 読み取りに失敗したら Capture がやり直せるよう、ここは async にしない
+        private void ReadImage(IDataObject data, bool hasPng)
         {
             byte[] png = null;
             BitmapSource bitmap = null;
@@ -129,11 +139,15 @@ namespace Koppe.Windows
                 bitmap.Freeze();
             }
 
-            DateTime now = DateTime.UtcNow;
+            StoreImage(png, bitmap, DateTime.UtcNow, Native.GetClipboardSequenceNumber());
+        }
+
+        private async void StoreImage(byte[] png, BitmapSource bitmap, DateTime copied, uint sequence)
+        {
             try
             {
                 ImageData image = await Task.Run(() => Prepare(png, bitmap));
-                Clip clip = _store.AddImage(image.Hash, image.Width, image.Height, image.Png, image.Thumb, now);
+                Clip clip = _store.AddImage(image.Hash, image.Width, image.Height, image.Png, image.Thumb, copied);
                 SetCurrent(clip, sequence);
             }
             catch (Exception e)
@@ -146,6 +160,7 @@ namespace Koppe.Windows
         {
             _currentClip = clip;
             _currentSequence = sequence;
+            Added?.Invoke();
         }
 
         private sealed class ImageData
@@ -161,7 +176,7 @@ namespace Koppe.Windows
             else bitmap = ImageTools.FromPng(png);
             return new ImageData
             {
-                Hash = ClipStore.HashBytes(png),
+                Hash = ImageTools.PixelHash(bitmap),
                 Width = bitmap.PixelWidth,
                 Height = bitmap.PixelHeight,
                 Png = _store.EncryptImage(png),
@@ -187,6 +202,16 @@ namespace Koppe.Windows
 
     internal static class ImageTools
     {
+        /// <summary>見た目が同じなら同じ値になる。同じ画像でもアプリによってファイルの中身は違うため。</summary>
+        public static string PixelHash(BitmapSource bitmap)
+        {
+            var source = new FormatConvertedBitmap(bitmap, PixelFormats.Bgr24, null, 0);
+            int stride = (source.PixelWidth * 3 + 3) / 4 * 4;
+            var pixels = new byte[stride * source.PixelHeight];
+            source.CopyPixels(pixels, stride, 0);
+            return source.PixelWidth + "x" + source.PixelHeight + ":" + ClipStore.HashBytes(pixels);
+        }
+
         public static byte[] ToPng(BitmapSource bitmap)
         {
             var encoder = new PngBitmapEncoder();

@@ -54,6 +54,7 @@ namespace Koppe.UI
             RunningBox.ItemsSource = new[] { RunningHint };
             RunningBox.SelectedIndex = 0;
             StartupBox.IsChecked = AutoStart.IsEnabled;
+            VersionText.Text = "v" + GetType().Assembly.GetName().Version.ToString(3);
         }
 
         private static void Fill(ComboBox box, KeyValuePair<int, string>[] choices, int current, string unit)

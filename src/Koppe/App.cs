@@ -61,7 +61,6 @@ namespace Koppe
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/koppe;component/UI/Styles.xaml") });
             DispatcherUnhandledException += OnError;
-            SessionEnding += (s, e) => _store?.Dispose();
         }
 
         protected override void OnStartup(StartupEventArgs e)
@@ -91,11 +90,11 @@ namespace Koppe
             _messages.AddHook(OnMessage);
 
             _tray = new TrayIcon(_messages.Handle);
-            _tray.Clicked += () => _panel.OpenAtMouse();
+            _tray.Clicked += () => _panel.OnTrayClick();
             _tray.MenuRequested += OnMenu;
 
             _watcher = new ClipboardWatcher(_store, _settings, Dispatcher);
-            _panel = new PanelWindow(_store, _settings, _watcher, _tray.Notify);
+            _panel = new PanelWindow(_store, _settings, _watcher, _tray.Notify, OpenSettings);
             _panel.Warm();
 
             if (!Native.AddClipboardFormatListener(_messages.Handle)) throw new InvalidOperationException("コピーを見張れませんでした");
@@ -110,7 +109,8 @@ namespace Koppe
                 _tray.Notify(_settings.HotkeyText + " が使えません", "他のアプリが使っています。このアイコンを右クリックし、設定でキーを変えてください。");
             else if (!_settings.Welcomed)
             {
-                _tray.Notify("koppe が動いています", "Altを押したままVで、コピーの履歴が開きます。選んで離すと貼り付けます。");
+                // 通知は見逃されやすいので、最初だけパネルそのものを見せる。使い方は空の一覧に書いてある。
+                Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => _panel.OpenAtMouse()));
                 _settings.Welcomed = true;
                 _settings.Save(SettingsPath);
             }
@@ -133,6 +133,13 @@ namespace Koppe
 
         private bool ChangeHotkey(int modifiers, char key)
         {
+            // 変えていないなら、他のアプリに取られていても、ほかの設定は保存できるようにする
+            if (modifiers == _settings.Modifiers && key == _settings.Key)
+            {
+                Native.UnregisterHotKey(_messages.Handle, HotkeyId);
+                RegisterHotkey();
+                return true;
+            }
             int oldModifiers = _settings.Modifiers;
             char oldKey = _settings.Key;
             Native.UnregisterHotKey(_messages.Handle, HotkeyId);

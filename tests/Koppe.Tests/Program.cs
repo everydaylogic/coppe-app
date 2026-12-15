@@ -282,6 +282,55 @@ internal static class Tests
         Equal(0, ClipText.PreviewLines(" \n ", 2).Count);
     }
 
+    public static void 処理に時間のかかる画像もコピーした順に並ぶ(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "前", T0);
+            s.AddText(ClipKind.Text, "後", T0.AddSeconds(2));
+            byte[] e = s.EncryptImage(new byte[] { 1 });
+            s.AddImage("h", 1, 1, e, e, T0.AddSeconds(1));
+            Equal("後,,前", Texts(s));
+        }
+        using (var s = new ClipStore(dir, Key)) Equal("後,,前", Texts(s));
+    }
+
+    public static void 全消去で壊れたときの控えも消える(string dir)
+    {
+        string path = Path.Combine(dir, "history.dat");
+        using (var s = new ClipStore(dir, Key)) s.AddText(ClipKind.Text, "a", T0);
+        using (var fs = new FileStream(path, FileMode.Append)) fs.WriteByte(1);
+        using (var s = new ClipStore(dir, Key))
+        {
+            True(File.Exists(s.BrokenFileBackup), "控え");
+            s.ClearHistory();
+            Equal(0, Directory.GetFiles(dir, "*.broken-*").Length);
+        }
+    }
+
+    public static void 定型文の登録をやめたら画像の控えも消える(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            byte[] e = s.EncryptImage(new byte[] { 1 });
+            Clip c = s.AddImage("h", 1, 1, e, e, T0);
+            s.DiscardSnippet(s.ToSnippet(c));
+            s.DiscardSnippet(c);    // 履歴にあるものは消さない
+            Equal(2, Directory.GetFiles(Path.Combine(dir, "images")).Length);
+        }
+    }
+
+    public static void 見つかった所の抜き出し(string dir)
+    {
+        string T(string s) => ClipText.Terms(s)[0];
+        Equal("三行目にサーバーがある", ClipText.Excerpt("一\r\n二\r\n三行目にサーバーがある\r\n四", T("さーばー")));
+        string far = ClipText.Excerpt(new string('あ', 300) + "目印" + new string('い', 300), T("目印"));
+        True(far.StartsWith("…") && far.IndexOf("目印") < 20, far);
+        Equal("", ClipText.Excerpt("なし", T("目印")));
+        Equal("0-2,3-6", string.Join(",", ClipText.Matches("ABxabcd", new[] { "ab", "bc", "abc" }).Select(m => m.Key + "-" + m.Value)));
+        Equal(0, ClipText.Matches("abc", new string[0]).Count);
+    }
+
     public static void URLの判定(string dir)
     {
         True(ClipText.IsUrl(" https://example.com/a?b=c "), "URL");

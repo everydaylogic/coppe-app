@@ -15,6 +15,10 @@ namespace Koppe.Windows
     {
         private const int WH_KEYBOARD_LL = 13;
         private const int VK_TAB = 0x09;
+        private const uint WM_FINISHED = 0x8002;
+
+        /// <summary>押されたままのキーの繰り返しは、長くてもこの間隔で届く。</summary>
+        private const int RepeatGap = 1200;
 
         private readonly Dispatcher _dispatcher;
         private Session _session;
@@ -30,7 +34,7 @@ namespace Koppe.Windows
         /// <summary>修飾キーが離された。引数は押していた時間（ミリ秒）。</summary>
         public event Action<int> Released;
 
-        /// <summary>Alt+Tab など、別の操作に移った。</summary>
+        /// <summary>Alt+Tab や Windows キーなど、別の操作に移った。</summary>
         public event Action Cancelled;
 
         public void Start(int modifiers, int mainKey, int startTick)
@@ -57,19 +61,21 @@ namespace Koppe.Windows
         {
             private readonly HoldKeyboard _owner;
             private readonly int _modifiers;
+            private readonly int _mainKey;
             private readonly int _startTick;
-            private readonly HashSet<int> _down = new HashSet<int>();
+            private readonly HashSet<int> _down = new HashSet<int>();   // フックのスレッドだけが触る
             private readonly Native.HookProc _proc;
             private readonly DispatcherTimer _watch;
             private volatile bool _finished;
             private volatile uint _threadId;
+            private volatile int _lastEvent;
 
             public Session(HoldKeyboard owner, int modifiers, int mainKey, int startTick)
             {
                 _owner = owner;
                 _modifiers = modifiers;
+                _mainKey = mainKey;
                 _startTick = startTick;
-                _down.Add(mainKey);     // 呼び出しに使ったキーは、まだ押されている
                 _proc = OnKey;
 
                 // フックは専用スレッドで動かす。画面の描画中でもキー入力を待たせないため。
@@ -86,19 +92,43 @@ namespace Koppe.Windows
 
             private void Run(ManualResetEventSlim ready)
             {
+                Native.PeekMessage(out _, IntPtr.Zero, 0, 0, 0);    // メッセージを受け取れる状態にする
                 _threadId = Native.GetCurrentThreadId();
                 IntPtr hook = Native.SetWindowsHookEx(WH_KEYBOARD_LL, _proc, Native.GetModuleHandle(null), 0);
+                // 呼び出しに使ったキーは、ふつうまだ押されている。素早く離されていれば数えない。
+                if (KeySender.IsDown(_mainKey)) _down.Add(_mainKey);
                 ready.Set();
                 if (hook == IntPtr.Zero) return;
-                while (!_finished && Native.GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+
+                while (Native.GetMessage(out Native.MSG msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                    if (msg.message == WM_FINISHED)
+                    {
+                        if (_down.Count == 0) break;
+                        Native.SetTimer(IntPtr.Zero, IntPtr.Zero, 500, IntPtr.Zero);
+                    }
+                    else if (msg.message == Native.WM_TIMER && Idle() > RepeatGap) break;
+                }
                 Native.UnhookWindowsHookEx(hook);
+            }
+
+            private int Idle() => unchecked(Environment.TickCount - _lastEvent);
+
+            /// <summary>
+            /// 知らせるのをやめる。フックは、押されたままのキーが離されるまで残す。
+            /// すぐ外すと、繰り返し入力の「v」が貼り付け先や検索欄に入ってしまうため。
+            /// </summary>
+            private void Detach()
+            {
+                _lastEvent = Environment.TickCount;
+                _finished = true;
+                if (_threadId != 0) Native.PostThreadMessage(_threadId, WM_FINISHED, IntPtr.Zero, IntPtr.Zero);
             }
 
             public void Stop()
             {
-                _finished = true;
                 _watch.Stop();
-                if (_threadId != 0) Native.PostThreadMessage(_threadId, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                if (!_finished) Detach();
             }
 
             private void CheckReleased()
@@ -110,8 +140,14 @@ namespace Koppe.Windows
             private void Finish(int held)
             {
                 if (_finished) return;
-                _finished = true;
+                Detach();
                 Post(() => _owner.Released?.Invoke(held));
+            }
+
+            private void Cancel()
+            {
+                Detach();
+                Post(() => _owner.Cancelled?.Invoke());
             }
 
             private void Post(Action action)
@@ -124,26 +160,33 @@ namespace Koppe.Windows
 
             private IntPtr OnKey(int code, IntPtr wParam, IntPtr lParam)
             {
-                if (code < 0 || _finished) return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+                if (code < 0) return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
 
                 var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
                 int vk = (int)info.vkCode;
                 bool down = wParam == (IntPtr)Native.WM_KEYDOWN || wParam == (IntPtr)Native.WM_SYSKEYDOWN;
 
                 bool pass = info.dwExtraInfo == KeySender.Marker;
+
+                if (_finished)
+                {
+                    if (pass || !_down.Contains(vk) || Idle() > RepeatGap) return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+                    _lastEvent = Environment.TickCount;
+                    if (!down && _down.Remove(vk) && _down.Count == 0)
+                        Native.PostThreadMessage(_threadId, WM_FINISHED, IntPtr.Zero, IntPtr.Zero);
+                    return (IntPtr)1;
+                }
+
                 if (!pass && IsModifier(vk))
                 {
                     pass = true;
-                    if (!down && IsRequired(vk)) Finish(unchecked((int)info.time - _startTick));
+                    if (down && (vk == Native.VK_LWIN || vk == Native.VK_RWIN)) Cancel();
+                    else if (!down && IsRequired(vk)) Finish(unchecked((int)info.time - _startTick));
                 }
                 else if (!pass && vk == VK_TAB)
                 {
                     pass = true;
-                    if (down)
-                    {
-                        _finished = true;
-                        Post(() => _owner.Cancelled?.Invoke());
-                    }
+                    if (down) Cancel();
                 }
                 else if (!pass && vk >= 0xA6 && vk <= 0xB7)
                 {
