@@ -70,8 +70,7 @@ internal static class Program
         // Alt+V、V、離す → 2つ目が貼り付く
         Check("2つ目を選んで離すと貼り付く", "https://example.com/access", () =>
         {
-            Down(ALT); Tap('V');
-            Console.WriteLine("      パネルが出るまで " + WaitPanel(true) + "ms");
+            OpenTimed("初回");
             Sleep(400); Tap('V'); Sleep(200);
             Shot("hold");
             Up(ALT);
@@ -117,10 +116,21 @@ internal static class Program
             Type("みか"); Sleep(300); Tap(ENTER);
         });
 
-        Check("外を選ぶと閉じる", false, () =>
+        for (int i = 0; i < 5; i++)
         {
-            Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
-            Focus(); Sleep(400);
+            Check("短く押すとパネルが前面になり、外をクリックすると閉じる", "前面 閉じた", () =>
+            {
+                Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(400);
+                string front = GetForegroundWindow() == FindWindow(null, "koppe パネル") ? "前面" : "前面でない";
+                Click(_form.Right + 60, _form.Top + 20); Sleep(400);
+                return front + (PanelVisible() ? " 開いたまま" : " 閉じた");
+            });
+        }
+
+        Check("短く2回押すと閉じる", false, () =>
+        {
+            Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(400);
+            Down(ALT); Tap('V'); Up(ALT); Sleep(400);
             return PanelVisible();
         });
 
@@ -187,6 +197,7 @@ internal static class Program
         {
             Ui(() => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { _exe }));
             Sleep(500);
+            for (int i = 0; i < 3; i++) { OpenTimed("2回目以降"); Sleep(300); Tap(ESC); Up(ALT); Sleep(300); }
             Down(ALT); Tap('V'); WaitPanel(true); Sleep(500);
             Shot("many");
             Tap(ESC); Up(ALT);
@@ -309,6 +320,7 @@ internal static class Program
 
     private static void Focus()
     {
+        SendInput(1, new[] { new INPUT() }, Marshal.SizeOf(typeof(INPUT)));     // 前面に出す許可を得る
         Ui(() => { SetForegroundWindow(_form.Handle); _form.Activate(); _box.Focus(); });
         Sleep(250);
         if (GetForegroundWindow() != Ui(() => _form.Handle)) Console.WriteLine("      注意: 貼り付け先が前面になっていない");
@@ -335,6 +347,30 @@ internal static class Program
             }
         });
         Sleep(900);
+    }
+
+    private static void OpenTimed(string label)
+    {
+        Down(ALT);
+        Sleep(50);
+        var sw = Stopwatch.StartNew();
+        Down('V');
+        WaitPanel(true);
+        Console.WriteLine("      パネルが出るまで（" + label + "） " + sw.ElapsedMilliseconds + "ms");
+        Up('V');
+    }
+
+    private static void Click(int x, int y)
+    {
+        Cursor.Position = new Point(x, y);
+        Sleep(50);
+        foreach (uint flag in new uint[] { 2, 4 })
+        {
+            var input = new INPUT();
+            input.u.mi.flags = flag;
+            SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT)));
+            Sleep(30);
+        }
     }
 
     private static void Invoke(string name)
@@ -367,7 +403,12 @@ internal static class Program
         using (var b = new Bitmap(r.Width, r.Height))
         {
             using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.Location, Point.Empty, r.Size);
-            b.Save(Path.Combine(_shots, (++_shot).ToString("00") + "-" + name + ".png"), ImageFormat.Png);
+            string file = (++_shot).ToString("00") + "-" + name + ".png";
+            b.Save(Path.Combine(_shots, file), ImageFormat.Png);
+            if (Environment.GetEnvironmentVariable("KOPPE_LOG_SHOTS") != "1") return;
+            string text = Convert.ToBase64String(File.ReadAllBytes(Path.Combine(_shots, file)));
+            for (int i = 0; i < text.Length; i += 4000)
+                Console.WriteLine("SHOT " + file + " " + text.Substring(i, Math.Min(4000, text.Length - i)));
         }
     }
 

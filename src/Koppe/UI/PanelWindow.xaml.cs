@@ -35,11 +35,13 @@ namespace Koppe.UI
         private readonly ClipboardWatcher _watcher;
         private readonly Action<string, string> _notify;
         private readonly HoldKeyboard _keys;
+        private readonly DispatcherTimer _frontWatch;
         private readonly IntPtr _hwnd;
 
         private Mode _mode = Mode.Hidden;
         private IntPtr _target;
         private bool _usedKey;
+        private int _frontTries;
         private bool _loading;
         private ClipFilter _filter;
         private string _folder;
@@ -67,6 +69,8 @@ namespace Koppe.UI
             Native.DwmSetWindowAttribute(_hwnd, 33, ref round, sizeof(int));
             SetActivatable(false);
 
+            _frontWatch = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
+            _frontWatch.Tick += (s, e) => CheckFront();
             Deactivated += (s, e) => { if (_mode == Mode.Open) HidePanel(); };
             PreviewKeyDown += OnPreviewKeyDown;
             PreviewKeyUp += (s, e) => { if (IsAltKey(e)) e.Handled = true; };
@@ -159,11 +163,26 @@ namespace Koppe.UI
             FocusField(SearchBox);
         }
 
+        /// <summary>
+        /// Windows が前面への切り替えを断ることがある。少しの間やり直し、
+        /// それでもだめなら、操作できないパネルを残さないように閉じる。
+        /// </summary>
+        private void CheckFront()
+        {
+            if (_mode != Mode.Open && _mode != Mode.Edit) { _frontWatch.Stop(); return; }
+            if (Native.GetForegroundWindow() == _hwnd) { _frontWatch.Stop(); return; }
+            if (++_frontTries <= 5) { ForegroundWindow.Activate(_hwnd); return; }
+            _frontWatch.Stop();
+            if (_mode == Mode.Open) HidePanel();
+        }
+
         private void ActivatePanel()
         {
             SetActivatable(true);
             ForegroundWindow.Activate(_hwnd);
             Activate();
+            _frontTries = 0;
+            _frontWatch.Start();
         }
 
         private void FocusField(Control field)

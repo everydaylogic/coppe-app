@@ -32,6 +32,8 @@ namespace Koppe.Windows
         {
             IntPtr current = Native.GetForegroundWindow();
             if (current == hwnd) return true;
+            // 直前に入力を送ったアプリには切り替えが許されるため、動きのないマウス入力を1つ送っておく
+            KeySender.SendEmptyMouseInput();
             if (Native.SetForegroundWindow(hwnd) && Native.GetForegroundWindow() == hwnd) return true;
 
             // Windows が切り替えを断った場合は、今のウィンドウの入力に一時的につないでから切り替える

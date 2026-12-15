@@ -34,6 +34,13 @@ namespace Koppe.Windows
             Send(Key(VK_UNASSIGNED, false), Key(VK_UNASSIGNED, true));
         }
 
+        public static void SendEmptyMouseInput()
+        {
+            var input = new Native.INPUT();     // type 0 はマウス
+            input.u.mi.dwExtraInfo = Marker;
+            Send(input);
+        }
+
         /// <summary>
         /// target を前面にして Ctrl+V を送る。前面にできなければ何も送らず false。
         /// </summary>

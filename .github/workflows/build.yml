@@ -27,6 +27,8 @@ jobs:
         run: dotnet build src/Koppe -c Release -o publish
 
       - name: 動作テスト（実際にキーを押して確かめる）
+        env:
+          KOPPE_LOG_SHOTS: 1
         run: |
           dotnet build tests/Koppe.E2E -c Release -o e2e
           ./e2e/Koppe.E2E.exe publish/koppe.exe shots
