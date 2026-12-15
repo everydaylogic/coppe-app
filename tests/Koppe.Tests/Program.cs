@@ -1,0 +1,335 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using Koppe.Core;
+
+// 部品を増やさないため、テスト用ライブラリを使わず public static のメソッドを順に実行する。
+internal static class Program
+{
+    private static int Main()
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        int failed = 0;
+        foreach (MethodInfo test in typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "koppe-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                test.Invoke(null, new object[] { dir });
+                Console.WriteLine("ok    " + test.Name);
+            }
+            catch (TargetInvocationException e)
+            {
+                failed++;
+                Console.WriteLine("FAIL  " + test.Name + "\n" + e.InnerException);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+        Console.WriteLine(failed == 0 ? "すべて成功" : failed + " 件失敗");
+        return failed == 0 ? 0 : 1;
+    }
+}
+
+internal static class Tests
+{
+    private static readonly byte[] Key = RecordCrypto.NewKey();
+    private static readonly DateTime T0 = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private static void Equal<T>(T expected, T actual)
+    {
+        if (!Equals(expected, actual)) throw new Exception("期待: " + expected + " / 実際: " + actual);
+    }
+
+    private static void True(bool value, string what)
+    {
+        if (!value) throw new Exception("成り立たない: " + what);
+    }
+
+    private static string Texts(ClipStore s, ClipFilter f = ClipFilter.All, string q = "", string folder = null)
+    {
+        return string.Join(",", s.Find(f, q, folder).Select(c => c.Text));
+    }
+
+    public static void 再起動しても履歴が新しい順で残る(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "a", T0);
+            s.AddText(ClipKind.Text, "b", T0.AddMinutes(1));
+            s.AddText(ClipKind.Text, "c", T0.AddMinutes(2));
+        }
+        using (var s = new ClipStore(dir, Key)) Equal("c,b,a", Texts(s));
+    }
+
+    public static void 同じ内容は1件にまとまり先頭へ来る(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip a = s.AddText(ClipKind.Text, "a", T0);
+            s.AddText(ClipKind.Text, "b", T0.AddMinutes(1));
+            True(ReferenceEquals(a, s.AddText(ClipKind.Text, "a", T0.AddMinutes(2))), "同じ1件");
+            Equal("a,b", Texts(s));
+        }
+        using (var s = new ClipStore(dir, Key)) Equal("a,b", Texts(s));
+    }
+
+    public static void ピン留めは先頭に出て期限が来ても消えない(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.SetPinned(s.AddText(ClipKind.Text, "old-pin", T0), true);
+            s.AddText(ClipKind.Text, "old", T0.AddMinutes(1));
+            s.AddText(ClipKind.Text, "new", T0.AddDays(20));
+            s.SaveSnippet(new Clip { Text = "定型", CopiedUtc = T0 });
+            Equal("old-pin,new,old", Texts(s));
+            Equal(1, s.Purge(30, T0.AddDays(31)));
+        }
+        using (var s = new ClipStore(dir, Key))
+        {
+            Equal("old-pin,new", Texts(s));
+            Equal(1, s.Snippets.Count);
+        }
+    }
+
+    public static void 保存日数0なら消さない(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "a", T0);
+            Equal(0, s.Purge(0, T0.AddYears(5)));
+        }
+    }
+
+    public static void 全消去はピンと定型文を残しファイルも縮む(string dir)
+    {
+        string path = Path.Combine(dir, "history.dat");
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.SetPinned(s.AddText(ClipKind.Text, "pin", T0), true);
+            for (int i = 0; i < 50; i++) s.AddText(ClipKind.Text, "x" + i, T0.AddMinutes(i));
+            long before = new FileInfo(path).Length;
+            Equal(50, s.ClearHistory());
+            True(new FileInfo(path).Length < before / 10, "ファイルが縮む");
+            s.AddText(ClipKind.Text, "after", T0.AddDays(1));
+        }
+        using (var s = new ClipStore(dir, Key)) Equal("pin,after", Texts(s));
+    }
+
+    public static void 削除は再起動後も効く(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip a = s.AddText(ClipKind.Text, "a", T0);
+            s.AddText(ClipKind.Text, "b", T0);
+            s.Delete(a);
+            Equal("b", Texts(s));
+        }
+        using (var s = new ClipStore(dir, Key)) Equal("b", Texts(s));
+    }
+
+    public static void 書き直しが何度起きても内容が変わらない(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            for (int i = 0; i < 1000; i++) s.AddText(ClipKind.Text, "n" + i % 7, T0.AddSeconds(i));
+            Equal(7, s.Clips.Count);
+        }
+        True(new FileInfo(Path.Combine(dir, "history.dat")).Length < 60000, "追記が溜まり続けない");
+        using (var s = new ClipStore(dir, Key)) Equal("n5,n4,n3,n2,n1,n0,n6", Texts(s));
+    }
+
+    public static void 文字は平文でディスクに残らない(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "himitsu-no-moji", T0);
+            s.AddImage("h", 1, 1, s.EncryptImage(Encoding.UTF8.GetBytes("himitsu-no-moji")), s.EncryptImage(new byte[] { 1 }), T0);
+        }
+        foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+            True(!Encoding.ASCII.GetString(File.ReadAllBytes(f)).Contains("himitsu"), f);
+    }
+
+    public static void 末尾が欠けても残りは読めて元ファイルを退避する(string dir)
+    {
+        string path = Path.Combine(dir, "history.dat");
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "a", T0);
+            s.AddText(ClipKind.Text, "b", T0.AddMinutes(1));
+        }
+        using (var fs = new FileStream(path, FileMode.Open)) fs.SetLength(fs.Length - 5);
+        using (var s = new ClipStore(dir, Key))
+        {
+            Equal("a", Texts(s));
+            True(File.Exists(s.BrokenFileBackup), "退避ファイル");
+            s.AddText(ClipKind.Text, "c", T0.AddMinutes(2));
+        }
+        using (var s = new ClipStore(dir, Key))
+        {
+            Equal("c,a", Texts(s));
+            Equal(null, s.BrokenFileBackup);
+        }
+    }
+
+    public static void 途中の1件が壊れても他は読める(string dir)
+    {
+        string path = Path.Combine(dir, "history.dat");
+        long firstLength;
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "a", T0);
+            firstLength = new FileInfo(path).Length;
+            s.AddText(ClipKind.Text, "b", T0.AddMinutes(1));
+            s.AddText(ClipKind.Text, "c", T0.AddMinutes(2));
+        }
+        byte[] data = File.ReadAllBytes(path);
+        data[firstLength + 40] ^= 0xFF;
+        File.WriteAllBytes(path, data);
+        using (var s = new ClipStore(dir, Key)) Equal("c,a", Texts(s));
+    }
+
+    public static void 検索は表記ゆれを吸収する(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "サーバーの設定", T0);
+            s.AddText(ClipKind.Text, "ＡＢＣ Windows", T0.AddMinutes(1));
+            Equal("サーバーの設定", Texts(s, q: "さーばー"));
+            Equal("サーバーの設定", Texts(s, q: "設定　サーバー"));
+            Equal("ＡＢＣ Windows", Texts(s, q: "abc WINDOWS"));
+            Equal("", Texts(s, q: "abc 設定"));
+            Equal("サーバーの設定", Texts(s, q: "ｻｰ"));
+        }
+    }
+
+    public static void 種類で絞り込める(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "t", T0);
+            s.AddText(ClipKind.Url, "https://example.com", T0.AddMinutes(1));
+            s.AddText(ClipKind.Files, @"C:\a.txt", T0.AddMinutes(2));
+            s.AddImage("h", 2, 3, s.EncryptImage(new byte[] { 1 }), s.EncryptImage(new byte[] { 2 }), T0.AddMinutes(3));
+            s.SaveSnippet(new Clip { Text = "定型文", Folder = "メール" });
+            Equal(4, s.Find(ClipFilter.All, "").Count);
+            Equal("https://example.com", Texts(s, ClipFilter.Url));
+            Equal(@"C:\a.txt", Texts(s, ClipFilter.Files));
+            Equal(ClipKind.Image, s.Find(ClipFilter.Image, "").Single().Kind);
+            Equal("定型文", Texts(s, ClipFilter.Snippets));
+            Equal("定型文", Texts(s, q: "メール"));
+            Equal("", Texts(s, ClipFilter.Snippets, "", "別"));
+        }
+    }
+
+    public static void 画像は元に戻せて消すとファイルも消える(string dir)
+    {
+        string images = Path.Combine(dir, "images");
+        byte[] png = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip c = s.AddImage("h", 10, 20, s.EncryptImage(png), s.EncryptImage(new byte[] { 9 }), T0);
+            True(s.ReadImage(c).SequenceEqual(png), "画像が一致");
+            Clip snippet = s.ToSnippet(c);
+            s.SaveSnippet(snippet);
+            s.Delete(c);
+            Equal(2, Directory.GetFiles(images).Length);
+            True(s.ReadImage(snippet).SequenceEqual(png), "定型文の画像が一致");
+        }
+        File.WriteAllText(Path.Combine(images, "orphan.img"), "x");
+        using (var s = new ClipStore(dir, Key)) Equal(2, Directory.GetFiles(images).Length);
+    }
+
+    public static void 画像は上限を超えると古い順に消える(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            byte[] e = s.EncryptImage(new byte[] { 1 });
+            Clip first = s.AddImage("first", 1, 1, e, e, T0);
+            s.SetPinned(first, true);
+            for (int i = 0; i < ClipStore.MaxImages + 3; i++) s.AddImage("h" + i, 1, 1, e, e, T0.AddSeconds(i + 1));
+            Equal(ClipStore.MaxImages + 1, s.Clips.Count);
+            True(s.Clips.Contains(first), "ピン留めは残る");
+            True(s.Clips.All(c => c.Hash != "h0" && c.Hash != "h2"), "古いものが消える");
+        }
+    }
+
+    public static void 定型文を上書きできる(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            var c = new Clip { Text = "前", Folder = "B" };
+            s.SaveSnippet(c);
+            s.SaveSnippet(new Clip { Text = "他", Folder = "A" });
+            c.Text = "後";
+            s.SaveSnippet(c);
+        }
+        using (var s = new ClipStore(dir, Key))
+        {
+            Equal("後,他", Texts(s, ClipFilter.Snippets));
+            Equal("A,B", string.Join(",", s.Folders));
+        }
+    }
+
+    public static void 一覧用の短縮(string dir)
+    {
+        Equal("a b|c", string.Join("|", ClipText.PreviewLines("\r\n  a \t b  \r\n\r\nc\r\nd", 2)));
+        Equal(120, ClipText.PreviewLines(new string('x', 500000) + "\nnext", 1)[0].Length);
+        Equal("next", ClipText.PreviewLines(new string('x', 500) + "\nnext", 2)[1]);
+        Equal(0, ClipText.PreviewLines(" \n ", 2).Count);
+    }
+
+    public static void URLの判定(string dir)
+    {
+        True(ClipText.IsUrl(" https://example.com/a?b=c "), "URL");
+        True(!ClipText.IsUrl("https://example.com を見て"), "文章");
+        True(!ClipText.IsUrl("file:///C:/a.exe"), "file");
+        True(!ClipText.IsUrl("javascript:alert(1)"), "javascript");
+    }
+
+    public static void 設定の保存と読み込み(string dir)
+    {
+        string path = Path.Combine(dir, "settings.ini");
+        Settings s = Settings.Load(path);
+        Equal("Alt+V", s.HotkeyText);
+        Equal(30, s.RetentionDays);
+        True(s.IsExcluded("1Password-BrowserSupport"), "前方一致");
+        True(s.IsExcluded("keepass"), "大文字小文字");
+        True(!s.IsExcluded("notepad"), "対象外");
+        s.Modifiers = Settings.ModCtrl | Settings.ModShift;
+        s.Key = 'B';
+        s.RetentionDays = 7;
+        s.ExcludedApps = Settings.ParseApps(new[] { " foo.exe ", "", "FOO", "メモ帳" });
+        s.Save(path);
+        s.Save(path);
+        s = Settings.Load(path);
+        Equal("Ctrl+Shift+B", s.HotkeyText);
+        Equal(7, s.RetentionDays);
+        Equal("foo,メモ帳", string.Join(",", s.ExcludedApps));
+        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nゴミ");
+        s = Settings.Load(path);
+        Equal("Alt+V", s.HotkeyText);
+        Equal(30, s.RetentionDays);
+    }
+
+    public static void 一万件でも検索が速い(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            string body = string.Concat(Enumerable.Repeat("お世話になっております。確認をお願いします。", 25));
+            for (int i = 0; i < 10000; i++) s.AddText(ClipKind.Text, i + body, T0.AddSeconds(i));
+        }
+        var sw = Stopwatch.StartNew();
+        using (var s = new ClipStore(dir, Key))
+        {
+            Console.WriteLine("      1万件の読み込み " + sw.ElapsedMilliseconds + "ms");
+            sw.Restart();
+            Equal(0, s.Find(ClipFilter.All, "見つからない").Count);
+            Console.WriteLine("      1万件の検索 " + sw.ElapsedMilliseconds + "ms");
+            True(sw.ElapsedMilliseconds < 500, "検索が遅い");
+        }
+    }
+}

@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Threading;
+using Koppe.Core;
+
+namespace Koppe.Windows
+{
+    /// <summary>
+    /// Alt などを押している間だけ、キー入力を koppe が受け取る。
+    /// パネルを開いている間しか動かさないので、普段のキー入力には一切触れない。
+    /// </summary>
+    internal sealed class HoldKeyboard
+    {
+        private const int WH_KEYBOARD_LL = 13;
+        private const int VK_TAB = 0x09;
+
+        private readonly Dispatcher _dispatcher;
+        private Session _session;
+
+        public HoldKeyboard(Dispatcher dispatcher)
+        {
+            _dispatcher = dispatcher;
+        }
+
+        /// <summary>キーが押された。引数は仮想キーコードと、押しっぱなしの繰り返しかどうか。</summary>
+        public event Action<int, bool> KeyDown;
+
+        /// <summary>修飾キーが離された。引数は押していた時間（ミリ秒）。</summary>
+        public event Action<int> Released;
+
+        /// <summary>Alt+Tab など、別の操作に移った。</summary>
+        public event Action Cancelled;
+
+        public void Start(int modifiers, int mainKey, int startTick)
+        {
+            Stop();
+            _session = new Session(this, modifiers, mainKey, startTick);
+        }
+
+        public void Stop()
+        {
+            _session?.Stop();
+            _session = null;
+        }
+
+        public static bool ModifiersDown(int modifiers)
+        {
+            if ((modifiers & Settings.ModAlt) != 0 && !KeySender.IsDown(Native.VK_MENU)) return false;
+            if ((modifiers & Settings.ModCtrl) != 0 && !KeySender.IsDown(Native.VK_CONTROL)) return false;
+            if ((modifiers & Settings.ModShift) != 0 && !KeySender.IsDown(Native.VK_SHIFT)) return false;
+            return true;
+        }
+
+        private sealed class Session
+        {
+            private readonly HoldKeyboard _owner;
+            private readonly int _modifiers;
+            private readonly int _startTick;
+            private readonly HashSet<int> _down = new HashSet<int>();
+            private readonly Native.HookProc _proc;
+            private readonly DispatcherTimer _watch;
+            private volatile bool _finished;
+            private volatile uint _threadId;
+
+            public Session(HoldKeyboard owner, int modifiers, int mainKey, int startTick)
+            {
+                _owner = owner;
+                _modifiers = modifiers;
+                _startTick = startTick;
+                _down.Add(mainKey);     // 呼び出しに使ったキーは、まだ押されている
+                _proc = OnKey;
+
+                // フックは専用スレッドで動かす。画面の描画中でもキー入力を待たせないため。
+                var ready = new ManualResetEventSlim();
+                var thread = new Thread(() => Run(ready)) { IsBackground = true, Name = "koppe keyboard" };
+                thread.Start();
+                ready.Wait(500);
+
+                // フックを付ける前に離された場合や、フックが外された場合の備え
+                _watch = new DispatcherTimer(TimeSpan.FromMilliseconds(40), DispatcherPriority.Input,
+                    (s, e) => CheckReleased(), owner._dispatcher);
+                _watch.Start();
+            }
+
+            private void Run(ManualResetEventSlim ready)
+            {
+                _threadId = Native.GetCurrentThreadId();
+                IntPtr hook = Native.SetWindowsHookEx(WH_KEYBOARD_LL, _proc, Native.GetModuleHandle(null), 0);
+                ready.Set();
+                if (hook == IntPtr.Zero) return;
+                while (!_finished && Native.GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+                Native.UnhookWindowsHookEx(hook);
+            }
+
+            public void Stop()
+            {
+                _finished = true;
+                _watch.Stop();
+                if (_threadId != 0) Native.PostThreadMessage(_threadId, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            }
+
+            private void CheckReleased()
+            {
+                if (_finished || ModifiersDown(_modifiers)) return;
+                Finish(unchecked(Environment.TickCount - _startTick));
+            }
+
+            private void Finish(int held)
+            {
+                if (_finished) return;
+                _finished = true;
+                Post(() => _owner.Released?.Invoke(held));
+            }
+
+            private void Post(Action action)
+            {
+                _owner._dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
+                {
+                    if (_owner._session == this) action();
+                }));
+            }
+
+            private IntPtr OnKey(int code, IntPtr wParam, IntPtr lParam)
+            {
+                if (code < 0 || _finished) return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+
+                var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
+                int vk = (int)info.vkCode;
+                bool down = wParam == (IntPtr)Native.WM_KEYDOWN || wParam == (IntPtr)Native.WM_SYSKEYDOWN;
+
+                bool pass = info.dwExtraInfo == KeySender.Marker;
+                if (!pass && IsModifier(vk))
+                {
+                    pass = true;
+                    if (!down && IsRequired(vk)) Finish(unchecked((int)info.time - _startTick));
+                }
+                else if (!pass && vk == VK_TAB)
+                {
+                    pass = true;
+                    if (down)
+                    {
+                        _finished = true;
+                        Post(() => _owner.Cancelled?.Invoke());
+                    }
+                }
+                else if (!pass && vk >= 0xA6 && vk <= 0xB7)
+                {
+                    pass = true;    // 音量などのキー
+                }
+
+                if (pass) return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+
+                if (down)
+                {
+                    bool repeat = !_down.Add(vk);
+                    Post(() => _owner.KeyDown?.Invoke(vk, repeat));
+                }
+                else _down.Remove(vk);
+                return (IntPtr)1;   // 元のアプリには渡さない
+            }
+
+            private bool IsRequired(int vk)
+            {
+                switch (vk)
+                {
+                    case Native.VK_MENU: case Native.VK_LMENU: case Native.VK_RMENU: return (_modifiers & Settings.ModAlt) != 0;
+                    case Native.VK_CONTROL: case Native.VK_LCONTROL: case Native.VK_RCONTROL: return (_modifiers & Settings.ModCtrl) != 0;
+                    case Native.VK_SHIFT: case Native.VK_LSHIFT: case Native.VK_RSHIFT: return (_modifiers & Settings.ModShift) != 0;
+                }
+                return false;
+            }
+
+            private static bool IsModifier(int vk)
+            {
+                return vk == Native.VK_SHIFT || vk == Native.VK_CONTROL || vk == Native.VK_MENU
+                    || (vk >= Native.VK_LSHIFT && vk <= Native.VK_RMENU)
+                    || vk == Native.VK_LWIN || vk == Native.VK_RWIN;
+            }
+        }
+    }
+}
