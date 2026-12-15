@@ -488,6 +488,7 @@ namespace Koppe.UI
             e.Handled = true;
             Items.SelectedItem = ((ListBoxItem)sender).DataContext;
             if (_mode == Mode.Hold) KeepOpen();
+            UpdateHints();
             Clip clip = Selected;
             if (clip == null) return;
 
