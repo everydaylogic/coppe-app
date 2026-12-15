@@ -491,6 +491,51 @@ internal static partial class Program
             }
             Ui(() => { _form.Location = new Point(40, 30); _form.Size = new Size(620, 260); });
         });
+
+        Try("出す場所", () =>
+        {
+            Copy("場所1"); Copy("場所2");
+            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            Func<string> where = () =>
+            {
+                Ui(() => _box.Text = "");
+                Focus();
+                SetCursorPos(500, 150);
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(400);
+                GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r);
+                Tap(ESC); Up(ALT); Sleep(300);
+                return r.Left + "," + r.Top;
+            };
+            string auto = where();
+            Report("自動では、文字カーソルの近く", true, Math.Abs(int.Parse(auto.Split(',')[0]) - _form.Left) < 60);
+            foreach (string[] choice in new[] { new[] { "マウスの近く", "500,156" },
+                new[] { "画面の中央", (area.Left + (area.Width - 440) / 2) + "," + (area.Top + (area.Height - 470) / 2) }, new[] { "自動（文字カーソルの近く）", auto } })
+            {
+                // 設定の画面から変える。koppe を開き直さなくても効くこと
+                OpenTap(); Sleep(300);
+                Invoke("設定");
+                IntPtr window = IntPtr.Zero;
+                for (int i = 0; i < 50 && (window = FindWindow(null, "koppe の設定")) == IntPtr.Zero; i++) Sleep(100);
+                Sleep(600);
+                AutomationElement settings = AutomationElement.FromHandle(window);
+                AutomationElement box = settings.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "パネルを出す場所"),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)));
+                ((ExpandCollapsePattern)box.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Expand();
+                Sleep(400);
+                Shot("position-" + choice[1].Replace(',', '-'));
+                string[] names = { "自動（文字カーソルの近く）", "マウスの近く", "画面の中央" };
+                AutomationElementCollection options = box.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+                ((SelectionItemPattern)options[Array.IndexOf(names, choice[0])].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+                ((ExpandCollapsePattern)box.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Collapse();
+                Sleep(200);
+                ((InvokePattern)settings.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "保存"),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                Sleep(500);
+                Report("出す場所を変えられる: " + choice[0], choice[1], where());
+            }
+            SetCursorPos(500, 700);
+            Check("出す場所を変えた後も貼れる", "場所1", () => Pick(1));
+        });
     }
 
     private static string StuckKeys()
@@ -768,6 +813,12 @@ internal static partial class Program
             for (int i = 0; i < 80 && !titles.Any(t => Title().Contains(t)); i++)
             {
                 Sleep(500);
+                if (i % 8 == 7)     // 後ろに開いてしまったら、前に出す
+                    foreach (IntPtr behind in titles.Select(t => FindWindow(null, t)).Where(h => h != IntPtr.Zero))
+                    {
+                        GetWindowRect(behind, out RECT b);
+                        Click(b.Right - 40, b.Bottom - 30);
+                    }
                 if (i == 20 && shell) { Console.WriteLine("      窓が出ないので、もう一度起動する"); p = Process.Start(new ProcessStartInfo(exe, args)); }
             }
             if (!titles.Any(t => Title().Contains(t)))
@@ -1125,6 +1176,7 @@ internal static partial class Program
     [StructLayout(LayoutKind.Sequential)] private struct NOTIFYICONIDENTIFIER { public int cbSize; public IntPtr hWnd; public int uID; public Guid guid; }
     [DllImport("shell32.dll")] private static extern int Shell_NotifyIconGetRect(ref NOTIFYICONIDENTIFIER id, out RECT rect);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern bool OpenClipboard(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool CloseClipboard();
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint mods, uint vk);

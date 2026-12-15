@@ -24,6 +24,7 @@ namespace Koppe.Core
         public char Key { get; set; } = 'V';
         public int RetentionDays { get; set; } = 30;
         public List<string> ExcludedApps { get; set; } = DefaultExcludedApps.ToList();
+        public PanelPosition Position { get; set; } = PanelPosition.Auto;
         public bool Welcomed { get; set; }
 
         public string HotkeyText => ModifierText + "+" + Key;
@@ -74,6 +75,9 @@ namespace Koppe.Core
                     case "ExcludedApps":
                         s.ExcludedApps = ParseApps(value.Split('|'));
                         break;
+                    case "Position":
+                        if (Enum.TryParse(value, out PanelPosition position) && Enum.IsDefined(typeof(PanelPosition), position)) s.Position = position;
+                        break;
                     case "Welcomed":
                         s.Welcomed = value == "1";
                         break;
@@ -91,6 +95,7 @@ namespace Koppe.Core
                 "Key=" + Key,
                 "RetentionDays=" + RetentionDays,
                 "ExcludedApps=" + string.Join("|", ExcludedApps),
+                "Position=" + Position,
                 "Welcomed=" + (Welcomed ? "1" : "0"),
             }, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temp, path, null);

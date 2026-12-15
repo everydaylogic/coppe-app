@@ -3,17 +3,10 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using Accessibility;
+using Koppe.Core;
 
 namespace Koppe.Windows
 {
-    /// <summary>パネルを出す目安にする点が、何の位置か。</summary>
-    internal enum Anchor
-    {
-        Caret,      // 文字カーソル
-        Mouse,
-        Center,     // 使っているウィンドウの中央
-    }
-
     /// <summary>今使っているウィンドウと、その中の文字カーソルの位置。</summary>
     internal static class ForegroundWindow
     {
@@ -110,44 +103,71 @@ namespace Koppe.Windows
         }
 
         /// <summary>
-        /// 文字カーソルの位置を画面の座標で返す。分からなければマウスの位置。
-        /// マウスが別のウィンドウの上にあるときは、使っているウィンドウの中央。
+        /// パネルを出す目安の場所を、設定に合わせて画面の座標で返す。
+        /// 自動なら文字カーソルの位置。分からなければマウスの位置。マウスが別のウィンドウの上にあるときは、使っているウィンドウの中央。
         /// </summary>
-        public static Native.RECT GetCaret(IntPtr hwnd, out Anchor kind)
+        public static Box GetAnchor(IntPtr hwnd, PanelPosition position, out Anchor kind)
         {
-            kind = Anchor.Caret;
-            Native.RECT window = default(Native.RECT);
-            bool hasWindow = hwnd != IntPtr.Zero && Native.GetWindowRect(hwnd, out window);
-            if (hasWindow)
-            {
-                var info = new Native.GUITHREADINFO();
-                info.cbSize = Marshal.SizeOf(info);
-                uint thread = Native.GetWindowThreadProcessId(hwnd, out _);
-                if (Native.GetGUIThreadInfo(thread, ref info))
-                {
-                    if (info.hwndCaret != IntPtr.Zero && info.rcCaret.Bottom > info.rcCaret.Top)
-                    {
-                        var topLeft = new Native.POINT { X = info.rcCaret.Left, Y = info.rcCaret.Top };
-                        var bottomRight = new Native.POINT { X = info.rcCaret.Right, Y = info.rcCaret.Bottom };
-                        Native.ClientToScreen(info.hwndCaret, ref topLeft);
-                        Native.ClientToScreen(info.hwndCaret, ref bottomRight);
-                        var caret = new Native.RECT { Left = topLeft.X, Top = topLeft.Y, Right = bottomRight.X, Bottom = bottomRight.Y };
-                        if (Contains(window, caret.Left, caret.Bottom)) return caret;
-                    }
+            bool hasWindow = hwnd != IntPtr.Zero & Native.GetWindowRect(hwnd, out Native.RECT r);
+            var window = new Box(r.Left, r.Top, r.Right, r.Bottom);
+            var middle = new Box(window.Left + window.Width / 2, window.Top + window.Height / 2, window.Left + window.Width / 2, window.Top + window.Height / 2);
+            Native.GetCursorPos(out Native.POINT p);
+            var mouse = new Box(p.X, p.Y, p.X, p.Y);
 
-                    // ブラウザなど、独自に文字カーソルを描くアプリ。応答が遅いアプリは待たない。
-                    IntPtr focus = info.hwndFocus != IntPtr.Zero ? info.hwndFocus : hwnd;
-                    Task<Native.RECT?> task = Task.Run(() => AccessibleCaret(focus));
-                    if (task.Wait(60) && task.Result != null && Contains(window, task.Result.Value.Left, task.Result.Value.Bottom))
-                        return task.Result.Value;
+            if (position == PanelPosition.Center)
+            {
+                kind = Anchor.Center;
+                return WorkArea(hasWindow ? middle : mouse, out _);
+            }
+            if (position == PanelPosition.Auto && hasWindow)
+            {
+                Box? caret = Caret(hwnd, window);
+                if (caret != null)
+                {
+                    kind = Anchor.Caret;
+                    return caret.Value;
+                }
+                if (!window.Contains(p.X, p.Y))
+                {
+                    kind = Anchor.Center;
+                    return middle;
                 }
             }
+            kind = Anchor.Mouse;
+            return mouse;
+        }
 
-            Native.GetCursorPos(out Native.POINT p);
-            kind = hasWindow && !Contains(window, p.X, p.Y) ? Anchor.Center : Anchor.Mouse;
-            if (kind == Anchor.Center)
-                p = new Native.POINT { X = (window.Left + window.Right) / 2, Y = (window.Top + window.Bottom) / 2 };
-            return new Native.RECT { Left = p.X, Top = p.Y, Right = p.X, Bottom = p.Y };
+        /// <summary>その場所がある画面の、タスクバーを除いた範囲と拡大率。</summary>
+        public static Box WorkArea(Box at, out double scale)
+        {
+            IntPtr monitor = Native.MonitorFromPoint(new Native.POINT { X = at.Left + at.Width / 2, Y = at.Top + at.Height / 2 }, 2);
+            var info = new Native.MONITORINFO { cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO)) };
+            Native.GetMonitorInfo(monitor, ref info);
+            scale = Native.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1.0;
+            return new Box(info.rcWork.Left, info.rcWork.Top, info.rcWork.Right, info.rcWork.Bottom);
+        }
+
+        /// <summary>文字カーソルの位置。分からなければ null。</summary>
+        private static Box? Caret(IntPtr hwnd, Box window)
+        {
+            var info = new Native.GUITHREADINFO();
+            info.cbSize = Marshal.SizeOf(info);
+            uint thread = Native.GetWindowThreadProcessId(hwnd, out _);
+            if (!Native.GetGUIThreadInfo(thread, ref info)) return null;
+
+            if (info.hwndCaret != IntPtr.Zero && info.rcCaret.Bottom > info.rcCaret.Top)
+            {
+                var topLeft = new Native.POINT { X = info.rcCaret.Left, Y = info.rcCaret.Top };
+                var bottomRight = new Native.POINT { X = info.rcCaret.Right, Y = info.rcCaret.Bottom };
+                Native.ClientToScreen(info.hwndCaret, ref topLeft);
+                Native.ClientToScreen(info.hwndCaret, ref bottomRight);
+                if (window.Contains(topLeft.X, bottomRight.Y)) return new Box(topLeft.X, topLeft.Y, bottomRight.X, bottomRight.Y);
+            }
+
+            // ブラウザなど、独自に文字カーソルを描くアプリ。応答が遅いアプリは待たない。
+            IntPtr focus = info.hwndFocus != IntPtr.Zero ? info.hwndFocus : hwnd;
+            Task<Box?> task = Task.Run(() => AccessibleCaret(focus));
+            return task.Wait(60) && task.Result != null && window.Contains(task.Result.Value.Left, task.Result.Value.Bottom) ? task.Result : null;
         }
 
         /// <summary>そのウィンドウの中で、今キー入力を受け取っている部品。</summary>
@@ -159,12 +179,7 @@ namespace Koppe.Windows
             return Native.GetGUIThreadInfo(thread, ref info) && info.hwndFocus != IntPtr.Zero ? info.hwndFocus : hwnd;
         }
 
-        private static bool Contains(Native.RECT r, int x, int y)
-        {
-            return x >= r.Left && x <= r.Right && y >= r.Top && y <= r.Bottom;
-        }
-
-        private static Native.RECT? AccessibleCaret(IntPtr hwnd)
+        private static Box? AccessibleCaret(IntPtr hwnd)
         {
             const uint OBJID_CARET = 0xFFFFFFF8;
             try
@@ -174,7 +189,7 @@ namespace Koppe.Windows
                 if (!(o is IAccessible accessible)) return null;
                 accessible.accLocation(out int left, out int top, out int width, out int height, 0);
                 if (height <= 0 || (left == 0 && top == 0)) return null;
-                return new Native.RECT { Left = left, Top = top, Right = left + width, Bottom = top + height };
+                return new Box(left, top, left + width, top + height);
             }
             catch (Exception)
             {

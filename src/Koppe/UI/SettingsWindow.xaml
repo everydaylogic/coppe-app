@@ -12,6 +12,9 @@
             <ComboBox x:Name="KeyBox" Width="70" AutomationProperties.Name="組み合わせるキー"/>
         </StackPanel>
 
+        <TextBlock Style="{StaticResource Label}" Margin="0,20,0,5">パネルを出す場所</TextBlock>
+        <ComboBox x:Name="PositionBox" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="パネルを出す場所"/>
+
         <TextBlock Style="{StaticResource Label}" Margin="0,20,0,5">履歴を残す期間（ピン留めと定型文は消えません）</TextBlock>
         <ComboBox x:Name="DaysBox" Width="140" HorizontalAlignment="Left" AutomationProperties.Name="履歴を残す期間"/>
 

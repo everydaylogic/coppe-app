@@ -31,6 +31,13 @@ namespace Koppe.UI
             new KeyValuePair<int, string>(0, "ずっと"),
         };
 
+        private static readonly KeyValuePair<int, string>[] Positions =
+        {
+            new KeyValuePair<int, string>((int)PanelPosition.Auto, "自動（文字カーソルの近く）"),
+            new KeyValuePair<int, string>((int)PanelPosition.Mouse, "マウスの近く"),
+            new KeyValuePair<int, string>((int)PanelPosition.Center, "画面の中央"),
+        };
+
         private readonly Settings _settings;
         private readonly Func<int, char, bool> _changeHotkey;
         private readonly Action _saved;
@@ -49,6 +56,7 @@ namespace Koppe.UI
             Fill(ModifierBox, Modifiers, settings.Modifiers, "");
             KeyBox.ItemsSource = Enumerable.Range('A', 26).Select(c => (char)c).ToList();
             KeyBox.SelectedItem = settings.Key;
+            Fill(PositionBox, Positions, (int)settings.Position, "");
             Fill(DaysBox, Days, settings.RetentionDays, "日");
             AppsBox.Text = string.Join(Environment.NewLine, settings.ExcludedApps);
             RunningBox.ItemsSource = new[] { RunningHint };
@@ -106,6 +114,7 @@ namespace Koppe.UI
                 ErrorText.Visibility = Visibility.Visible;
                 return;
             }
+            _settings.Position = (PanelPosition)PositionBox.SelectedValue;
             _settings.RetentionDays = (int)DaysBox.SelectedValue;
             _settings.ExcludedApps = Settings.ParseApps(Lines(AppsBox.Text));
             AutoStart.Set(StartupBox.IsChecked == true);

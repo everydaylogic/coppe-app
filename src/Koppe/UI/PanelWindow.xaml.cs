@@ -35,7 +35,6 @@ namespace Koppe.UI
         /// <summary>これより長い文字は、編集画面が重くなるので編集させない。</summary>
         private const int MaxEditLength = 100000;
 
-        private const int PanelWidth = 440, PanelHeight = 470, PanelMinHeight = 320;
 
         private readonly ClipStore _store;
         private readonly Settings _settings;
@@ -132,7 +131,7 @@ namespace Koppe.UI
         {
             Reload(ClipFilter.All);
             UpdateHints();
-            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, -32000, -32000, PanelWidth, PanelHeight, Native.SWP_NOACTIVATE);
+            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, -32000, -32000, Placement.Width, Placement.Height, Native.SWP_NOACTIVATE);
             Show();
             UpdateLayout();
             // 見つからないときの表示も一度通しておく
@@ -143,7 +142,7 @@ namespace Koppe.UI
             SearchBox.Text = "";
             Reload(ClipFilter.All);
             _loading = false;
-            ForegroundWindow.GetCaret(ForegroundWindow.GetTarget(), out _);
+            ForegroundWindow.GetAnchor(ForegroundWindow.GetTarget(), PanelPosition.Auto, out _);
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
                 if (_mode != Mode.Hidden) return;
@@ -172,7 +171,7 @@ namespace Koppe.UI
             _keys.Start(_settings.Modifiers, _settings.Key, tick);
             KeySender.SendNeutralKey();
             _watcher.Flush();
-            ShowList(ForegroundWindow.GetCaret(_target, out Anchor kind), kind);
+            ShowList(ForegroundWindow.GetAnchor(_target, _settings.Position, out Anchor kind), kind);
             // 管理者として動くアプリの上では、押している間のキーを受け取れない。前面に出して選べるようにする。
             if (_targetRefusesInput) KeepOpen();
         }
@@ -197,11 +196,11 @@ namespace Koppe.UI
             _targetImeOn = null;
             _mode = Mode.Hold;
             _watcher.Flush();
-            ShowList(ForegroundWindow.GetCaret(IntPtr.Zero, out Anchor kind), kind);
+            ShowList(ForegroundWindow.GetAnchor(IntPtr.Zero, _settings.Position, out Anchor kind), kind);
             KeepOpen();
         }
 
-        private void ShowList(Native.RECT anchor, Anchor kind)
+        private void ShowList(Box at, Anchor kind)
         {
             SetActivatable(false);
             EditView.Visibility = Visibility.Collapsed;
@@ -216,45 +215,18 @@ namespace Koppe.UI
             Items.Tag = null;
             Reload(ClipFilter.All);
             UpdateHints();
-            Place(anchor, kind);
+            ShowAt(at, kind);
         }
 
-        private void Place(Native.RECT anchor, Anchor kind)
+        private void ShowAt(Box at, Anchor kind)
         {
-            IntPtr monitor = Native.MonitorFromPoint(new Native.POINT { X = anchor.Left, Y = anchor.Bottom }, 2);
-            var info = new Native.MONITORINFO { cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO)) };
-            Native.GetMonitorInfo(monitor, ref info);
-            double scale = Native.GetDpiForMonitor(monitor, 0, out uint dpi, out _) == 0 ? dpi / 96.0 : 1.0;
-            int width = (int)Math.Round(PanelWidth * scale), height = (int)Math.Round(PanelHeight * scale), gap = (int)(6 * scale);
-            int below = info.rcWork.Bottom - (anchor.Bottom + gap), above = anchor.Top - gap - info.rcWork.Top;
-
-            int x = Math.Max(info.rcWork.Left, Math.Min(anchor.Left, info.rcWork.Right - width));
-            int y;
-            if (kind == Anchor.Center)
-            {
-                height = Math.Min(height, info.rcWork.Bottom - info.rcWork.Top);
-                x = Math.Max(info.rcWork.Left, Math.Min(anchor.Left - width / 2, info.rcWork.Right - width));
-                y = Math.Max(info.rcWork.Top, Math.Min(anchor.Top - height / 2, info.rcWork.Bottom - height));
-            }
-            else if (below >= height) y = anchor.Bottom + gap;
-            else if (above >= height) y = anchor.Top - gap - height;
-            else if (kind == Anchor.Caret && Math.Max(below, above) >= PanelMinHeight * scale)
-            {
-                // どちらにも入りきらなければ、書いている文字を隠さないよう、広いほうに合わせて縮める
-                height = Math.Max(below, above);
-                y = below >= above ? anchor.Bottom + gap : info.rcWork.Top;
-            }
-            else
-            {
-                height = Math.Min(height, info.rcWork.Bottom - info.rcWork.Top);
-                y = info.rcWork.Bottom - height;
-            }
-
+            Box area = ForegroundWindow.WorkArea(at, out double scale);
+            Box box = Placement.Place(at, kind, area, scale);
             // 先に移動しておくと、拡大率の違う画面でも正しい大きさで描かれる
-            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, x, y, width, height, Native.SWP_NOACTIVATE);
+            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
             Cloak(true);
             Show();
-            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, x, y, width, height, Native.SWP_NOACTIVATE);
+            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
             _framesDrawn = 0;
             CompositionTarget.Rendering -= OnRendering;
             CompositionTarget.Rendering += OnRendering;

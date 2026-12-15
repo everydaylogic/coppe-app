@@ -450,17 +450,59 @@ internal static class Tests
         s.Modifiers = Settings.ModCtrl | Settings.ModShift;
         s.Key = 'B';
         s.RetentionDays = 7;
+        Equal(PanelPosition.Auto, s.Position);
+        s.Position = PanelPosition.Center;
         s.ExcludedApps = Settings.ParseApps(new[] { " foo.exe ", "", "FOO", "メモ帳" });
         s.Save(path);
         s.Save(path);
         s = Settings.Load(path);
         Equal("Ctrl+Shift+B", s.HotkeyText);
         Equal(7, s.RetentionDays);
+        Equal(PanelPosition.Center, s.Position);
         Equal("foo,メモ帳", string.Join(",", s.ExcludedApps));
-        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nゴミ");
+        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nゴミ");
         s = Settings.Load(path);
+        Equal(PanelPosition.Auto, s.Position);
         Equal("Alt+V", s.HotkeyText);
         Equal(30, s.RetentionDays);
+    }
+
+    private static string At(Box b) => b.Left + "," + b.Top + " " + b.Width + "x" + b.Height;
+
+    public static void パネルを出す場所(string dir)
+    {
+        var screen = new Box(0, 0, 1920, 1040);
+        Equal("300,126 440x470", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1)));      // すぐ下
+        Equal("300,424 440x470", At(Placement.Place(new Box(300, 900, 301, 920), Anchor.Caret, screen, 1)));      // 下に入らなければ上
+        Equal("1480,126 440x470", At(Placement.Place(new Box(1900, 100, 1901, 120), Anchor.Caret, screen, 1)));   // 右端で止まる
+        Equal("740,285 440x470", At(Placement.Place(screen, Anchor.Center, screen, 1)));
+        Equal("500,306 440x470", At(Placement.Place(new Box(500, 300, 500, 300), Anchor.Mouse, screen, 1)));
+        Equal("300,129 660x705", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1.5)));
+        // 左や上にある2枚目の画面
+        var second = new Box(-1280, -200, 0, 824);
+        Equal("-860,77 440x470", At(Placement.Place(second, Anchor.Center, second, 1)));
+        // 低い画面では、書いている行を隠さない高さまで縮める
+        Equal("300,366 440x354", At(Placement.Place(new Box(300, 340, 301, 360), Anchor.Caret, new Box(0, 0, 1280, 720), 1)));
+    }
+
+    public static void パネルは必ず画面に収まる(string dir)
+    {
+        var rng = new Random(5);
+        for (int i = 0; i < 200000; i++)
+        {
+            int left = rng.Next(-3000, 3000), top = rng.Next(-2000, 2000);
+            var area = new Box(left, top, left + rng.Next(300, 4000), top + rng.Next(300, 2400));
+            int x = rng.Next(area.Left, area.Right), y = rng.Next(area.Top, area.Bottom);
+            var kind = (Anchor)rng.Next(3);
+            var at = new Box(x, y, x + rng.Next(0, 3), y + (kind == Anchor.Caret ? rng.Next(8, 60) : 0));
+            double scale = new[] { 1, 1.25, 1.5, 1.75, 2, 3 }[rng.Next(6)];
+            Box b = Placement.Place(at, kind, area, scale);
+            string where = kind + " " + At(at) + " 画面 " + At(area) + " 拡大 " + scale + " → " + At(b);
+            True(b.Left >= area.Left && b.Top >= area.Top && b.Right <= area.Right && b.Bottom <= area.Bottom, "はみ出した " + where);
+            True(b.Width > 0 && b.Height > 0, "大きさがない " + where);
+            bool room = Math.Max(area.Bottom - at.Bottom, at.Top - area.Top) >= (Placement.MinHeight + 6) * scale;
+            if (kind == Anchor.Caret && room) True(b.Top >= at.Bottom || b.Bottom <= at.Top, "書いている行を隠した " + where);
+        }
     }
 
     public static void 一万件でも検索が速い(string dir)
