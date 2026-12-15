@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="koppe パネル" Width="440" Height="470"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
-        WindowStartupLocation="Manual" Background="White" Foreground="{StaticResource Ink}"
+        WindowStartupLocation="Manual" Background="White" BorderBrush="#AEBAC7" BorderThickness="1" Foreground="{StaticResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="15" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
     <Grid>
@@ -113,7 +113,7 @@
             <TextBlock x:Name="EmptyText" Grid.Row="3" Foreground="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30" LineHeight="24" IsHitTestVisible="False"/>
 
-            <Border Grid.Row="4" Background="{StaticResource Soft}" Padding="8,4">
+            <Border Grid.Row="4" Background="{StaticResource Soft}" Padding="8,4" MinHeight="36">
                 <DockPanel LastChildFill="False">
                     <TextBlock x:Name="NextHint" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="8,0"/>
                     <Button x:Name="SearchButton" Style="{StaticResource Quiet}" Click="OnSearchButton"/>

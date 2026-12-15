@@ -191,6 +191,25 @@ internal static class Program
             Tap(ENTER);
         });
 
+        Check("右クリックから定型文に追加し、フォルダに分けられる", "ぶどう", () =>
+        {
+            Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
+            Type("ぶどう"); Sleep(400);
+            GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r);
+            Click(r.Left + 120, r.Top + 130 + 52, 8);      // 2件目（1件目はピン留めした「ぶどう狩り」）
+            Sleep(500);
+            Shot("context-menu");
+            for (int i = 0; i < 4; i++) Tap(DOWN);
+            Tap(ENTER); Sleep(500);
+            AutomationElement folder = Find("フォルダ", ControlType.ComboBox);
+            ((ValuePattern)folder.GetCurrentPattern(ValuePattern.Pattern)).SetValue("くだもの");
+            Sleep(200);
+            Shot("snippet-folder-edit");
+            Invoke("保存"); Sleep(500);
+            Shot("snippet-folder");
+            Tap(ENTER);
+        });
+
         // たくさんコピーした状態
         for (int i = 1; i <= 12; i++) Copy("メモ " + i + "\r\n2行目の内容 " + i);
         Check("ファイルを記録できる", true, () =>
@@ -211,9 +230,22 @@ internal static class Program
         {
             _koppe.Kill();
             _koppe.WaitForExit();
+            File.WriteAllText(Path.Combine(_data, "settings.ini"), "Welcomed=1\r\nExcludedApps=Koppe.E2E\r\n");
             StartKoppe();
             Focus(); Sleep(300);
             Down(ALT); Tap('V'); WaitPanel(true); Sleep(400); Tap('V'); Sleep(200); Up(ALT);
+        });
+
+        // 上の再起動で、このテスト自身を「記録しないアプリ」にした
+        Copy("除外アプリからのコピー");
+        Sleep(500);
+        Check("記録しないアプリからのコピーは残らない", "いつもお世話になっております。", () =>
+        {
+            Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
+            Type("除外アプリ"); Sleep(300);
+            Shot("excluded");
+            for (int i = 0; i < 5; i++) Tap(0x08);
+            Type("いつも"); Sleep(300); Tap(ENTER);
         });
 
         Sleep(3000);
@@ -360,11 +392,11 @@ internal static class Program
         Up('V');
     }
 
-    private static void Click(int x, int y)
+    private static void Click(int x, int y, uint down = 2)
     {
         Cursor.Position = new Point(x, y);
         Sleep(50);
-        foreach (uint flag in new uint[] { 2, 4 })
+        foreach (uint flag in new[] { down, down * 2 })
         {
             var input = new INPUT();
             input.u.mi.flags = flag;
@@ -373,14 +405,18 @@ internal static class Program
         }
     }
 
-    private static void Invoke(string name)
+    private static AutomationElement Find(string name, ControlType type)
     {
         AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
-        AutomationElement button = panel.FindFirst(TreeScope.Descendants, new AndCondition(
+        return panel.FindFirst(TreeScope.Descendants, new AndCondition(
             new PropertyCondition(AutomationElement.NameProperty, name),
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
-        if (button == null) throw new Exception("ボタンがない: " + name);
-        ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            new PropertyCondition(AutomationElement.ControlTypeProperty, type)))
+            ?? throw new Exception("見つからない: " + name);
+    }
+
+    private static void Invoke(string name)
+    {
+        ((InvokePattern)Find(name, ControlType.Button).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
     }
 
     private static long WaitPanel(bool visible)
@@ -442,6 +478,8 @@ internal static class Program
     [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hwnd);
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] private static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);

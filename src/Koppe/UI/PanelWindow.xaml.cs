@@ -67,6 +67,8 @@ namespace Koppe.UI
             HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
             int round = 2;  // DWMWCP_ROUND
             Native.DwmSetWindowAttribute(_hwnd, 33, ref round, sizeof(int));
+            int border = 0xC7BAAE;  // 枠の色 #AEBAC7（並びは BGR）
+            Native.DwmSetWindowAttribute(_hwnd, 34, ref border, sizeof(int));
             SetActivatable(false);
 
             _frontWatch = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -83,9 +85,12 @@ namespace Koppe.UI
             UpdateHints();
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, -32000, -32000, 440, 470, Native.SWP_NOACTIVATE);
             Show();
+            ForegroundWindow.GetCaret(ForegroundWindow.GetTarget());
             Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
-                if (_mode == Mode.Hidden) HidePanel();
+                if (_mode != Mode.Hidden) return;
+                _keys.Start(_settings.Modifiers, _settings.Key, Environment.TickCount);
+                HidePanel();
             }));
         }
 
