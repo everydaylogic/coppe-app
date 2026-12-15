@@ -45,7 +45,7 @@ internal static partial class Program
         catch (Exception e)
         {
             _failed++;
-            Console.WriteLine("FAIL  " + name + " の途中で止まった\n      " + e.Message + "\n" + e.StackTrace);
+            Console.WriteLine("FAIL  " + name + " の途中で止まった " + Fronts() + "\n      " + e.Message + "\n" + e.StackTrace);
             Shot("stopped");
             foreach (int k in new[] { ALT, CTRL, SHIFT }) Up(k);
             if (PanelVisible()) { Tap(ESC); Tap(ESC); Sleep(300); }
@@ -473,6 +473,27 @@ internal static partial class Program
             if (File.Exists(log)) { Console.WriteLine("      記録されたエラー: " + File.ReadAllLines(log)[0]); File.Delete(log); }
         });
 
+        Try("離した知らせを受け取り損ねる", () =>
+        {
+            // パソコンが一瞬重くなると、キーを離した知らせが koppe に届かないことがある。
+            // その後すぐに呼び出しても、開けること
+            Copy("損ねる1"); Copy("損ねる2");
+            int opened = 0;
+            for (int i = 0; i < 5; i++)
+            {
+                Focus();
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(500); Down('V'); Sleep(50); Up(ALT);    // V を離さないまま
+                Sleep(300);
+                Down(ALT); Down('V');
+                for (int w = 0; w < 100 && !PanelVisible(); w++) Sleep(10);
+                if (PanelVisible()) opened++;
+                Up('V'); Tap(ESC); Up(ALT); Sleep(1500);
+            }
+            Report("キーを離した知らせが抜けても、次の呼び出しで開く", 5, opened);
+            Report("その後もキーが残らない", "", StuckKeys());
+            Ui(() => _box.Text = "");
+        });
+
         Try("画面の端", () =>
         {
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
@@ -611,9 +632,36 @@ internal static partial class Program
 
     // ======== 連打、無茶な操作、長時間 ========
 
+    /// <summary>
+    /// koppe が止まっていないかを、裏でずっと見張る。止まったときは、マシン全体が止まったのかどうかも分かるようにする。
+    /// </summary>
+    private static void WatchStalls()
+    {
+        new Thread(() =>
+        {
+            while (true)
+            {
+                var sw = Stopwatch.StartNew();
+                Thread.Sleep(10);
+                if (sw.ElapsedMilliseconds > 250) Console.WriteLine("      [マシンが止まった " + sw.ElapsedMilliseconds + "ms " + DateTime.Now.ToString("HH:mm:ss.fff") + "]");
+            }
+        }) { IsBackground = true, Priority = ThreadPriority.Normal }.Start();
+        new Thread(() =>
+        {
+            while (true)
+            {
+                Thread.Sleep(20);
+                if (_koppe == null || _koppe.HasExited) continue;
+                long ms = Responds();
+                if (ms > 250) Console.WriteLine("      [koppe が止まった " + ms + "ms " + DateTime.Now.ToString("HH:mm:ss.fff") + "]");
+            }
+        }) { IsBackground = true }.Start();
+    }
+
     private static void Stress()
     {
         StartKoppe();
+        WatchStalls();
 
         Try("連続コピー", () =>
         {

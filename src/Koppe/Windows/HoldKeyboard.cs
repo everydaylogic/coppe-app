@@ -185,6 +185,13 @@ namespace Koppe.Windows
 
                 if (_finished)
                 {
+                    if (!pass && down && !_down.Contains(vk))
+                    {
+                        // 別のキーが押されると、前のキーの繰り返しは止まる。もう待つ必要はない。
+                        // 離した知らせを受け取り損ねていても、次の呼び出しを飲み込まないようにする。
+                        _down.Clear();
+                        Native.PostThreadMessage(_threadId, WM_FINISHED, IntPtr.Zero, IntPtr.Zero);
+                    }
                     if (pass || !_down.Contains(vk) || Idle() > RepeatGap) return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
                     _lastEvent = Environment.TickCount;
                     if (!down && _down.Remove(vk) && _down.Count == 0)
