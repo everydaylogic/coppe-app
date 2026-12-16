@@ -196,7 +196,7 @@ namespace Koppe
                 _settings.Save(SettingsPath);
                 UpdateTip();
                 Purge();
-            }, _store.ClearHistory);
+            }, _store);
             _settingsWindow.Closed += (s, e) => _settingsWindow = null;
             _settingsWindow.Show();
             _settingsWindow.Activate();

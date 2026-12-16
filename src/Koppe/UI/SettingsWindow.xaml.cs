@@ -41,17 +41,17 @@ namespace Koppe.UI
         private readonly Settings _settings;
         private readonly Func<int, char, bool> _changeHotkey;
         private readonly Action _saved;
-        private readonly Func<int> _clear;
+        private readonly ClipStore _store;
 
         /// <param name="changeHotkey">キーを切り替える。使えなければ元に戻して false を返す。</param>
-        /// <param name="clear">履歴を消し、消した件数を返す。</param>
-        public SettingsWindow(Settings settings, Func<int, char, bool> changeHotkey, Action saved, Func<int> clear)
+        public SettingsWindow(Settings settings, Func<int, char, bool> changeHotkey, Action saved, ClipStore store)
         {
             InitializeComponent();
+            MaxHeight = SystemParameters.WorkArea.Height;      // 低い画面でも「保存」を押せるように
             _settings = settings;
             _changeHotkey = changeHotkey;
             _saved = saved;
-            _clear = clear;
+            _store = store;
 
             Fill(ModifierBox, Modifiers, settings.Modifiers, "");
             KeyBox.ItemsSource = Enumerable.Range('A', 26).Select(c => (char)c).ToList();
@@ -122,6 +122,9 @@ namespace Koppe.UI
             Close();
         }
 
+        private void OnExport(object sender, RoutedEventArgs e) => BackupWindow.Export(this, _store);
+        private void OnImport(object sender, RoutedEventArgs e) => BackupWindow.Import(this, _store);
+
         private void OnCancel(object sender, RoutedEventArgs e) => Close();
 
         private void OnClear(object sender, RoutedEventArgs e)
@@ -130,7 +133,7 @@ namespace Koppe.UI
                 "コピーの履歴をすべて消します。元には戻せません。\nピン留めと定型文は残ります。",
                 "履歴をすべて消す", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
             if (answer != MessageBoxResult.OK) return;
-            int count = _clear();
+            int count = _store.ClearHistory();
             MessageBox.Show(this, count + "件を消しました。", "koppe");
         }
     }

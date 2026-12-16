@@ -55,6 +55,13 @@ namespace Koppe.Core
             return lines;
         }
 
+        /// <summary>先頭から length 文字まで。絵文字を半分に切らない。</summary>
+        public static string Head(string text, int length)
+        {
+            if (text.Length <= length) return text;
+            return text.Substring(0, char.IsHighSurrogate(text[length - 1]) ? length - 1 : length);
+        }
+
         /// <summary>検索語を空白で区切る。</summary>
         public static string[] Terms(string query)
         {

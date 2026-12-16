@@ -8,6 +8,11 @@
         FontFamily="{StaticResource UiFont}" FontSize="15" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
     <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ListColumn" Width="*"/>
+            <ColumnDefinition x:Name="LargeColumn" Width="0"/>
+        </Grid.ColumnDefinitions>
+
         <!-- 一覧 -->
         <Grid x:Name="ListView">
             <Grid.RowDefinitions>
@@ -140,8 +145,48 @@
             </Border>
         </Grid>
 
+        <!-- 大きく表示 -->
+        <Border x:Name="LargeView" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Background="White" Visibility="Collapsed">
+            <DockPanel Margin="20,16,20,16">
+                <TextBlock x:Name="LargeInfo" DockPanel.Dock="Bottom" FontSize="12" Foreground="{StaticResource Sub}" Margin="0,12,0,0"
+                           TextTrimming="CharacterEllipsis"/>
+                <Grid>
+                    <ScrollViewer x:Name="LargeScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <TextBlock x:Name="LargeText" TextWrapping="Wrap" LineHeight="24" AutomationProperties.Name="大きく表示"/>
+                    </ScrollViewer>
+                    <Image x:Name="LargeImage" Stretch="Uniform" StretchDirection="DownOnly"/>
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <!-- 穴埋め -->
+        <Grid x:Name="FillView" Grid.ColumnSpan="2" Background="White" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto" MaxHeight="216"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border Background="White" Padding="18,18,18,10" MouseLeftButtonDown="OnDragBar">
+                <TextBlock x:Name="FillTitle" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+            </Border>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="18,0">
+                <StackPanel x:Name="FillFields"/>
+            </ScrollViewer>
+            <Border Grid.Row="2" Margin="18,4,18,0" Background="{StaticResource Soft}" CornerRadius="8">
+                <ScrollViewer x:Name="FillScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="14,10">
+                    <TextBlock x:Name="FillPreview" TextWrapping="Wrap" LineHeight="23"/>
+                </ScrollViewer>
+            </Border>
+            <DockPanel Grid.Row="3" Margin="18,14,18,18" LastChildFill="False">
+                <TextBlock x:Name="FillHint" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+                <Button x:Name="FillOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnFillOk"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">やめる</Button>
+            </DockPanel>
+        </Grid>
+
         <!-- 編集 -->
-        <Grid x:Name="EditView" Background="White" Visibility="Collapsed">
+        <Grid x:Name="EditView" Grid.ColumnSpan="2" Background="White" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -171,6 +216,8 @@
             <Image x:Name="BodyImage" Grid.Row="2" Margin="18,0" Stretch="Uniform" StretchDirection="DownOnly" Visibility="Collapsed"/>
             <DockPanel Grid.Row="3" Margin="18,14,18,18" LastChildFill="False">
                 <TextBlock Text="Ctrl+Enterで確定" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+                <Button x:Name="BlankButton" Style="{StaticResource Quiet}" Margin="6,0,0,0" Foreground="{StaticResource Link}" Click="OnInsertBlank"
+                        ToolTip="宛名など、貼り付けるときに入力する場所を作ります">穴を入れる</Button>
                 <Button x:Name="EditOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnEditOk"/>
                 <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditCancel">やめる</Button>
             </DockPanel>

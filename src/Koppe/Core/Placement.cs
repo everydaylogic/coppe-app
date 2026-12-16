@@ -34,12 +34,17 @@ namespace Koppe.Core
     {
         public const int Width = 440, Height = 470, MinHeight = 320;
 
+        /// <summary>大きく表示したとき。左はいつもの一覧、右に中身を出す。</summary>
+        public const int LargeWidth = 900, LargeHeight = 620;
+
         /// <param name="at">目安にする場所</param>
         /// <param name="area">タスクバーを除いた画面</param>
         /// <param name="scale">画面の拡大率。1.25 など</param>
-        public static Box Place(Box at, Anchor kind, Box area, double scale)
+        /// <param name="large">大きく表示するとき true</param>
+        public static Box Place(Box at, Anchor kind, Box area, double scale, bool large = false)
         {
-            int width = (int)Math.Round(Width * scale), height = (int)Math.Round(Height * scale), gap = (int)(6 * scale);
+            int width = (int)Math.Round((large ? LargeWidth : Width) * scale), gap = (int)(6 * scale);
+            int height = (int)Math.Round((large ? LargeHeight : Height) * scale);
             int below = area.Bottom - (at.Bottom + gap), above = at.Top - gap - area.Top;
 
             int x = at.Left, y;

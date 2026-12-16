@@ -151,6 +151,50 @@ namespace Koppe.Core
             if (!_snippets.Contains(snippet) && !_clips.Contains(snippet)) DeleteImageFiles(snippet);
         }
 
+        // ---- 引っ越し ----
+
+        /// <summary>書き出すものの一覧。ほかの操作で変わらないよう、写しを返す。</summary>
+        public List<Clip> ToExport(bool withHistory)
+        {
+            // 読み込む側は古い順に入れる
+            return _snippets.Concat(Enumerable.Reverse(_clips).Where(c => c.Pinned || withHistory)).Select(c => c.Copy()).ToList();
+        }
+
+        /// <summary>同じものがすでにあれば返す。なければ null。</summary>
+        private Clip FindSame(Clip clip)
+        {
+            return clip.IsSnippet
+                ? _snippets.Find(s => s.Kind == clip.Kind && s.Hash == clip.Hash && s.Title == clip.Title && s.Folder == clip.Folder)
+                : _clips.Find(c => c.Kind == clip.Kind && c.Hash == clip.Hash);
+        }
+
+        /// <summary>
+        /// 書き出したものを1件取り込む。今あるものは消さずに足す。同じものがあれば足さずに false を返す。
+        /// png と thumb は EncryptImage の結果を渡す。
+        /// </summary>
+        public bool Import(Clip source, byte[] encryptedPng, byte[] encryptedThumb)
+        {
+            Clip same = FindSame(source);
+            if (same != null)
+            {
+                if (!source.Pinned || same.Pinned) return false;
+                SetPinned(same, true);
+                return true;
+            }
+            Clip clip = source.Copy();
+            clip.Id = Guid.NewGuid();
+            if (clip.Kind == ClipKind.Image)
+            {
+                if (encryptedPng == null || encryptedThumb == null) return false;
+                File.WriteAllBytes(ImagePath(clip.Id), encryptedPng);
+                File.WriteAllBytes(ThumbPath(clip.Id), encryptedThumb);
+            }
+            if (clip.IsSnippet) _snippets.Add(clip);
+            else InsertByTime(clip);
+            Append(OpPut, clip);
+            return true;
+        }
+
         public void Delete(Clip clip)
         {
             if (!_clips.Remove(clip) && !_snippets.Remove(clip)) return;

@@ -28,6 +28,8 @@ internal static partial class Program
             case "apps": Apps(); break;
             case "ime": Ime(); break;
             case "look": Look(); break;
+            case "extra": Extra(); break;
+            case "rec": Rec(); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
         }
@@ -693,6 +695,36 @@ internal static partial class Program
         Report("koppe が重い間に短く押しても、貼り付けずに開く", "10 0", opened + " " + pasted);
     }
 
+    private static void Rec()
+    {
+        string trace = Path.Combine(_shots, "rec.txt");
+        Environment.SetEnvironmentVariable("KOPPE_REC", trace);
+        StartKoppe(); CloseAll();
+        for (int round = 0; round < 3; round++)
+        {
+            if (round > 0) { _koppe.Kill(); _koppe.WaitForExit(); StartKoppe(); }
+            Process p = Process.Start(@"C:\Windows\System32\notepad.exe");
+            for (int i = 0; i < 80 && !Title().Contains("Notepad"); i++) Sleep(100);
+            Sleep(1500);
+            string history = Path.Combine(_data, "history.dat");
+            var times = new List<string>();
+            for (int i = 0; i < 14; i++)
+            {
+                long size = new FileInfo(history).Length;
+                var time = Stopwatch.StartNew();
+                string text = "記録" + round + "-" + i;
+                Ui(() => Clipboard.SetDataObject(text, true, 10, 50));
+                long set = time.ElapsedMilliseconds;
+                while (new FileInfo(history).Length == size && time.ElapsedMilliseconds < 5000) Sleep(3);
+                times.Add(set + "+" + (time.ElapsedMilliseconds - set));
+                Sleep(250);
+            }
+            Console.WriteLine("      記録 " + round + ": " + string.Join(" ", times));
+            p.Kill(); Sleep(500); Focus();
+        }
+        if (File.Exists(trace)) foreach (string line in File.ReadAllLines(trace)) Console.WriteLine("TRACE " + line);
+    }
+
     private static void Stress()
     {
         StartKoppe();
@@ -967,7 +999,7 @@ internal static partial class Program
             Report(name + ": 修飾キーが残らない", "", StuckKeys());
 
             foreach (string n in new[] { Path.GetFileNameWithoutExtension(exe), "soffice", "soffice.bin", "cmd", "powershell", "electron" })
-                if (n != "explorer") foreach (Process x in Process.GetProcessesByName(n)) using (x) if (x.StartTime >= p.StartTimeSafe()) try { x.Kill(); } catch { }
+                if (n != "explorer") foreach (Process x in Process.GetProcessesByName(n)) using (x) try { if (x.StartTime >= p.StartTimeSafe()) x.Kill(); } catch { }
             Sleep(1000);
             Focus();
         });
@@ -1074,6 +1106,319 @@ internal static partial class Program
         for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
     }
 
+    // ======== 穴埋め、大きく表示、書き出しと読み込み ========
+
+    /// <summary>パネルに出ている文字を全部つなげる。</summary>
+    private static string PanelTexts()
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
+        var texts = panel.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
+        return string.Join("|", texts.Cast<AutomationElement>().Where(t => !t.Current.IsOffscreen).Select(t => t.Current.Name));
+    }
+
+    private static Size PanelSize()
+    {
+        GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r);
+        return new Size(r.Right - r.Left, r.Bottom - r.Top);
+    }
+
+    private static void CloseAll()
+    {
+        for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(250); }
+    }
+
+    private static IntPtr WaitWindow(string title)
+    {
+        IntPtr window = IntPtr.Zero;
+        for (int i = 0; i < 80 && (window = FindWindow(null, title)) == IntPtr.Zero; i++) Sleep(100);
+        if (window == IntPtr.Zero) throw new Exception("「" + title + "」が出ない");
+        Sleep(700);
+        return window;
+    }
+
+    private static void Press(IntPtr window, string button)
+    {
+        AutomationElement found = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, button), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)));
+        if (found == null) throw new Exception("ボタンがない: " + button);
+        // ダイアログが出るボタンは Invoke だと閉じるまで戻らないことがあるので、キーで押す
+        found.SetFocus();
+        Sleep(150);
+        Tap(0x20);
+        Sleep(600);
+    }
+
+    private static void SetPassword(IntPtr window, string name, string value)
+    {
+        AutomationElement box = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)));
+        ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
+        Sleep(100);
+    }
+
+    private static string WindowTexts(IntPtr window)
+    {
+        return string.Join("|", AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)).Cast<AutomationElement>().Select(t => t.Current.Name));
+    }
+
+    /// <summary>終わりを知らせる小さな画面（題名は koppe）を待ち、文を読んで閉じる。</summary>
+    private static string Message()
+    {
+        for (int i = 0; i < 300; i++)
+        {
+            IntPtr box = FindWindow("#32770", "koppe");
+            if (box != IntPtr.Zero && IsWindowVisible(box))
+            {
+                Sleep(300);
+                string text = WindowTexts(box);
+                Shot("message");
+                Tap(ENTER);
+                Sleep(500);
+                return text;
+            }
+            Sleep(100);
+        }
+        return "出ない";
+    }
+
+    private static IntPtr OpenSettingsWindow()
+    {
+        OpenTap(); Sleep(300);
+        Invoke("設定");
+        return WaitWindow("koppe の設定");
+    }
+
+    private static void Extra()
+    {
+        StartKoppe();
+        CloseAll();
+        Copy("ふつうのコピー"); Copy("https://example.com/access"); Copy("一番新しい");
+
+        Try("キーの案内", () =>
+        {
+            // 文字を読むのに時間がかかるので、先に一度読んで慣らし、間に合ったときだけ確かめる
+            OpenTap(); PanelTexts(); CloseAll();
+            string early = null;
+            for (int i = 0; i < 10 && early == null; i++)
+            {
+                Focus();
+                var time = Stopwatch.StartNew();
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(40);
+                early = PanelTexts();
+                if (time.ElapsedMilliseconds > 370) { early = null; Tap(ESC); Up(ALT); Sleep(400); }
+            }
+            if (early == null) throw new Exception("マシンが遅くて確かめられない");
+            Sleep(700);
+            string late = PanelTexts();
+            Shot("hint-late");
+            Tap(ESC); Up(ALT); Sleep(300);
+            Console.WriteLine("      すぐ: " + early + "\r\n      長く: " + late);
+            Report("開いてすぐは、キーの案内も「離すと貼り付け」も出さない", "False False", early.Contains("F 検索") + " " + early.Contains("離すと"));
+            Report("長く押すと、キーの案内と「離すと貼り付け」が出る", "True True", late.Contains("F 検索") + " " + late.Contains("離すと貼り付け"));
+            Check("案内が出る前に離せば、何も貼り付けない", "", () => { Down(ALT); Tap('V'); Sleep(200); Up(ALT); Sleep(600); CloseAll(); });
+            Check("案内が出た後に離せば、貼り付ける", "一番新しい", () => { Down(ALT); Tap('V'); Sleep(800); Up(ALT); });
+        });
+
+        Try("穴埋め", () =>
+        {
+            Check("「穴を入れる」で作った定型文に、名前を入れて貼れる", "田中さま　お世話になっております。", () =>
+            {
+                OpenTap();
+                Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                Invoke("追加"); Sleep(500);
+                Invoke("穴を入れる"); Sleep(300);
+                Shot("fill-make");
+                Tap(0x23); Sleep(100);      // End
+                Type("さま　お世話になっております。"); Sleep(200);
+                Shot("fill-made");
+                Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(500);
+                Tap(ENTER); Sleep(500);
+                Type("田中"); Sleep(300);
+                Shot("fill");
+                Tap(ENTER);
+            });
+            Report("仕上がったものが履歴に入り、定型文は元のまま", "田中さま　お世話になっております。 / {{宛名}}さま　お世話になっております。",
+                Top() + " / " + Stored().First(c => c.IsSnippet).Text);
+
+            OpenTap();
+            Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+            Invoke("追加"); Sleep(500);
+            ((ValuePattern)Find("内容", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).SetValue("{{宛名}}さま\r\nお世話になっております。\r\n{{日付}}の{{場所}}で問題ございません。\r\n{{宛名}}さまにお会いできるのを楽しみにしております。");
+            ((ValuePattern)Find("名前", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).SetValue("日程の返信");
+            Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(500);
+            CloseAll();
+
+            DateTime d = DateTime.Now;
+            string day = d.Month + "月" + d.Day + "日（" + "日月火水木金土"[(int)d.DayOfWeek] + "）";
+            Check("Altを離したときも穴埋めが開き、日付は初めから入っている",
+                "佐藤さま\r\nお世話になっております。\r\n" + day + "の会議室で問題ございません。\r\n佐藤さまにお会いできるのを楽しみにしております。", () =>
+            {
+                Ui(() => _box.MaxLength = 0);
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(500);
+                Tap(0x25); Sleep(300); Tap(DOWN); Sleep(200);
+                Shot("fill-hold");
+                Up(ALT); Sleep(700);
+                Type("佐藤"); Tap(ENTER); Sleep(300);
+                Type("会議室"); Sleep(300);
+                Shot("fill-many");
+                Tap(ENTER);
+            });
+            Check("穴埋めをEscでやめると、何も貼らずに戻る", "", () =>
+            {
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(500); Tap(0x25); Sleep(300); Up(ALT); Sleep(700);
+                Type("やめる"); Tap(ESC); Sleep(400);
+                CloseAll();
+            });
+            Check("やめた後、元のアプリにそのまま打てる", "ok", () => Type("ok"));
+            Check("穴埋めせずに貼り付けることもできる", "{{宛名}}さま　お世話になっております。", () =>
+            {
+                OpenTap();
+                Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                Invoke("その他"); Sleep(500);
+                Shot("fill-menu");
+                Tap(DOWN); Tap(DOWN); Tap(ENTER);
+            });
+            Check("穴のある定型文を編集して貼ると、直した後で穴埋めになる", "鈴木さま　お世話になっております。追伸", () =>
+            {
+                OpenTap();
+                Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                Down(CTRL); Tap('E'); Up(CTRL); Sleep(500);
+                Type("追伸"); Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(600);
+                Type("鈴木"); Tap(ENTER);
+            });
+            Check("穴埋めの途中で別の窓を見ても、入れたものが残る", "山田さま　お世話になっております。", () =>
+            {
+                OpenTap();
+                Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                Tap(ENTER); Sleep(500);
+                Type("山"); Sleep(200);
+                Click(_form.Left + 300, _form.Top + 12); Sleep(500);
+                Down(ALT); Tap('V'); Up(ALT); Sleep(600);
+                Tap(0x23); Type("田"); Tap(ENTER);
+            });
+            Copy("{{履歴}}は聞かない");
+            Check("履歴にある {{ }} は、そのまま貼り付ける", "{{履歴}}は聞かない", () => { Down(ALT); Tap('V'); Sleep(800); Up(ALT); });
+        });
+
+        Try("大きく表示", () =>
+        {
+            string lines = string.Join("\r\n", Enumerable.Range(1, 60).Select(i => i + "行目。大きく表示すると、一覧では見えない続きまで読めます。"));
+            CopyImage(); Copy(lines); Copy("短い文");
+            Ui(() => _box.Text = "");
+            OpenTap();
+            Size small = PanelSize();
+            Tap(0x20); Sleep(500);
+            Report("開いたままでSpaceを押すと広がり、もう一度で戻る", "True True " + small, (PanelSize().Width > small.Width * 1.8) + " " + PanelTexts().Contains("3文字") + " " + new Func<Size>(() =>
+            {
+                Tap(DOWN); Sleep(400); Shot("large-text");
+                Tap(DOWN); Sleep(900); Shot("large-image");
+                Tap(0x20); Sleep(400);
+                return PanelSize();
+            })());
+            Type("文 短"); Sleep(400);
+            Report("検索の途中の空白では広がらない", "文 短 " + small, SearchText() + " " + PanelSize());
+            CloseAll();
+            Check("押している間もSpaceで広がり、離すと貼り付く", lines, () =>
+            {
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(500); Tap(0x20); Sleep(300); Tap('V'); Sleep(400);
+                Shot("large-hold");
+                Up(ALT);
+            });
+            Ui(() => _box.Text = "");
+            Focus();
+            OpenTap();
+            Report("次に開くと、いつもの大きさ", small, PanelSize());
+            CloseAll();
+            Check("普通のSpaceは、閉じた後も打てる", "a b", () => Type("a b"));
+
+            Copy(new string('長', 300000) + "終わり");
+            OpenTap(); Sleep(300);
+            var time = Stopwatch.StartNew();
+            Tap(0x20);
+            Sleep(30);
+            long wait = Responds();
+            Console.WriteLine("      30万文字を大きく表示 " + time.ElapsedMilliseconds + "ms " + wait + "ms");
+            Sleep(500); Shot("large-long");
+            Report("とても長い文でも固まらない", true, wait < 700);
+            CloseAll();
+        });
+
+        Backups();
+    }
+
+    private static void Backups()
+    {
+        string file = Path.Combine(Path.GetTempPath(), "koppe-e2e-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".koppe");
+        string oldData = _data;
+        List<Clip> before = null;
+        Try("書き出し", () =>
+        {
+            // 文字と画像のピン留めも用意する
+            CopyImage();
+            OpenTap(); Down(CTRL); Tap('P'); Up(CTRL); Sleep(300); CloseAll();
+            Copy("ピン留めの住所");
+            OpenTap(); Down(CTRL); Tap('P'); Up(CTRL); Sleep(300); CloseAll();
+            IntPtr settings = OpenSettingsWindow();
+            Shot("settings");
+            Press(settings, "書き出す");
+            IntPtr window = WaitWindow("書き出す");
+            SetPassword(window, "パスワード", "short"); Press(window, "書き出す");
+            Report("短いパスワードは断る", true, WindowTexts(window).Contains("8文字以上にして"));
+            SetPassword(window, "パスワード", "ひみつの言葉12"); SetPassword(window, "もう一度", "ひみつの言葉13"); Press(window, "書き出す");
+            Report("打ち間違いに気づく", true, WindowTexts(window).Contains("2つのパスワードが違います"));
+            Shot("export");
+            SetPassword(window, "もう一度", "ひみつの言葉12"); Press(window, "書き出す");
+            Sleep(2000);
+            Shot("export-dialog");
+            Down(CTRL); Tap('A'); Up(CTRL); Type(file); Sleep(300); Tap(ENTER);
+            string message = Message();
+            before = Stored();
+            int expect = before.Count(c => c.IsSnippet || c.Pinned);
+            Report("書き出せる", "True True", message.Contains(expect + "件を書き出しました") + " " + File.Exists(file));
+            Console.WriteLine("      " + message + " " + (File.Exists(file) ? new FileInfo(file).Length : 0) + "バイト");
+            Press(settings, "やめる");
+        });
+
+        Try("読み込み", () =>
+        {
+            _koppe.Kill(); _koppe.WaitForExit();
+            _data = Path.Combine(Path.GetTempPath(), "koppe-e2e-new-" + Guid.NewGuid().ToString("N"));      // 別のPCのつもり
+            Directory.CreateDirectory(_data);
+            StartKoppe();
+            CloseAll();
+            Copy("新しいPCのコピー");
+            IntPtr settings = OpenSettingsWindow();
+            Press(settings, "読み込む");
+            Sleep(2000);
+            Type(file); Sleep(300); Tap(ENTER);
+            IntPtr window = WaitWindow("読み込む");
+            SetPassword(window, "パスワード", "ちがう言葉1234"); Press(window, "読み込む");
+            for (int i = 0; i < 100 && !WindowTexts(window).Contains("パスワードが違います"); i++) Sleep(100);
+            Report("パスワードが違えば読み込まない", "True 1", WindowTexts(window).Contains("パスワードが違います") + " " + Stored().Count);
+            Shot("import");
+            SetPassword(window, "パスワード", "ひみつの言葉12"); Press(window, "読み込む");
+            Console.WriteLine("      " + Message());
+            Press(settings, "やめる");
+            string Show(IEnumerable<Clip> clips) => string.Join(" / ", clips.Select(c => c.Kind + ":" + c.Title + ":" + c.Folder + ":" + c.Pinned + ":" + c.Text));
+            Report("別のPCに、定型文とピン留めがそろう", Show(before.Where(c => c.IsSnippet || c.Pinned)), Show(Stored().Where(c => c.IsSnippet || c.Pinned)));
+            Report("もとからある履歴は残る", true, Stored().Any(c => c.Text == "新しいPCのコピー"));
+            Check("読み込んだ画像も貼り付けに使える", "320x200", () =>
+            {
+                OpenTap(); Tap(TAB); Sleep(500); Tap(ENTER); Sleep(900);
+                return Ui(() => Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height : "なし");
+            });
+            Check("読み込んだ定型文を、すぐ使える", "高橋さま　お世話になっております。", () =>
+            {
+                OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300); Shot("imported");
+                Tap(ENTER); Sleep(500); Type("高橋"); Tap(ENTER);
+            });
+        });
+        try { File.Delete(file); } catch (IOException) { }
+        string log = Path.Combine(oldData, "error.log");
+        if (File.Exists(log)) { _failed++; Console.WriteLine("FAIL  エラーが記録されている\n" + File.ReadAllText(log)); }
+    }
+
     // ======== 日本語入力 ========
 
     private static void Ime()
@@ -1149,7 +1494,30 @@ internal static partial class Program
                 Shot("ime-mid-open");
                 Word("mikann"); Sleep(500); Tap(ENTER); Sleep(500); Tap(ENTER); Sleep(500);
             });
-            Check("編集でも日本語をそのまま打てる", "りんごの箱かい", () =>
+            Check("日本語入力のままでもSpaceで大きく表示でき、そのまま検索できる", "みかんの箱", () =>
+            {
+                OpenTap();
+                int width = PanelSize().Width;
+                Tap(0x20); Sleep(700);
+                Shot("ime-large");
+                string result = (PanelSize().Width > width * 1.8 ? "広がった" : "広がらない") + "「" + SearchText() + "」";
+                Tap(0x20); Sleep(700);
+                Report("日本語入力のままのSpaceで広がり、もう一度で戻る", "広がった「」 True", result + " " + (PanelSize().Width == width));
+                Word("mikann"); Sleep(500); Tap(ENTER); Sleep(500); Tap(ENTER); Sleep(500);
+            });
+            Check("日本語を変換しながら穴埋めできる", "かいぎさま", () =>
+            {
+                OpenTap();
+                Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                Invoke("追加"); Sleep(500);
+                ((ValuePattern)Find("内容", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).SetValue("{{宛名}}さま");
+                Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(500);
+                Tap(ENTER); Sleep(600);
+                Word("kaigi"); Sleep(500); Tap(ENTER); Sleep(400);
+                Shot("ime-fill");
+                Tap(ENTER); Sleep(500);
+            });
+            Check("編集でも日本語をそのまま打てる", "かいぎさまかい", () =>
             {
                 Down(ALT); Tap('V'); WaitPanel(true); Sleep(400); Tap('E'); Sleep(400); Up(ALT); Sleep(400);
                 Word("kai"); Sleep(400); Tap(ENTER); Sleep(300);

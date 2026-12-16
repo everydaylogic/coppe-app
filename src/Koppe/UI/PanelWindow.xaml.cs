@@ -27,6 +27,7 @@ namespace Koppe.UI
             Hold,       // Alt を押している間。元のアプリが前面のまま
             Open,       // パネルが前面。検索やマウスで選ぶ
             Edit,
+            Fill,       // 定型文の穴埋め
         }
 
         /// <summary>これより短く押して離したら、貼り付けずにパネルを開いたままにする。</summary>
@@ -35,6 +36,11 @@ namespace Koppe.UI
         /// <summary>これより長い文字は、編集画面が重くなるので編集させない。</summary>
         private const int MaxEditLength = 100000;
 
+        /// <summary>穴がこれより多い文は、穴埋めのつもりで書かれたものではないとみなす。</summary>
+        private const int MaxBlanks = 20;
+
+        /// <summary>大きく表示するのは、この長さまで。全部並べると重くなる。</summary>
+        private const int MaxLargeLength = 10000;
 
         private readonly ClipStore _store;
         private readonly Settings _settings;
@@ -42,7 +48,7 @@ namespace Koppe.UI
         private readonly Action<string, string> _notify;
         private readonly Action _openSettings;
         private readonly HoldKeyboard _keys;
-        private readonly DispatcherTimer _frontWatch, _searchTimer, _uncloak;
+        private readonly DispatcherTimer _frontWatch, _searchTimer, _uncloak, _holdTimer;
         private int _framesDrawn;
         private readonly IntPtr _hwnd;
 
@@ -51,7 +57,11 @@ namespace Koppe.UI
         private bool _targetRefusesInput, _targetIsDesktop;
         private bool? _targetImeOn;
         private bool _composing, _searchWaiting;
-        private bool _usedKey;
+        private bool _usedKey, _heldLong;
+        private Box _at;
+        private Anchor _atKind;
+        private bool _large, _dragged;
+        private Clip _largeClip;
         private int _frontTries;
         private int _openedTick, _lostFocusTick, _viewTick;
         private bool _dialogOpen, _wasFront;
@@ -66,6 +76,7 @@ namespace Koppe.UI
         private Clip _editing;
         private bool _editingSnippet;
         private bool _editFromList;
+        private string _fillText;
 
         public PanelWindow(ClipStore store, Settings settings, ClipboardWatcher watcher,
             Action<string, string> notify, Action openSettings)
@@ -98,6 +109,13 @@ namespace Koppe.UI
             // 描いた知らせが来なくても、見えないままにはしない
             _uncloak = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
             _uncloak.Tick += (s, e) => Uncloak();
+            _holdTimer = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(TapMilliseconds) };
+            _holdTimer.Tick += (s, e) =>
+            {
+                _holdTimer.Stop();
+                _heldLong = true;
+                if (_mode == Mode.Hold) UpdateHints();
+            };
             Deactivated += (s, e) =>
             {
                 if (_mode != Mode.Open || _dialogOpen) return;
@@ -181,7 +199,7 @@ namespace Koppe.UI
             int tick = Environment.TickCount;
             if (_dialogOpen) return;
             if (_mode == Mode.Open) { CloseAndReturn(); return; }
-            if (_mode == Mode.Edit) { ForegroundWindow.Activate(_hwnd); return; }
+            if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
             if (_mode == Mode.Hold) return;
 
             _target = ForegroundWindow.GetTarget();
@@ -189,7 +207,9 @@ namespace Koppe.UI
             _targetIsDesktop = ForegroundWindow.IsDesktop(_target);
             _targetImeOn = ImeState.IsOn(_target);
             _mode = Mode.Hold;
-            _usedKey = false;
+            _usedKey = _heldLong = false;
+            _holdTimer.Stop();
+            _holdTimer.Start();
             _keys.Start(_settings.Modifiers, _settings.Key, tick);
             KeySender.SendNeutralKey();
             _watcher.Flush();
@@ -211,8 +231,9 @@ namespace Koppe.UI
         /// <summary>常駐アイコンなどから開く。貼り付け先はないので、選ぶとコピーだけする。</summary>
         public void OpenAtMouse()
         {
-            if (_mode == Mode.Edit) { ForegroundWindow.Activate(_hwnd); return; }
+            if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
             HidePanel();
+            _usedKey = _heldLong = false;
             _target = IntPtr.Zero;
             _targetRefusesInput = _targetIsDesktop = false;
             _targetImeOn = null;
@@ -225,7 +246,11 @@ namespace Koppe.UI
         private void ShowList(Box at, Anchor kind)
         {
             SetActivatable(false);
-            EditView.Visibility = Visibility.Collapsed;
+            EditView.Visibility = FillView.Visibility = Visibility.Collapsed;
+            ShowLargeColumn(false);
+            _dragged = false;
+            _at = at;
+            _atKind = kind;
             _loading = true;
             SearchBox.Text = "";
             TabAll.IsChecked = true;
@@ -304,7 +329,7 @@ namespace Koppe.UI
         /// </summary>
         private void CheckFront()
         {
-            if ((_mode != Mode.Open && _mode != Mode.Edit) || _dialogOpen) { _frontWatch.Stop(); return; }
+            if ((_mode != Mode.Open && !Writing) || _dialogOpen) { _frontWatch.Stop(); return; }
             if (Native.GetForegroundWindow() == _hwnd) { _wasFront = true; return; }
             if (!_wasFront && ++_frontTries <= 5) { ForegroundWindow.Activate(_hwnd); return; }
             _frontWatch.Stop();
@@ -333,6 +358,7 @@ namespace Koppe.UI
         private void HidePanel()
         {
             _keys.Stop();
+            _holdTimer.Stop();
             _mode = Mode.Hidden;
             if (_menu != null) _menu.IsOpen = false;
             Hide();
@@ -340,6 +366,8 @@ namespace Koppe.UI
             _editing = null;
             SetText(BodyBox, "");
             BodyImage.Source = null;
+            ClearFill();
+            ClearLarge();
             Items.ItemsSource = null;   // 画像などを手放す
             _rows = new List<ClipRow>();
         }
@@ -399,6 +427,77 @@ namespace Koppe.UI
             Items.UpdateLayout();
             if (keep == null) ScrollTo(Math.Max(0, index - 2));     // ピン留めは2件だけ見せ、残りは上に隠す
             Select(index);
+        }
+
+        // ---- 大きく表示 ----
+
+        /// <summary>選んでいるものの全文や画像を、一覧の右に出す。もう一度呼ぶと戻す。</summary>
+        private void ToggleLarge()
+        {
+            if (_mode != Mode.Hold && _mode != Mode.Open) return;
+            if (!_large && Selected == null) return;
+            ShowLargeColumn(!_large);
+            UpdateLarge();
+
+            Native.GetWindowRect(_hwnd, out Native.RECT now);
+            var current = new Box(now.Left, now.Top, now.Right, now.Bottom);
+            Box area = ForegroundWindow.WorkArea(_dragged ? current : _at, out double scale);
+            Box box = Placement.Place(_at, _atKind, area, scale, _large);
+            if (_dragged)   // 手で動かした後は、その場所のまま広げる
+            {
+                int x = Math.Max(area.Left, Math.Min(now.Left, area.Right - box.Width)), y = Math.Max(area.Top, Math.Min(now.Top, area.Bottom - box.Height));
+                box = new Box(x, y, x + box.Width, y + box.Height);
+            }
+            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
+        }
+
+        private void ShowLargeColumn(bool large)
+        {
+            _large = large;
+            ListColumn.Width = large ? new GridLength(Placement.Width) : new GridLength(1, GridUnitType.Star);
+            LargeColumn.Width = large ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            LargeView.Visibility = large ? Visibility.Visible : Visibility.Collapsed;
+            if (!large) ClearLarge();
+        }
+
+        private void ClearLarge()
+        {
+            _largeClip = null;
+            LargeText.Text = LargeInfo.Text = "";
+            LargeImage.Source = null;
+        }
+
+        private async void UpdateLarge()
+        {
+            Clip clip = Selected;
+            if (!_large || clip == _largeClip) return;
+            ClearLarge();
+            _largeClip = clip;
+            if (clip == null) return;
+
+            LargeScroll.ScrollToTop();
+            if (clip.Kind != ClipKind.Image)
+            {
+                LargeText.Text = ClipText.Head(clip.Text, MaxLargeLength);
+                int lines = clip.Text.Count(c => c == '\n') + 1;
+                LargeInfo.Text = clip.Kind == ClipKind.Files ? clip.FilePaths.Length + "個"
+                    : clip.Text.Length.ToString("N0") + "文字　" + lines.ToString("N0") + "行"
+                        + (clip.Text.Length > MaxLargeLength ? "　（長いので、はじめの" + MaxLargeLength.ToString("N0") + "文字だけ）" : "");
+                return;
+            }
+            LargeInfo.Text = clip.Width + " × " + clip.Height;
+            try
+            {
+                // 大きな画像は読むのに時間がかかるので、画面を止めない。その間に別のものを選んだら捨てる。
+                ImageSource image = await Task.Run(() => (ImageSource)ImageTools.Preview(_store.ReadImage(clip), 1600));
+                if (_largeClip == clip) LargeImage.Source = image;
+            }
+            catch (Exception e)
+            {
+                Log.Write(e);
+                if (_largeClip == clip) LargeInfo.Text = "画像を読めませんでした";
+            }
+            ImageTools.ReleaseMemoryLater();
         }
 
         private static readonly char[] HalfTyped = Enumerable.Range(0, 26)
@@ -468,12 +567,17 @@ namespace Koppe.UI
 
         private void UpdateHints()
         {
-            bool hold = _mode == Mode.Hold;
+            // 短く押して開くだけの人には、キーの案内は要らない。長く押したか、キーを使ったときだけ出す。
+            // 「離すと貼り付け」も、離すと本当に貼り付くようになってから出る。
+            bool hold = _mode == Mode.Hold && (_heldLong || _usedKey);
             Clip clip = Selected;
             NextHint.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
             SetHint(NextHint, _settings.Key.ToString(), "次へ");
             // 検索欄は押している間も出しておく。離したときに現れると、一覧が下にずれて見える
             SetHint(SearchHint, hold ? "F" : null, "検索");
+            SearchHint.Inlines.Add(new Run("　　"));
+            SearchHint.Inlines.Add(new Run("Space ") { FontWeight = hold ? FontWeights.Bold : FontWeights.Normal });
+            SearchHint.Inlines.Add(new Run(_large ? "元の大きさ" : "大きく表示"));
             SetHint(PinButton, hold ? "P" : null, clip != null && clip.Pinned ? "ピンを外す" : "ピン");
             SetHint(EditButton, hold ? "E" : null, "編集");
             SetHint(OpenButton, hold ? "R" : null, "開く");
@@ -485,6 +589,7 @@ namespace Koppe.UI
             PasteHint.Text = clip == null ? ""
                 : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
                 : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
+            UpdateLarge();
         }
 
         private static void SetHint(FrameworkElement element, string key, string label)
@@ -536,6 +641,7 @@ namespace Koppe.UI
                 case Key2.Escape: HidePanel(); break;
                 case Key2.Enter: PasteSelected(); break;
                 case Key2.F: KeepOpen(); break;
+                case Key2.Space: ToggleLarge(); UpdateHints(); break;
                 case Key2.T: case Key2.Right: CycleTab(1); break;
                 case Key2.Left: CycleTab(-1); break;
                 case Key2.P: TogglePin(Selected); break;
@@ -550,12 +656,13 @@ namespace Koppe.UI
                     }
                     break;
             }
+            if (_mode == Mode.Hold) UpdateHints();
         }
 
         // 仮想キーコード
         private enum Key2
         {
-            Enter = 0x0D, Escape = 0x1B, PageUp = 0x21, PageDown = 0x22, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E,
+            Enter = 0x0D, Escape = 0x1B, Space = 0x20, PageUp = 0x21, PageDown = 0x22, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E,
             E = 'E', F = 'F', P = 'P', R = 'R', T = 'T',
         }
 
@@ -596,6 +703,16 @@ namespace Koppe.UI
                 return;
             }
 
+            if (_mode == Mode.Fill)
+            {
+                if (e.Key == Key.Escape) CancelFill();
+                else if (e.Key == Key.Enter && ctrl) FinishFill();
+                else if (e.Key == Key.Enter && Keyboard.FocusedElement is TextBox) NextBlank();
+                else return;
+                e.Handled = true;
+                return;
+            }
+
             if (_mode != Mode.Open) return;
             SearchNow();
             switch (e.Key)
@@ -610,6 +727,8 @@ namespace Koppe.UI
                     if (SearchBox.Text.Length > 0) SearchBox.Text = "";
                     else CloseAndReturn();
                     break;
+                // 空の検索欄に空白を入れても意味がないので、代わりに大きく表示する
+                case Key.Space when !ctrl && SearchBox.Text.Length == 0: ToggleLarge(); UpdateHints(); break;
                 case Key.P when ctrl: TogglePin(Selected); break;
                 case Key.E when ctrl: EditAndPaste(Selected); break;
                 case Key.R when ctrl: OpenUrl(Selected); break;
@@ -641,7 +760,20 @@ namespace Koppe.UI
         private void OnSearchChanged(object sender, TextChangedEventArgs e)
         {
             UpdateSearchHint();
-            if (!_loading && _store != null) SearchLater();
+            if (_loading || _store == null) return;
+            // 日本語入力のときの空白は、キーではなく文字として届く
+            if (_mode == Mode.Open && (SearchBox.Text == " " || SearchBox.Text == "　"))
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_mode != Mode.Open || SearchBox.Text.Trim().Length > 0 || SearchBox.Text.Length == 0) return;
+                    SearchBox.Text = "";
+                    ToggleLarge();
+                    UpdateHints();
+                }));
+                return;
+            }
+            SearchLater();
         }
 
         /// <summary>
@@ -694,7 +826,9 @@ namespace Koppe.UI
         /// <summary>何もない所をつかんで動かす。</summary>
         private void OnDragBar(object sender, MouseButtonEventArgs e)
         {
-            if ((_mode == Mode.Open || _mode == Mode.Edit) && e.ButtonState == MouseButtonState.Pressed) DragMove();
+            if ((_mode != Mode.Open && !Writing) || e.ButtonState != MouseButtonState.Pressed) return;
+            _dragged = true;
+            DragMove();
         }
 
         private void OnSettingsButton(object sender, RoutedEventArgs e)
@@ -722,7 +856,11 @@ namespace Koppe.UI
             ShowMenu(null);
         }
 
-        private void OnMenuButton(object sender, RoutedEventArgs e) => ShowMenu(MenuButton);
+        private void OnMenuButton(object sender, RoutedEventArgs e)
+        {
+            if (_mode == Mode.Hold) KeepOpen();
+            ShowMenu(MenuButton);
+        }
 
         private void ShowMenu(UIElement near)
         {
@@ -740,6 +878,7 @@ namespace Koppe.UI
             }
 
             Add(CopyOnly ? "コピー" : "貼り付け", PasteSelected);
+            if (HasBlanks(clip)) Add(CopyOnly ? "穴埋めせずにコピー" : "穴埋めせずに貼り付け", () => Paste(clip));
             if (CanEdit(clip)) Add(CopyOnly ? "編集してコピー" : "編集して貼り付け", () => EditAndPaste(clip));
             if (clip.Kind == ClipKind.Url) Add("ブラウザで開く", () => OpenUrl(clip));
             menu.Items.Add(new Separator());
@@ -752,6 +891,7 @@ namespace Koppe.UI
                 Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => TogglePin(clip));
                 if (clip.Kind == ClipKind.Image || CanEdit(clip)) Add("定型文に追加", () => EditSnippet(_store.ToSnippet(clip), "定型文に追加"));
             }
+            Add(_large ? "元の大きさに戻す" : "大きく表示", () => { ToggleLarge(); UpdateHints(); });
             Add("削除", () => DeleteAsked(clip));
             _menu = menu;
             menu.Closed += (s, a) => { if (_menu == menu) _menu = null; };
@@ -763,7 +903,19 @@ namespace Koppe.UI
         private void PasteSelected()
         {
             Clip clip = Selected;
-            if (clip != null) Paste(clip);
+            if (clip == null) return;
+            if (HasBlanks(clip)) StartFill(clip.Text, clip.Title);
+            else Paste(clip);
+        }
+
+        private static bool HasBlanks(Clip clip)
+        {
+            return clip.IsSnippet && IsText(clip) && HasBlanks(clip.Text);
+        }
+
+        private static bool HasBlanks(string text)
+        {
+            return text.Length <= MaxEditLength && Blanks.Has(text) && Blanks.Names(text).Count <= MaxBlanks;
         }
 
         private async void Paste(Clip clip)
@@ -886,6 +1038,7 @@ namespace Koppe.UI
             _editingSnippet = snippet;
             bool image = clip.Kind == ClipKind.Image;
 
+            BlankButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
             EditTitle.Text = title;
             EditOk.Content = ok;
             SnippetFields.Visibility = snippet ? Visibility.Visible : Visibility.Collapsed;
@@ -921,6 +1074,14 @@ namespace Koppe.UI
             bool image = _editing.Kind == ClipKind.Image;
             if (!image && string.IsNullOrWhiteSpace(text)) { FocusField(BodyBox); return; }
 
+            if (!_editingSnippet && _editing.IsSnippet && HasBlanks(text))
+            {
+                string name = _editing.Title;
+                _editing = null;
+                EditView.Visibility = Visibility.Collapsed;
+                StartFill(text, name);
+                return;
+            }
             if (!_editingSnippet)
             {
                 // 元の履歴は残し、直したものを新しい1件として入れる
@@ -958,13 +1119,117 @@ namespace Koppe.UI
         /// <summary>編集をやめて、元の一覧（検索の途中ならその続き）に戻る。</summary>
         private void BackToList()
         {
-            if (_editingSnippet) _store.DiscardSnippet(_editing);
+            if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
             _editing = null;
-            EditView.Visibility = Visibility.Collapsed;
+            _largeClip = null;      // 登録内容を変えたかもしれないので、出し直す
+            ClearFill();
+            EditView.Visibility = FillView.Visibility = Visibility.Collapsed;
             _mode = Mode.Open;
             _viewTick = Environment.TickCount;
             UpdateHints();
             FocusField(SearchBox);
+        }
+
+        /// <summary>選んだ文字を穴にする。選んでいなければ、新しい穴を入れて名前を打てるようにする。</summary>
+        private void OnInsertBlank(object sender, RoutedEventArgs e)
+        {
+            string name = BodyBox.SelectedText.Trim();
+            if (name.Length == 0 || name.Length > 40 || name.IndexOfAny(new[] { '{', '}', '｛', '｝', '\r', '\n' }) >= 0)
+            {
+                BodyBox.CaretIndex = BodyBox.SelectionStart + BodyBox.SelectionLength;
+                name = "宛名";
+            }
+            int start = BodyBox.SelectionStart;
+            BodyBox.SelectedText = "{{" + name + "}}";
+            FocusField(BodyBox);
+            BodyBox.Select(start + 2, name.Length);
+        }
+
+        // ---- 定型文の穴埋め ----
+
+        /// <summary>編集や穴埋めの途中。ほかのウィンドウを見に行っても閉じない。</summary>
+        private bool Writing => _mode == Mode.Edit || _mode == Mode.Fill;
+
+        private IEnumerable<TextBox> FillBoxes => FillFields.Children.OfType<TextBox>();
+
+        private void StartFill(string text, string title)
+        {
+            _keys.Stop();
+            if (_mode != Mode.Edit) _editFromList = _mode == Mode.Open;
+            _mode = Mode.Fill;
+            _viewTick = Environment.TickCount;
+            ClearFill();
+            _fillText = text;
+            FillTitle.Text = title.Length > 0 ? title : "穴埋めして" + (CopyOnly ? "コピー" : "貼り付け");
+            FillOk.Content = CopyOnly ? "コピー" : "貼り付け";
+            foreach (string name in Blanks.Names(text))
+            {
+                FillFields.Children.Add(new TextBlock { Text = name, Style = (Style)FindResource("Label") });
+                var box = new TextBox { Tag = name, Text = Blanks.Default(name, DateTime.Now), Style = (Style)FindResource("Field"), Margin = new Thickness(0, 0, 0, 12) };
+                AutomationProperties.SetName(box, name);
+                box.TextChanged += (s, e) => UpdateFill();
+                box.GotKeyboardFocus += (s, e) => { box.SelectAll(); UpdateFill(); };
+                FillFields.Children.Add(box);
+            }
+            FillView.Visibility = Visibility.Visible;
+            UpdateFill();
+
+            ActivatePanel();
+            FocusField(FillBoxes.FirstOrDefault(b => b.Text.Length == 0) ?? FillBoxes.First());
+            FollowIme();
+        }
+
+        /// <summary>仕上がりを見せる。入れた所は色を付け、まだの所は穴の名前を薄く出す。</summary>
+        private void UpdateFill()
+        {
+            if (_fillText == null) return;
+            FillPreview.Inlines.Clear();
+            Run now = null;
+            foreach (Blanks.Part part in Blanks.Split(_fillText))
+            {
+                if (part.Name == null) { FillPreview.Inlines.Add(new Run(part.Text)); continue; }
+                TextBox box = FillBoxes.First(b => (string)b.Tag == part.Name);
+                var run = new Run(box.Text.Length > 0 ? box.Text : part.Name) { Background = box.Text.Length > 0 ? (Brush)FindResource("Pick") : Brushes.White };
+                if (box.Text.Length == 0) run.Foreground = (Brush)FindResource("Sub");
+                FillPreview.Inlines.Add(run);
+                if (now == null && box.IsKeyboardFocused) now = run;
+            }
+            FillHint.Text = LaterBlank() != null ? "Enterで次へ" : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
+            if (now != null) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(now.BringIntoView));
+        }
+
+        private TextBox LaterBlank() => FillBoxes.SkipWhile(b => !b.IsKeyboardFocused).Skip(1).FirstOrDefault(b => b.Text.Length == 0);
+
+        /// <summary>まだ空の次の欄へ進む。なければ貼り付ける。空のままにしたい欄は、もう一度 Enter で飛ばせる。</summary>
+        private void NextBlank()
+        {
+            TextBox next = LaterBlank();
+            if (next != null) FocusField(next);
+            else FinishFill();
+        }
+
+        private void FinishFill()
+        {
+            string text = Blanks.Fill(_fillText, name => FillBoxes.First(b => (string)b.Tag == name).Text);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            // 定型文はそのまま残し、仕上がったものを履歴に入れる
+            Paste(_store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow));
+        }
+
+        private void OnFillOk(object sender, RoutedEventArgs e) => FinishFill();
+        private void OnFillCancel(object sender, RoutedEventArgs e) => CancelFill();
+
+        private void CancelFill()
+        {
+            if (_editFromList) BackToList();
+            else CloseAndReturn();
+        }
+
+        private void ClearFill()
+        {
+            _fillText = null;
+            FillFields.Children.Clear();
+            FillPreview.Inlines.Clear();
         }
     }
 }
