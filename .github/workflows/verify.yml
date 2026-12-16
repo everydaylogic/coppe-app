@@ -114,3 +114,46 @@ jobs:
           }
           ./e2e/Koppe.E2E.exe publish/koppe.exe shots ${{ matrix.suite }}
           exit $LASTEXITCODE
+
+  installer:
+    name: installer
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          dotnet build src/Koppe -c Release -o publish
+          if ($LASTEXITCODE) { exit 1 }
+      - name: インストーラーを作る
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Select-Object -Last 3 }
+          New-Item out -ItemType Directory -Force | Out-Null
+          Copy-Item publish/koppe.exe out/koppe.exe
+          $version = (Get-Item publish/koppe.exe).VersionInfo.FileVersion -replace '\.0$'
+          & $iscc /Qp "/DVersion=$version" installer/koppe.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Windows 11 の初期設定の画面などを閉じる
+        run: |
+          New-Item 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE' -Force | New-ItemProperty -Name DisablePrivacyExperience -Value 1 -PropertyType DWord -Force | Out-Null
+          for ($i = 0; $i -lt 12; $i++) {
+            $shown = Get-Process | Where-Object MainWindowTitle | Select-Object -ExpandProperty ProcessName
+            "$i : $shown"
+            Stop-Process -Name WWAHost, WebExperienceHostApp, UserOOBEBroker, wsl, WindowsTerminal -Force -ErrorAction SilentlyContinue
+            Get-Process | Where-Object { $_.ProcessName -like '*OOBE*' -or $_.ProcessName -like '*ExperienceHost*' } | ForEach-Object { $_.ProcessName; Stop-Process $_ -Force -ErrorAction SilentlyContinue }
+            Start-Sleep 5
+          }
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
+          exit 0
+
+
+      - name: 検証
+        run: |
+          Start-Process powershell -WindowStyle Hidden -ArgumentList '-Command "while (1) { Stop-Process -Name wsl, wslservice, WindowsTerminal, OneDrive, OneDriveSetup -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 }"'
+          ./tests/installer.ps1 -Shots shots
+      - name: 画面を記録に出す
+        if: always()
+        run: |
+          Get-ChildItem shots/*.png -ErrorAction SilentlyContinue | ForEach-Object { $n = $_.Name; $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)); for ($i = 0; $i -lt $t.Length; $i += 4000) { " SHOT $n " + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) } }

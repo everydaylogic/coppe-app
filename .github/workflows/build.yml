@@ -32,12 +32,25 @@ jobs:
           ./e2e/Koppe.E2E.exe publish/koppe.exe shots
           exit $LASTEXITCODE
 
-      - name: koppe.exe を保存
+      - name: インストーラーを作る
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Select-Object -Last 3 }
+          New-Item out -ItemType Directory -Force | Out-Null
+          Copy-Item publish/koppe.exe out/koppe.exe
+          $version = (Get-Item publish/koppe.exe).VersionInfo.FileVersion -replace '\.0$'
+          & $iscc /Qp "/DVersion=$version" installer/koppe.iss
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: インストーラーを確かめる
+        run: ./tests/installer.ps1
+
+      - name: koppe.exe とインストーラーを保存
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: koppe
-          path: publish/koppe.exe
+          path: out/
 
       - name: テスト中の画面を保存
         if: ${{ !cancelled() }}

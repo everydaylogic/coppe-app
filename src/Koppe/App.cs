@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Threading;
@@ -16,7 +17,7 @@ namespace Koppe
         private const int HotkeyId = 1;
 
         private readonly string _directory;
-        private readonly uint _openMessage;
+        private readonly uint _openMessage, _quitMessage;
         private readonly uint _taskbarMessage = Native.RegisterWindowMessage("TaskbarCreated");
 
         private HwndSource _messages;
@@ -40,6 +41,7 @@ namespace Koppe
                 ImageReader.Serve();
                 return;
             }
+            bool quit = args.Length == 1 && args[0] == "--quit";
             // --data は動作テスト用。普段のデータを汚さずに試せる。
             string directory = args.Length == 2 && args[0] == "--data"
                 ? Path.GetFullPath(args[1])
@@ -48,7 +50,12 @@ namespace Koppe
             Log.Open(directory);
 
             string id = "koppe-" + ClipStore.HashBytes(Encoding.UTF8.GetBytes(directory.ToUpperInvariant())).Replace('\\', '_').Replace('/', '_');
-            uint openMessage = Native.RegisterWindowMessage(id);
+            uint openMessage = Native.RegisterWindowMessage(id), quitMessage = Native.RegisterWindowMessage(id + "-quit");
+            if (quit)
+            {
+                QuitOthers(quitMessage);
+                return;
+            }
             using (var mutex = new Mutex(true, id, out bool first))
             {
                 if (!first)
@@ -57,13 +64,29 @@ namespace Koppe
                     Native.PostMessage(Native.HWND_BROADCAST, openMessage, IntPtr.Zero, IntPtr.Zero);
                     return;
                 }
-                new App(directory, openMessage).Run();
+                new App(directory, openMessage, quitMessage).Run();
                 GC.KeepAlive(mutex);
             }
         }
 
-        private App(string directory, uint openMessage)
+        /// <summary>動いている koppe を終わらせて、終わるまで待つ。インストーラーが exe を入れ替えたり消したりする前に呼ぶ。</summary>
+        private static void QuitOthers(uint quitMessage)
         {
+            Native.PostMessage(Native.HWND_BROADCAST, quitMessage, IntPtr.Zero, IntPtr.Zero);
+            using (Process self = Process.GetCurrentProcess())
+                foreach (Process other in Process.GetProcessesByName(self.ProcessName))
+                    using (other)
+                    {
+                        if (other.Id == self.Id || other.SessionId != self.SessionId) continue;
+                        // この知らせを知らない前の版は、待っても終わらないので閉じる。履歴は1件ごとに保存しているので失われない
+                        try { if (!other.WaitForExit(4000)) { other.Kill(); other.WaitForExit(3000); } }
+                        catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception) { }
+                    }
+        }
+
+        private App(string directory, uint openMessage, uint quitMessage)
+        {
+            _quitMessage = quitMessage;
             _directory = directory;
             _openMessage = openMessage;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
@@ -184,6 +207,7 @@ namespace Koppe
             else if (msg == Native.WM_HOTKEY) _panel.OnHotkey();
             else if (msg == TrayIcon.CallbackMessage) _tray.OnMessage(lParam);
             else if (msg == (int)_openMessage) _panel?.OpenAtMouse();
+            else if (msg == (int)_quitMessage) Dispatcher.BeginInvoke(new Action(Shutdown));
             else if (msg == (int)_taskbarMessage) _tray?.Add();
             return IntPtr.Zero;
         }
