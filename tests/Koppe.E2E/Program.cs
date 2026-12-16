@@ -733,10 +733,13 @@ internal static partial class Program
     private static AutomationElement Find(string name, ControlType type)
     {
         AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
-        return panel.FindFirst(TreeScope.Descendants, new AndCondition(
+        var condition = new AndCondition(
             new PropertyCondition(AutomationElement.NameProperty, name),
-            new PropertyCondition(AutomationElement.ControlTypeProperty, type)))
-            ?? throw new Exception("見つからない: " + name);
+            new PropertyCondition(AutomationElement.ControlTypeProperty, type));
+        // 出たばかりのパネルでは、中の部品が少し遅れて見えるようになる
+        for (int i = 0; i < 20; i++, Thread.Sleep(100))
+            if (panel.FindFirst(TreeScope.Descendants, condition) is AutomationElement found) return found;
+        throw new Exception("見つからない: " + name);
     }
 
     private static void Invoke(string name)

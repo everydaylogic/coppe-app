@@ -684,6 +684,94 @@ internal static class Tests
         }
     }
 
+    public static void 小さいかなを大きさと場所で見分ける(string dir)
+    {
+        // 大きい字は 20×20。「っ」のように続く _ は、小さくて下に寄っている字
+        string Fix(string seen, double tilt = 0)
+        {
+            var line = new List<ReadLayout.Piece>();
+            for (int i = 0; i < seen.Length; i++)
+            {
+                bool small = i + 1 < seen.Length && seen[i + 1] == '_';
+                bool flat = "つっ".IndexOf(seen[i]) >= 0;
+                line.Add(new ReadLayout.Piece
+                {
+                    Text = seen[i].ToString(), X = line.Count * 22,
+                    W = small ? 14 : 19, H = small ? flat ? 11 : 14 : flat ? 14 : 20, Y = small ? flat ? 8 : 6 : flat ? 4 : 0,
+                });
+                if (small) i++;
+            }
+            line = line.Select(p => { p.Y += p.X * tilt; return p; }).ToList();
+            ReadFix.SmallKana(line);
+            return string.Concat(line.Select(p => p.Text));
+        }
+        foreach (string pair in new[]
+        {
+            "写真ちよ_つ_とした=写真ちょっとした", "じや_あゆつ_くり=じゃあゆっくり", "いっか質問がある=いつか質問がある", "安いやつを2っください=安いやつを2つください",
+            "フア_イルを=ファイルを", "キヤ_ツ_シユ_=キャッシュ", "いつかきよい=いつかきよい", "しやすいよう=しやすいよう", "ちょ_っ_と=ちょっと", "あっ_=あっ",
+        })
+        {
+            string[] p = pair.Split('=');
+            Equal(p[1], Fix(p[0]));
+            Equal(p[1], Fix(p[0], 0.03));
+        }
+
+        // 縦書きは、下の字ほど低いのが当たり前なので触らない
+        List<ReadLayout.Piece> column = "ちよつとした".Select((c, i) => new ReadLayout.Piece { Text = c.ToString(), X = 0, Y = i * 22, W = 16, H = 16 }).ToList();
+        ReadFix.Fix(column, new byte[0], 0, 0);
+        Equal("ちよつとした", string.Concat(column.Select(p => p.Text)));
+    }
+
+    public static void 数字の点を画像の中の場所に合わせる(string dir)
+    {
+        // 本当に書いてある文字を絵にして、読み取りの結果(空白で区切った、かたまりごとの文字)を直せるか
+        string Fix(string real, string seen, bool dark = false)
+        {
+            const int Width = 400, Height = 60;
+            var pixels = new byte[Width * Height * 4];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(dark ? 30 : 250);
+            void Box(int x, int y, int w, int h)
+            {
+                for (int b = y; b < y + h; b++) for (int a = x; a < x + w; a++) for (int c = 0; c < 4; c++) pixels[(b * Width + a) * 4 + c] = (byte)(dark ? 230 : 20);
+            }
+            var at = new List<int>();
+            int pen = 20;
+            foreach (char c in real)
+            {
+                if (c == ' ') { pen += 10; continue; }
+                if (c == '.') { Box(pen, 36, 4, 4); pen += 6; continue; }
+                if (c == ',') { Box(pen, 36, 4, 8); pen += 6; continue; }
+                at.Add(pen);
+                if (c == '1') { Box(pen + 6, 14, 4, 26); Box(pen - 2, 16, 8, 3); }        // 左のひげは、前の「.」の真上にかかる
+                else { Box(pen, 14, 14, 3); Box(pen, 14, 3, 26); Box(pen + 11, 14, 3, 26); Box(pen, 37, 14, 3); }
+                pen += 18;
+            }
+            var line = new List<ReadLayout.Piece>();
+            int n = 0;
+            foreach (string word in seen.Split(' '))
+            {
+                int first = at[n];
+                n += word.Count(char.IsLetterOrDigit);
+                line.Add(new ReadLayout.Piece { Text = word, X = first, Y = 14, W = at[n - 1] + 14 - first, H = 26 });
+            }
+            ReadFix.Dots(line, pixels, Width, Height);
+            return string.Join(" ", line.Select(p => p.Text));
+        }
+        Equal("4.6", Fix("4.6", "46"));
+        Equal("3.14", Fix("3.14", "314"));
+        Equal("3.14GB", Fix("3.14GB", "31.4GB"));
+        Equal("2.1", Fix("2.1", "2 1"));
+        Equal("1.5", Fix("1.5", "1 .5"));
+        Equal("0.10.2", Fix("0.10.2", "0.102"));
+        Equal("192.168.10.254", Fix("192.168.10.254", "192.168 10 254", dark: true));
+        Equal("12,980", Fix("12,980", "12.980"));
+        Equal("12,980", Fix("12,980", "12980"));
+        Equal("1234", Fix("1234", "12.34"));
+        Equal("3 4.5", Fix("3 4.5", "3 45"));
+        Equal("10 20", Fix("10 20", "10 20"));
+        Equal("12.5", Fix("12.75", "12.5"));        // 数字の数が合わないときは、触らない
+    }
+
     public static void いつのことかをふだんの言葉で言う(string dir)
     {
         var now = new DateTime(2026, 12, 16, 14, 0, 0);

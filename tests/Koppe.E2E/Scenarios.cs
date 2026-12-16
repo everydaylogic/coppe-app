@@ -1727,6 +1727,15 @@ internal static partial class Program
             Report("画像の中の文字で探せる", true, texts.Contains("画像") && texts.Contains(query) && !texts.Contains("画像の後"));
             CloseAll();
 
+            if (japanese)
+            {
+                const string small = "じゃあ、ちょっとだけ3.4倍から4.6倍に、ゆっくり12.75まで";
+                CopyPicture(small); Copy("小さい字の後");
+                Clip fine = null;
+                for (int i = 0; i < 100 && (fine == null || fine.Id == image.Id || fine.Text.Length == 0); i++) { Sleep(200); fine = Stored().FirstOrDefault(c => c.Kind == ClipKind.Image); }
+                Report("小さい「ゃ」「っ」と小数点を正しく読む", small, fine?.Text.Replace(" ", ""));
+            }
+
             // とても縦に長い画像（ページ全体を写したものなど）の、一番下
             Ui(() =>
             {
@@ -1752,7 +1761,7 @@ internal static partial class Program
             StartKoppe(); Sleep(18000);
             List<Clip> images = Stored().Where(c => c.Kind == ClipKind.Image).ToList();
             Console.WriteLine("      画像 " + string.Join(" / ", images.Select(c => "「" + c.Text + "」")));
-            Report("前からある画像も、起動した後に読む", "4 0", images.Count + " " + images.Count(c => c.Text.Length == 0));
+            Report("前からある画像も、起動した後に読む", (japanese ? 5 : 4) + " 0", images.Count + " " + images.Count(c => c.Text.Length == 0));
             Report("読み終わったら、読み取り用のプロセスは閉じる", 0, Readers());
             _koppe.Refresh();
             Console.WriteLine("      読み取りの後のメモリ 専有 " + _koppe.PrivateMemorySize64 / 1048576 + "MB");

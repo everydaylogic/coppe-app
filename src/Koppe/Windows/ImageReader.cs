@@ -160,9 +160,14 @@ namespace Koppe.Windows
             using (SoftwareBitmap bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, rows, BitmapAlphaMode.Ignore))
             {
                 OcrResult result = engine.RecognizeAsync(bitmap).AsTask().GetAwaiter().GetResult();
-                return result.Lines.Select(l => l.Words.Select(w => new ReadLayout.Piece
+                List<List<ReadLayout.Piece>> lines = result.Lines.Select(l => l.Words.Select(w => new ReadLayout.Piece
                 {
-                    Text = w.Text, X = (w.BoundingRect.X - Margin) / scale, Y = (w.BoundingRect.Y - Margin) / scale + top, W = w.BoundingRect.Width / scale, H = w.BoundingRect.Height / scale,
+                    Text = w.Text, X = w.BoundingRect.X, Y = w.BoundingRect.Y, W = w.BoundingRect.Width, H = w.BoundingRect.Height,
+                }).ToList()).ToList();
+                foreach (List<ReadLayout.Piece> line in lines) ReadFix.Fix(line, pixels, width, rows);
+                return lines.Select(l => l.Select(p => new ReadLayout.Piece
+                {
+                    Text = p.Text, X = (p.X - Margin) / scale, Y = (p.Y - Margin) / scale + top, W = p.W / scale, H = p.H / scale,
                 }).ToList()).ToList();
             }
         }
