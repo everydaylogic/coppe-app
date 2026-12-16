@@ -578,6 +578,11 @@ namespace Koppe.UI
             Clip clip = Selected;
             NextHint.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
             SetHint(NextHint, _settings.Key.ToString(), "次へ");
+            if (_settings.Key != 'B')
+            {
+                NextHint.Inlines.Add(new Run("　B ") { FontWeight = FontWeights.Bold });
+                NextHint.Inlines.Add(new Run("前へ"));
+            }
             MoreHint.Visibility = hold && clip != null && !CopyOnly && _settings.Key != 'C' ? Visibility.Visible : Visibility.Collapsed;
             SetHint(MoreHint, "C", clip != null && IsText(clip) ? "貼って改行" : "貼って続ける");
             CloseHint.Visibility = hold && _settings.Key != 'X' ? Visibility.Visible : Visibility.Collapsed;
@@ -632,7 +637,7 @@ namespace Koppe.UI
             if (_mode != Mode.Hold) return;
             bool back = vk == _settings.Key && !repeat && KeySender.IsDown(Native.VK_SHIFT) && (_settings.Modifiers & Settings.ModShift) == 0;
             if (back) KeySender.SendNeutralKey();   // Alt+Shift は入力言語の切り替えにもなるので、それを防ぐ
-            bool up = vk == (int)Key2.Up || back;
+            bool up = vk == (int)Key2.Up || back || (vk == (int)Key2.B && vk != _settings.Key && !repeat);
             bool down = vk == (int)Key2.Down || (vk == _settings.Key && !repeat);
 
             if (up || down)
@@ -680,7 +685,7 @@ namespace Koppe.UI
         private enum Key2
         {
             Enter = 0x0D, Escape = 0x1B, Space = 0x20, PageUp = 0x21, PageDown = 0x22, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E,
-            C = 'C', E = 'E', F = 'F', P = 'P', R = 'R', S = 'S', T = 'T', X = 'X',
+            B = 'B', C = 'C', E = 'E', F = 'F', P = 'P', R = 'R', S = 'S', T = 'T', X = 'X',
         }
 
         private void OnHoldReleased(int held)

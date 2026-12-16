@@ -1603,6 +1603,9 @@ internal static partial class Program
             {
                 HoldOpen(); Tap('X'); Sleep(300); Tap('V'); WaitPanel(true); Sleep(500); Tap('V'); Sleep(150); Up(ALT);
             });
+            Check("行きすぎたら、Bで前へ戻れる", "に", () => { HoldOpen(); Tap('V'); Tap('V'); Tap('B'); Sleep(150); Up(ALT); });
+            Check("一番上でBを押しても、そのまま", "さん", () => { HoldOpen(); Tap('B'); Tap('B'); Sleep(150); Up(ALT); });
+            Check("Cで貼った後、Bで前のものを選んで貼れる", "に\r\nさん", () => { HoldOpen(); Tap('V'); Tap('C'); Sleep(600); Tap('B'); Sleep(150); Up(ALT); });
             Check("Cで貼って改行しながら、続けて貼れる", "さん\r\nに\r\nいち", () =>
             {
                 HoldOpen(); Shot("stay-1");
@@ -1647,7 +1650,7 @@ internal static partial class Program
             string image = Ui(() => Clipboard.ContainsImage()).ToString();
             Up(ALT); Sleep(400);
             Report("画像もCで貼れる（改行は付かない）", "True", image);
-            Check("普通のCとXは、閉じた後も打てる", "cx", () => Type("cx"));
+            Check("普通のB、C、Xは、閉じた後も打てる", "bcx", () => { Tap('B'); Tap('C'); Tap('X'); });
             Report("最後に、キーが残っていない", "", StuckKeys());
         });
     }
