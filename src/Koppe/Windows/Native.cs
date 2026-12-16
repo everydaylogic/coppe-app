@@ -131,7 +131,11 @@ namespace Koppe.Windows
         [DllImport("kernel32.dll")] public static extern IntPtr GlobalLock(IntPtr memory);
         [DllImport("kernel32.dll")] public static extern bool GlobalUnlock(IntPtr memory);
         [DllImport("kernel32.dll")] public static extern IntPtr GlobalFree(IntPtr memory);
+        [DllImport("kernel32.dll")] public static extern UIntPtr GlobalSize(IntPtr memory);
         [DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr hwnd);
+        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr GetClipboardData(uint format);
+        [DllImport("shell32.dll", EntryPoint = "DragQueryFileW", CharSet = CharSet.Unicode)]
+        public static extern uint DragQueryFile(IntPtr drop, uint index, System.Text.StringBuilder path, uint length);
         [DllImport("user32.dll")] public static extern bool CloseClipboard();
         [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll", EntryPoint = "RegisterClipboardFormatW", CharSet = CharSet.Unicode)] public static extern uint RegisterClipboardFormat(string name);

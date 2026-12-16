@@ -44,6 +44,8 @@
                     <TextBox x:Name="SearchBox" Style="{StaticResource Field}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
                     <TextBlock x:Name="SearchHint" Text="検索" Foreground="{StaticResource Sub}" IsHitTestVisible="False"
                                Margin="12,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="CloseHint" Foreground="{StaticResource Sub}" IsHitTestVisible="False"
+                               Margin="12,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
 
@@ -140,7 +142,8 @@
                     <Button x:Name="OpenButton" Style="{StaticResource Quiet}" Click="OnOpenButton"/>
                     <Button x:Name="MenuButton" Style="{StaticResource Quiet}" Click="OnMenuButton"/>
                     <TextBlock x:Name="PasteHint" DockPanel.Dock="Right" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="8,0"/>
-                    <TextBlock x:Name="NextHint" DockPanel.Dock="Right" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="8,0"/>
+                    <TextBlock x:Name="MoreHint" DockPanel.Dock="Right" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="6,0"/>
+                    <TextBlock x:Name="NextHint" DockPanel.Dock="Right" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="6,0"/>
                 </DockPanel>
             </Border>
         </Grid>

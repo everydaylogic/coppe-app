@@ -55,6 +55,17 @@ namespace Koppe.Windows
         }
 
         /// <summary>
+        /// 続けて貼るとき、改行を Enter キーで送るアプリか。LibreOffice と Excel。
+        /// LibreOffice の文書は、貼り付けた文の最後の改行を捨てる。表計算は Enter で次のセルへ進む。どちらも Enter で送信されることはない。
+        /// </summary>
+        public static bool WantsEnterKey(IntPtr hwnd)
+        {
+            var name = new StringBuilder(256);
+            Native.GetClassName(hwnd, name, name.Capacity);
+            return name.ToString() == "SALFRAME" || name.ToString() == "XLMAIN";
+        }
+
+        /// <summary>
         /// koppe より強い権限で動いているか（管理者として実行したアプリなど）。
         /// Windows の決まりで、そういうアプリにはキー入力を送れない。
         /// </summary>

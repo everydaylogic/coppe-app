@@ -29,6 +29,7 @@ internal static partial class Program
             case "ime": Ime(); break;
             case "look": Look(); break;
             case "extra": Extra(); break;
+            case "copies": StartKoppe(); Copies(200); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
         }
@@ -614,6 +615,10 @@ internal static partial class Program
 
     [DllImport("user32.dll")] private static extern bool AddClipboardFormatListener(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern IntPtr GetClipboardData(uint format);
+    [DllImport("user32.dll")] private static extern IntPtr GetOpenClipboardWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] private static extern bool EmptyClipboard();
+    [DllImport("user32.dll")] private static extern IntPtr SetClipboardData(uint format, IntPtr memory);
 
     /// <summary>クリップボードが変わるたびにすぐ読みに来るものを、count 個動かしながら act を行う。</summary>
     private static void Snoop(int count, Action act)
@@ -631,6 +636,89 @@ internal static partial class Program
         Sleep(500);
         try { act(); }
         finally { foreach (ApplicationContext c in contexts) c.ExitThread(); Sleep(200); }
+    }
+
+    private static void CopyHard(object data)
+    {
+        // 読みに来るアプリが多いと、コピーする側も失敗することがある。確かめたいのは koppe なので、できるまで試す
+        if (data is string text)
+        {
+            // WinForms は2回に分けて書くので、その間に読まれるとお互いに待ち合って失敗する。一度に書く
+            var sw = Stopwatch.StartNew();
+            while (!OpenClipboard(IntPtr.Zero))
+            {
+                if (sw.ElapsedMilliseconds > 5000)
+                {
+                    GetWindowThreadProcessId(GetOpenClipboardWindow(), out uint pid);
+                    throw new Exception("クリップボードが空かない。つかんでいるのは " + (pid == 0 ? "不明" : Process.GetProcessById((int)pid).ProcessName));
+                }
+                Thread.Sleep(1);
+            }
+            EmptyClipboard();
+            SetClipboardData(13, Marshal.StringToHGlobalUni(text));
+            CloseClipboard();
+        }
+        else
+            Ui(() =>
+            {
+                for (int i = 0; ; i++)
+                    try { Clipboard.SetDataObject(data, true, 50, 10); return; }
+                    catch (ExternalException) when (i < 5)
+                    {
+                        GetWindowThreadProcessId(GetOpenClipboardWindow(), out uint pid);
+                        Console.WriteLine("      コピーする側が失敗。つかんでいるのは " + (pid == 0 ? "なし" : Process.GetProcessById((int)pid).ProcessName));
+                    }
+            });
+        Sleep(250);
+    }
+
+    /// <summary>続けてコピーしたものが、1件も抜けずに記録されること。ほかのアプリが同じ瞬間に読んでいても。</summary>
+    private static void Copies(int count)
+    {
+        Try("続けてコピー", () =>
+        {
+            Copy("準備"); Sleep(1500);
+            for (int apps = 0; apps <= 4; apps += 2)
+            {
+                string mark = apps + "個の";
+                int lost = 0;
+                Snoop(apps, () =>
+                {
+                    for (int i = 0; i < count; i++) CopyHard(mark + i);
+                    Sleep(1500);
+                    var stored = new HashSet<string>(Stored().Select(c => c.Text));
+                    string[] missing = Enumerable.Range(0, count).Select(i => mark + i).Where(t => !stored.Contains(t)).ToArray();
+                    lost = missing.Length;
+                    Console.WriteLine("      すぐ読みに来るアプリが" + apps + "個: 抜けた " + lost + "/" + count + " " + string.Join(" ", missing.Take(8)));
+                });
+                Report("続けてコピーしても抜けない（読みに来るアプリ " + apps + "個）", 0, lost);
+            }
+            int images = Stored().Count(c => c.Kind == ClipKind.Image), lostFiles = 0;
+            Snoop(4, () =>
+            {
+                for (int i = 0; i < count / 8; i++)
+                {
+                    int n = i;
+                    using (var b = new System.Drawing.Bitmap(60 + n, 40)) CopyHard(b);
+                    Sleep(250);
+                }
+                Sleep(1500);
+                Report("画像も抜けない", count / 8, Stored().Count(c => c.Kind == ClipKind.Image) - images);
+                var files = new List<string>();
+                for (int i = 0; i < count / 8; i++)
+                {
+                    string file = Path.Combine(Path.GetTempPath(), "koppe-copies-" + i + ".txt");
+                    File.WriteAllText(file, "x");
+                    files.Add(file);
+                    CopyHard(new DataObject(DataFormats.FileDrop, new[] { file }));
+                }
+                Sleep(1500);
+                var stored = new HashSet<string>(Stored().Where(c => c.Kind == ClipKind.Files).Select(c => c.Text));
+                lostFiles = files.Count(f => !stored.Contains(f));
+                foreach (string f in files) File.Delete(f);
+                Report("ファイルも抜けない", 0, lostFiles);
+            });
+        });
     }
 
     // ======== 連打、無茶な操作、長時間 ========
@@ -965,6 +1053,18 @@ internal static partial class Program
                 got = Ui(() => Clipboard.GetText()).TrimEnd('\r', '\n').Replace("\r\n", "\n").Replace("\n", "");
                 Report(name + ": 2回とも貼れる", first + second, got);
                 Report(name + ": ここからのコピーも文字として記録する", ClipKind.Text.ToString(), Stored()[0].Kind.ToString());
+            }
+            if (!shell)
+            {
+                if (calc) { Tap(ESC); for (int i = 0; i < 4; i++) Tap(0x27); Sleep(300); }      // 右の空いた列へ
+                else { Down(CTRL); Tap('A'); Up(CTRL); Tap(0x2E); Sleep(300); }
+                Copy("その3"); Copy("その2"); Copy("その1");
+                HoldOpen(); Tap('C'); Sleep(700); Tap('V'); Sleep(150); Tap('C'); Sleep(700); Tap('V'); Sleep(150); Up(ALT); Sleep(900);
+                if (calc) { Shot("calc-stay"); Down(SHIFT); Tap(0x26); Tap(0x26); Up(SHIFT); }
+                else { Down(CTRL); Tap('A'); Up(CTRL); }
+                Sleep(300); Down(CTRL); Tap('C'); Up(CTRL); Sleep(900);
+                got = Ui(() => Clipboard.GetText()).Replace("\r\n", "\n").TrimEnd('\n').Replace("\n", "|");
+                Report(name + ": Cで改行しながら続けて貼れる", "その1|その2|その3", got);
             }
             Report(name + ": 修飾キーが残らない", "", StuckKeys());
 
@@ -1314,7 +1414,73 @@ internal static partial class Program
             CloseAll();
         });
 
+        Stay();
         Backups();
+    }
+
+    private static void HoldOpen()
+    {
+        Down(ALT); Tap('V'); WaitPanel(true); Sleep(600);
+    }
+
+    /// <summary>X でやめる、C で続けて貼る。</summary>
+    private static void Stay()
+    {
+        Try("続けて貼る", () =>
+        {
+            Copy("https://example.com/access"); Copy("いち"); Copy("に"); Copy("さん");
+            Check("Xで何も貼らずに閉じる", "", () => { HoldOpen(); Tap('X'); Sleep(200); Up(ALT); });
+            Check("Xで閉じた後、Altを押したままVでまた開ける", "に", () =>
+            {
+                HoldOpen(); Tap('X'); Sleep(300); Tap('V'); WaitPanel(true); Sleep(500); Tap('V'); Sleep(150); Up(ALT);
+            });
+            Check("Cで貼って改行しながら、続けて貼れる", "さん\r\nに\r\nいち", () =>
+            {
+                HoldOpen(); Shot("stay-1");
+                Tap('C'); Sleep(600); Shot("stay-2");
+                Tap('V'); Sleep(150); Tap('C'); Sleep(600); Shot("stay-3");
+                Tap('V'); Sleep(150); Up(ALT);
+            });
+            Report("続けて貼った後に、キーが残らない", "", StuckKeys());
+            Check("Cの直後に離せば、二重に貼らない", "さん\r\n", () => { HoldOpen(); Tap('C'); Sleep(700); Up(ALT); Sleep(400); });
+            Check("手早く続けても、順番どおりに全部貼れる", "さん\r\nに\r\nいち\r\nhttps://example.com/access", () =>
+            {
+                HoldOpen();
+                for (int i = 0; i < 3; i++) { Tap('C'); Sleep(40); Tap('V'); Sleep(40); }
+                Up(ALT); Sleep(2500);
+            });
+            Check("Cで貼った後、Xでやめてまた開ける", "さん\r\nに", () =>
+            {
+                HoldOpen(); Tap('C'); Sleep(600); Tap('X'); Sleep(300);
+                Tap('V'); WaitPanel(true); Sleep(500); Tap('V'); Sleep(150); Up(ALT);
+            });
+            int bad = 0;
+            string stuck = "";
+            var rng = new Random(3);
+            for (int i = 0; i < 40; i++)
+            {
+                Focus(); Ui(() => _box.Text = "");
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(60);
+                Tap('C'); Sleep(rng.Next(0, 260)); Up(ALT);
+                Sleep(900);
+                string text = Ui(() => _box.Text);
+                if (text != "さん\r\n") { bad++; Console.WriteLine("      " + i + ": 「" + text + "」"); }
+                stuck += StuckKeys();
+                CloseAll();
+            }
+            Report("Cのすぐ後のいろいろな瞬間に離しても、1回だけ貼れてキーが残らない", "0 ", bad + " " + stuck);
+
+            Ui(() => { _box.Text = ""; });
+            HoldOpen(); for (int i = 0; i < 3; i++) Tap('V'); Sleep(300); Shot("stay-url"); Tap('P'); Sleep(300); Shot("stay-url-pinned"); Tap('P'); Sleep(200); Tap('X'); Up(ALT); Sleep(300);
+
+            CopyImage(); Copy("画像の次");
+            HoldOpen(); Tap('V'); Sleep(200); Tap('C'); Sleep(900);
+            string image = Ui(() => Clipboard.ContainsImage()).ToString();
+            Up(ALT); Sleep(400);
+            Report("画像もCで貼れる（改行は付かない）", "True", image);
+            Check("普通のCとXは、閉じた後も打てる", "cx", () => Type("cx"));
+            Report("最後に、キーが残っていない", "", StuckKeys());
+        });
     }
 
     private static void Backups()
@@ -1474,6 +1640,11 @@ internal static partial class Program
                 Tap(0x20); Sleep(700);
                 Report("日本語入力のままのSpaceで広がり、もう一度で戻る", "広がった「」 True", result + " " + (PanelSize().Width == width));
                 Word("mikann"); Sleep(500); Tap(ENTER); Sleep(500); Tap(ENTER); Sleep(500);
+            });
+            Check("日本語入力がオンのまま、Cで続けて貼れる", "りんごの箱\r\nみかんの箱", () =>
+            {
+                Copy("みかんの箱"); Copy("りんごの箱");
+                HoldOpen(); Tap('C'); Sleep(800); Tap('V'); Sleep(150); Up(ALT); Sleep(600);
             });
             Check("日本語を変換しながら穴埋めできる", "かいぎさま", () =>
             {

@@ -49,6 +49,17 @@ namespace Koppe.Windows
             _session = null;
         }
 
+        /// <summary>
+        /// 押したまま貼り付ける間だけ、離したかどうかの見回りを休む。koppe が一瞬だけ Alt を離した扱いにするため。
+        /// 返したものの Released で、本当に指が離れたかが分かる。使い終わったら Dispose する。
+        /// </summary>
+        public IPause Pause() => _session?.Pause();
+
+        public interface IPause : IDisposable
+        {
+            bool Released { get; }
+        }
+
         public static bool ModifiersDown(int modifiers)
         {
             if ((modifiers & Settings.ModAlt) != 0 && !KeySender.IsDown(Native.VK_MENU)) return false;
@@ -70,6 +81,21 @@ namespace Koppe.Windows
             private volatile uint _threadId;
             private volatile int _lastEvent;
             private bool _firstPress;       // 呼び出しに使ったキーが、まだ押されたまま
+            private volatile bool _paused, _released;
+
+            public IPause Pause()
+            {
+                _paused = true;
+                return new PauseToken(this);
+            }
+
+            private sealed class PauseToken : IPause
+            {
+                private readonly Session _session;
+                public PauseToken(Session session) { _session = session; }
+                public bool Released => _session._released || _session._finished;
+                public void Dispose() { _session._paused = false; }
+            }
 
             public Session(HoldKeyboard owner, int modifiers, int mainKey, int startTick)
             {
@@ -141,7 +167,7 @@ namespace Koppe.Windows
 
             private void CheckReleased()
             {
-                if (_finished || ModifiersDown(_modifiers)) return;
+                if (_finished || _paused || ModifiersDown(_modifiers)) return;
                 Finish(unchecked(Environment.TickCount - _startTick));
             }
 
@@ -185,6 +211,8 @@ namespace Koppe.Windows
                     if (_finished && _down.Count == 0) Native.PostThreadMessage(_threadId, WM_FINISHED, IntPtr.Zero, IntPtr.Zero);
                     return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
                 }
+
+                if (!pass && !down && IsRequired(vk)) _released = true;
 
                 if (_finished)
                 {

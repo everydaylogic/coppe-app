@@ -58,6 +58,8 @@ namespace Koppe.UI
         private bool? _targetImeOn;
         private bool _composing, _searchWaiting;
         private bool _usedKey, _heldLong;
+        private bool _justPasted;       // C で貼ったまま、まだ次を選んでいない
+        private Task _pasting = Task.CompletedTask;
         private Box _at;
         private Anchor _atKind;
         private bool _large, _dragged;
@@ -207,7 +209,7 @@ namespace Koppe.UI
             _targetIsDesktop = ForegroundWindow.IsDesktop(_target);
             _targetImeOn = ImeState.IsOn(_target);
             _mode = Mode.Hold;
-            _usedKey = _heldLong = false;
+            _usedKey = _heldLong = _justPasted = false;
             _holdTimer.Stop();
             _holdTimer.Start();
             _keys.Start(_settings.Modifiers, _settings.Key, tick);
@@ -233,7 +235,7 @@ namespace Koppe.UI
         {
             if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
             HidePanel();
-            _usedKey = _heldLong = false;
+            _usedKey = _heldLong = _justPasted = false;
             _target = IntPtr.Zero;
             _targetRefusesInput = _targetIsDesktop = false;
             _targetImeOn = null;
@@ -513,6 +515,7 @@ namespace Koppe.UI
         {
             if (_rows.Count == 0) return;
             index = Math.Max(0, Math.Min(_rows.Count - 1, index));
+            _justPasted = false;
             Items.SelectedIndex = index;
             Items.ScrollIntoView(_rows[index]);
             UpdateHints();
@@ -573,12 +576,16 @@ namespace Koppe.UI
             Clip clip = Selected;
             NextHint.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
             SetHint(NextHint, _settings.Key.ToString(), "次へ");
+            MoreHint.Visibility = hold && clip != null && !CopyOnly && _settings.Key != 'C' ? Visibility.Visible : Visibility.Collapsed;
+            SetHint(MoreHint, "C", clip != null && IsText(clip) ? "貼って改行" : "貼って続ける");
+            CloseHint.Visibility = hold && _settings.Key != 'X' ? Visibility.Visible : Visibility.Collapsed;
+            SetHint(CloseHint, "X", "やめる");
             // 検索欄は押している間も出しておく。離したときに現れると、一覧が下にずれて見える
             SetHint(SearchHint, hold ? "F" : null, "検索");
             SearchHint.Inlines.Add(new Run("　　"));
             SearchHint.Inlines.Add(new Run("Space ") { FontWeight = hold ? FontWeights.Bold : FontWeights.Normal });
             SearchHint.Inlines.Add(new Run(_large ? "元の大きさ" : "大きく表示"));
-            SetHint(PinButton, hold ? "P" : null, clip != null && clip.Pinned ? "ピンを外す" : "ピン");
+            SetHint(PinButton, hold ? "P" : null, clip != null && clip.Pinned ? (hold ? "外す" : "ピンを外す") : "ピン");
             SetHint(EditButton, hold ? "E" : null, "編集");
             SetHint(OpenButton, hold ? "R" : null, "開く");
             PinButton.Visibility = clip != null && !clip.IsSnippet ? Visibility.Visible : Visibility.Collapsed;
@@ -587,6 +594,7 @@ namespace Koppe.UI
             MenuButton.Visibility = !hold && clip != null ? Visibility.Visible : Visibility.Collapsed;
             OpenButton.Visibility = clip != null && clip.Kind == ClipKind.Url ? Visibility.Visible : Visibility.Collapsed;
             PasteHint.Text = clip == null ? ""
+                : hold && _justPasted ? "離すと閉じる"
                 : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
                 : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
             UpdateLarge();
@@ -638,7 +646,8 @@ namespace Koppe.UI
 
             switch ((Key2)vk)
             {
-                case Key2.Escape: HidePanel(); break;
+                case Key2.Escape: case Key2.X: HidePanel(); break;
+                case Key2.C: PasteAndStay(); break;
                 case Key2.Enter: PasteSelected(); break;
                 case Key2.F: KeepOpen(); break;
                 case Key2.Space: ToggleLarge(); UpdateHints(); break;
@@ -663,13 +672,14 @@ namespace Koppe.UI
         private enum Key2
         {
             Enter = 0x0D, Escape = 0x1B, Space = 0x20, PageUp = 0x21, PageDown = 0x22, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E,
-            E = 'E', F = 'F', P = 'P', R = 'R', T = 'T',
+            C = 'C', E = 'E', F = 'F', P = 'P', R = 'R', T = 'T', X = 'X',
         }
 
         private void OnHoldReleased(int held)
         {
             if (_mode != Mode.Hold) return;
-            if (held < TapMilliseconds && !_usedKey) KeepOpen();
+            if (_justPasted) HidePanel();       // C で貼ったものを、もう一度貼らない
+            else if (held < TapMilliseconds && !_usedKey) KeepOpen();
             else if (Selected != null) PasteSelected();
             else HidePanel();
         }
@@ -923,10 +933,12 @@ namespace Koppe.UI
             IntPtr target = _target;
             bool refuses = _targetRefusesInput;
             if (_targetIsDesktop && clip.Kind != ClipKind.Files) target = IntPtr.Zero;
-            bool alreadyThere = _watcher.IsCurrent(clip);
+            bool alreadyThere;
             HidePanel();
             try
             {
+                await _pasting;     // C で貼っている途中なら、終わってから
+                alreadyThere = _watcher.IsCurrent(clip);
                 // 他のアプリが使っていれば、固まらずに少し待つ
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
 
@@ -950,6 +962,64 @@ namespace Koppe.UI
                 Log.Write(e);
                 _notify("貼り付けできませんでした", "もう一度お試しください。");
             }
+        }
+
+        /// <summary>
+        /// Alt を押したまま、選んでいるものを貼り付けて改行し、パネルは開いたままにする。続けて何件も貼るため。
+        /// 改行は Enter キーではなく文字として貼る。Enter で送信されるアプリで、途中で送ってしまわないように。
+        /// </summary>
+        private void PasteAndStay()
+        {
+            Clip clip = Selected;
+            if (clip == null || CopyOnly) return;
+            if (HasBlanks(clip)) { PasteSelected(); return; }       // 入力欄を出すので、続けては貼れない
+            _pasting = PasteOneMore(_pasting, clip, _target);
+            _justPasted = true;
+        }
+
+        private async Task PasteOneMore(Task before, Clip clip, IntPtr target)
+        {
+            HoldKeyboard.IPause hold = null;
+            await before;
+            try
+            {
+                for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
+                Clip line = clip;
+                bool enter = IsText(clip) && ForegroundWindow.WantsEnterKey(target);
+                if (IsText(clip) && !enter && !clip.Text.EndsWith("\n")) line = new Clip { Kind = clip.Kind, Text = clip.Text + "\r\n" };
+                if (!await ClipboardWriter.SetAsync(_hwnd, line, _store))
+                {
+                    _notify("貼り付けできませんでした", "元のファイルが見つかりません。移動か削除された可能性があります。");
+                    return;
+                }
+                // 待っている間に指を離していれば、普通に貼り付ける
+                hold = _mode == Mode.Hold ? _keys.Pause() : null;
+                bool sent = hold != null ? await KeySender.PasteWhileHeldAsync(target, hold, enter) : await KeySender.PasteIntoAsync(target, enter);
+                if (!sent) _notify("貼り付けできませんでした", "貼り付けたい場所で、もう一度お試しください。");
+                await Task.Delay(150);      // 貼り付け先が読み終える前に、次のものに置き換えない
+                FollowCaret(target);
+                if (clip.Kind == ClipKind.Image) ImageTools.ReleaseMemoryLater();
+            }
+            catch (Exception e)
+            {
+                Log.Write(e);
+                _notify("貼り付けできませんでした", "もう一度お試しください。");
+            }
+            finally { hold?.Dispose(); }
+        }
+
+        /// <summary>貼った分だけ文字カーソルが下がり、パネルの下に隠れる。隠れたら、よける。</summary>
+        private void FollowCaret(IntPtr target)
+        {
+            if (_mode != Mode.Hold || _atKind != Anchor.Caret) return;
+            Box at = ForegroundWindow.GetAnchor(target, PanelPosition.Auto, out Anchor kind);
+            if (kind != Anchor.Caret || _mode != Mode.Hold) return;
+            Native.GetWindowRect(_hwnd, out Native.RECT now);
+            if (at.Bottom <= now.Top || at.Top >= now.Bottom || at.Right < now.Left || at.Left > now.Right) return;
+            _at = at;
+            Box area = ForegroundWindow.WorkArea(at, out double scale);
+            Box box = Placement.Place(at, kind, area, scale, _large);
+            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
         }
 
         private void TogglePin(Clip clip)

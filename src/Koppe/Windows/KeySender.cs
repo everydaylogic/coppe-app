@@ -16,6 +16,7 @@ namespace Koppe.Windows
         private const uint KEYEVENTF_KEYUP = 2;
         private const ushort VK_UNASSIGNED = 0xE8;
         private const ushort VK_V = 0x56;
+        private const ushort VK_RETURN = 0x0D;
 
         private static readonly int[] ModifierKeys =
         {
@@ -44,7 +45,7 @@ namespace Koppe.Windows
         /// <summary>
         /// target を前面にして Ctrl+V を送る。前面にできなければ何も送らず false。
         /// </summary>
-        public static async Task<bool> PasteIntoAsync(IntPtr target)
+        public static async Task<bool> PasteIntoAsync(IntPtr target, bool enter = false)
         {
             if (target == IntPtr.Zero || !Native.IsWindow(target)) return false;
             ForegroundWindow.Activate(target);
@@ -58,10 +59,7 @@ namespace Koppe.Windows
             var inputs = new List<Native.INPUT>();
             foreach (int vk in ModifierKeys)
                 if (IsDown(vk)) inputs.Add(Key((ushort)vk, true));
-            inputs.Add(Key(Native.VK_LCONTROL, false));
-            inputs.Add(Key(VK_V, false));
-            inputs.Add(Key(VK_V, true));
-            inputs.Add(Key(Native.VK_LCONTROL, true));
+            AddPaste(inputs, enter);
             bool sent = Send(inputs.ToArray());
             if (ime)
             {
@@ -69,6 +67,51 @@ namespace Koppe.Windows
                 ImeState.TurnOn(target);
             }
             return sent;
+        }
+
+        /// <summary>
+        /// Alt などを押したままの target に貼り付ける。いったん離した扱いにして Ctrl+V を送り、押している扱いに戻す。
+        /// その間に本当に離されたら、戻さない。戻してしまうと、Alt が押されっぱなしの扱いになるため。
+        /// </summary>
+        public static async Task<bool> PasteWhileHeldAsync(IntPtr target, HoldKeyboard.IPause hold, bool enter)
+        {
+            if (Native.GetForegroundWindow() != target) return false;
+            bool ime = await ImeState.CommitAsync(target);
+
+            var held = new List<ushort>();
+            foreach (int vk in ModifierKeys) if (IsDown(vk)) held.Add((ushort)vk);
+            var inputs = new List<Native.INPUT> { Key(VK_UNASSIGNED, false), Key(VK_UNASSIGNED, true) };
+            foreach (ushort vk in held) inputs.Add(Key(vk, true));
+            AddPaste(inputs, enter);
+            bool sent = Send(inputs.ToArray());
+
+            // すぐ戻すと、受け取ったときに Alt も押されていると見なすアプリがある
+            await Task.Delay(60);
+            if (held.Count > 0 && !hold.Released)
+            {
+                inputs.Clear();
+                foreach (ushort vk in held) inputs.Add(Key(vk, false));
+                inputs.Add(Key(VK_UNASSIGNED, false));
+                inputs.Add(Key(VK_UNASSIGNED, true));
+                Send(inputs.ToArray());
+                await Task.Delay(30);
+                // 戻すのと同時に離されていたら、離した扱いに直す
+                if (hold.Released)
+                    foreach (ushort vk in held) if (IsDown(vk)) Send(Key(vk, true));
+            }
+            if (ime) ImeState.TurnOn(target);
+            return sent;
+        }
+
+        private static void AddPaste(List<Native.INPUT> inputs, bool enter)
+        {
+            inputs.Add(Key(Native.VK_LCONTROL, false));
+            inputs.Add(Key(VK_V, false));
+            inputs.Add(Key(VK_V, true));
+            inputs.Add(Key(Native.VK_LCONTROL, true));
+            if (!enter) return;
+            inputs.Add(Key(VK_RETURN, false));
+            inputs.Add(Key(VK_RETURN, true));
         }
 
         private static bool AnyModifierDown()

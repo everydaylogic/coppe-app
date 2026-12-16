@@ -25,7 +25,6 @@ namespace Koppe.Windows
             Native.RegisterClipboardFormat("Clipboard Viewer Ignore"),
         };
         private static readonly uint OwnFormat = Native.RegisterClipboardFormat(ClipboardWriter.OwnFormat);
-        private const string HistoryFormat = "CanIncludeInClipboardHistory";
 
         private readonly ClipStore _store;
         private readonly Settings _settings;
@@ -45,7 +44,7 @@ namespace Koppe.Windows
         {
             _store = store;
             _settings = settings;
-            _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher);
+            _timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher);      // 描画などに後回しにされない
             _timer.Tick += (s, e) => Capture();
         }
 
@@ -56,8 +55,7 @@ namespace Koppe.Windows
         }
 
         /// <summary>
-        /// 今すぐ使えるか。WPF の Clipboard は、他のアプリが使っていると最大1秒その場で待つ。
-        /// その間は画面が固まるので、先にこれで確かめ、使えなければ時間を置く。
+        /// 今すぐ使えるか。他のアプリが使っていれば、時間を置いてから使う。
         /// </summary>
         public static bool IsFree()
         {
@@ -96,10 +94,7 @@ namespace Koppe.Windows
             ClipStore.HashBytes(new byte[1]);
             try
             {
-                if (!IsFree()) return;
-                IDataObject data = Clipboard.GetDataObject();
-                if (data != null && data.GetDataPresent(DataFormats.UnicodeText, true)) ClipText.IsUrl(data.GetData(DataFormats.UnicodeText, true) as string ?? "");
-                data?.GetDataPresent(DataFormats.Bitmap, true);
+                ClipText.IsUrl(ClipboardReader.Read().Text ?? "");
                 ProcessName(Native.GetForegroundWindow());
             }
             catch (ExternalException) { }   // 準備なので、読めなくても構わない
@@ -115,19 +110,20 @@ namespace Koppe.Windows
         {
             _timer.Stop();
             int waited = unchecked(Environment.TickCount - _waitStart);
-            if (!IsFree())
-            {
-                if (waited < 10000) Retry(waited < 1000 ? 30 : 200);
-                return;
-            }
             try
             {
-                Read();
+                Record(ClipboardReader.Read());
             }
-            catch (Exception e) when (e is ExternalException || e is OutOfMemoryException || e is NotSupportedException
+            catch (ExternalException e)
+            {
+                // 他のアプリが使っている。次のコピーで上書きされる前に読めるよう、初めは短い間隔でやり直す
+                if (waited < 10000) Retry(waited < 1000 ? 30 : 200);
+                else Log.Write(e);
+            }
+            catch (Exception e) when (e is OutOfMemoryException || e is OverflowException || e is NotSupportedException
                 || e is ArgumentException || e is IOException)
             {
-                // 読む直前に他のアプリが使い始めたか、保存に失敗した。少し待ってやり直す。
+                // 保存に失敗したなど。少し待ってやり直す
                 if (waited < 3000) { Retry(200); return; }
                 Log.Write(e);
                 if (e is IOException) SaveFailed?.Invoke();
@@ -140,54 +136,22 @@ namespace Koppe.Windows
             _timer.Start();
         }
 
-        private void Read()
+        private void Record(ClipboardReader found)
         {
-            IDataObject data = Clipboard.GetDataObject();
-            if (data == null) return;
-            if (data.GetDataPresent(HistoryFormat, false) && data.GetData(HistoryFormat, false) is MemoryStream flag
-                && flag.Length >= 4 && BitConverter.ToInt32(flag.ToArray(), 0) == 0) return;
-
-            bool hasText = data.GetDataPresent(DataFormats.UnicodeText, true);
-            bool hasPng = data.GetDataPresent("PNG", false);
-            bool hasImage = hasPng || data.GetDataPresent(DataFormats.Bitmap, true);
-
-            if (hasImage && !hasText)
+            if (found.Png != null || found.Bitmap != null)
             {
-                ReadImage(data, hasPng);
+                StoreImage(found.Png, found.Bitmap, DateTime.UtcNow, found.Sequence);
             }
-            else if (data.GetDataPresent(DataFormats.FileDrop, false))
+            else if (found.Files != null)
             {
-                if (data.GetData(DataFormats.FileDrop, false) is string[] files && files.Length > 0)
-                    SetCurrent(_store.AddText(ClipKind.Files, string.Join("\n", files), DateTime.UtcNow), Native.GetClipboardSequenceNumber());
+                if (found.Files.Length > 0)
+                    SetCurrent(_store.AddText(ClipKind.Files, string.Join("\n", found.Files), DateTime.UtcNow), found.Sequence);
             }
-            else if (hasText)
+            else if (!string.IsNullOrWhiteSpace(found.Text) && found.Text.Length <= ClipStore.MaxTextLength)
             {
-                var text = data.GetData(DataFormats.UnicodeText, true) as string;
-                if (string.IsNullOrWhiteSpace(text) || text.Length > ClipStore.MaxTextLength) return;
-                ClipKind kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text;
-                // 番号は読んだ後に取る。読むことで番号が進むアプリがあるため。
-                SetCurrent(_store.AddText(kind, text, DateTime.UtcNow), Native.GetClipboardSequenceNumber());
+                ClipKind kind = ClipText.IsUrl(found.Text) ? ClipKind.Url : ClipKind.Text;
+                SetCurrent(_store.AddText(kind, found.Text, DateTime.UtcNow), found.Sequence);
             }
-        }
-
-        // 読み取りに失敗したら Capture がやり直せるよう、ここは async にしない
-        private void ReadImage(IDataObject data, bool hasPng)
-        {
-            byte[] png = null;
-            BitmapSource bitmap = null;
-            if (hasPng && data.GetData("PNG", false) is MemoryStream stream) png = stream.ToArray();
-            if (png == null || !ImageTools.IsPng(png))
-            {
-                png = null;
-                BitmapSource source = Clipboard.GetImage();
-                if (source == null) return;
-                // 透明度の情報が壊れて真っ黒や透明になるアプリがあるため、透明度なしに揃える
-                bitmap = new CachedBitmap(new FormatConvertedBitmap(source, PixelFormats.Bgr32, null, 0),
-                    BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-                bitmap.Freeze();
-            }
-
-            StoreImage(png, bitmap, DateTime.UtcNow, Native.GetClipboardSequenceNumber());
         }
 
         private async void StoreImage(byte[] png, BitmapSource bitmap, DateTime copied, uint sequence)
