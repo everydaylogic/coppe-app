@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows.Media;
+using Koppe.Core;
+using Koppe.Windows;
+
+namespace Koppe.UI
+{
+    /// <summary>一覧の1行に出す内容。画面に出る行の分だけ計算する。</summary>
+    public sealed class ClipRow
+    {
+        private readonly ClipStore _store;
+        private string _primary, _secondary;
+
+        public ClipRow(Clip clip, ClipStore store, int number, string[] terms = null)
+        {
+            Terms = terms ?? new string[0];
+            Clip = clip;
+            _store = store;
+            Number = number > 0 && number <= 9 ? number.ToString() : "";
+        }
+
+        public Clip Clip { get; }
+        public string Number { get; }
+
+        /// <summary>検索語。一覧で当たった所に線を引く。</summary>
+        public string[] Terms { get; }
+        public bool IsPinned => Clip.Pinned;
+        public bool IsImage => Clip.Kind == ClipKind.Image;
+        public string Label => Clip.IsSnippet ? Clip.Folder : "";
+
+        public string Primary
+        {
+            get { Prepare(); return _primary; }
+        }
+
+        public string Secondary
+        {
+            get { Prepare(); return _secondary; }
+        }
+
+        public ImageSource Thumb
+        {
+            get
+            {
+                if (!IsImage) return null;
+                try { return ImageTools.FromPng(_store.ReadThumb(Clip)); }
+                catch (Exception e)
+                {
+                    Log.Write(e);
+                    return null;
+                }
+            }
+        }
+
+        private void Prepare()
+        {
+            if (_primary != null) return;
+            _secondary = "";
+            switch (Clip.Kind)
+            {
+                case ClipKind.Image:
+                    _primary = "画像";
+                    _secondary = Clip.Width + " × " + Clip.Height + (Clip.IsSnippet ? "" : "　" + TimeText(Clip.CopiedUtc.ToLocalTime(), DateTime.Now));
+                    break;
+
+                case ClipKind.Files:
+                    string[] paths = Clip.FilePaths;
+                    _primary = FileName(paths[0]) + (paths.Length > 1 ? "　ほか" + (paths.Length - 1) + "件" : "");
+                    _secondary = paths[0];
+                    break;
+
+                default:
+                    List<string> lines = ClipText.PreviewLines(Clip.Text, 2);
+                    _primary = lines.Count > 0 && lines[0].Any(IsVisible) ? lines[0] : "（目に見えない文字）";
+                    if (lines.Count > 1) _secondary = lines[1];
+                    break;
+            }
+            if (Clip.Title.Length > 0)
+            {
+                _secondary = _primary;
+                _primary = Clip.Title;
+            }
+
+            // 見えている2行に検索語がなければ、当たった所を見せる
+            foreach (string term in Terms)
+            {
+                if (ClipText.Contains(_primary, term) || ClipText.Contains(_secondary, term)) continue;
+                string excerpt = ClipText.Excerpt(Clip.Text, term);
+                if (excerpt.Length == 0) continue;
+                _secondary = excerpt;
+                break;
+            }
+        }
+
+        /// <summary>画像は見分けにくいので、コピーした時刻を添える。</summary>
+        internal static string TimeText(DateTime time, DateTime now)
+        {
+            string clock = time.ToString("H:mm");
+            if (time.Date == now.Date) return clock;
+            if (time.Date == now.Date.AddDays(-1)) return "昨日 " + clock;
+            return time.Month + "/" + time.Day + " " + clock;
+        }
+
+        private static bool IsVisible(char c)
+        {
+            return CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format;
+        }
+
+        private static string FileName(string path)
+        {
+            string trimmed = path.TrimEnd('\\');
+            int slash = trimmed.LastIndexOf('\\');
+            return slash >= 0 && slash < trimmed.Length - 1 ? trimmed.Substring(slash + 1) : path;
+        }
+    }
+}

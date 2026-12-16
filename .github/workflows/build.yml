@@ -1,0 +1,49 @@
+name: ビルドとテスト
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 中身のテスト
+        run: dotnet run --project tests/Koppe.Tests -c Release
+
+      - name: ビルド
+        run: dotnet build src/Koppe -c Release -o publish
+
+      - name: 動作テスト（実際にキーを押して確かめる）
+        run: |
+          dotnet build tests/Koppe.E2E -c Release -o e2e
+          ./e2e/Koppe.E2E.exe publish/koppe.exe shots
+          exit $LASTEXITCODE
+
+      - name: koppe.exe を保存
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: koppe
+          path: publish/koppe.exe
+
+      - name: テスト中の画面を保存
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore
