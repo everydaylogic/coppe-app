@@ -14,6 +14,8 @@ namespace Koppe.Core
         {
             public string Text;
             public double X, Y, W, H;
+            /// <summary>高精度の読み取りで読んだもの。Windows の読み取りに合わせた直しは、しない。</summary>
+            public bool Fine;
             public double Right => X + W;
             public double Bottom => Y + H;
         }
@@ -48,7 +50,7 @@ namespace Koppe.Core
                 if (row != null && SameRow(row[0], line) && row.All(l => l.Right <= line.Left || line.Right <= l.Left)) row.Add(line);
                 else rows.Add(new List<Line> { line });
             }
-            return string.Join("\r\n", rows.Select(row => string.Join(" ", row.OrderBy(l => l.Left).Select(l => Tidy(Text(l))))));
+            return string.Join("\r\n", rows.Select(row => string.Join(" ", row.OrderBy(l => l.Left).Select(l => l.Pieces[0].Fine ? Text(l) : Tidy(Text(l))))));
         }
 
         private static bool SameRow(Line a, Line b)

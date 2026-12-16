@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies, read, easy]
+        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies, read, fine, easy]
         os: [windows-latest]
         include:
           - suite: ''
@@ -25,6 +25,9 @@ jobs:
           - suite: read
             name: read-ja
             os: windows-11-arm
+          - suite: fine
+            name: fine-ja
+            os: windows-11-arm
     name: ${{ matrix.name || matrix.suite || 'win11' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -33,6 +36,7 @@ jobs:
     env:
       KOPPE_LOG_SHOTS: 1
       KOPPE_TOOLS: ${{ github.workspace }}\tests\apps
+      KOPPE_READ: ${{ github.workspace }}\read\koppe-read.onnx
       KOPPE_KDBX: ${{ github.workspace }}\test.kdbx
     steps:
       - uses: actions/checkout@v4
@@ -58,7 +62,7 @@ jobs:
           exit 0
 
       - name: 日本語の読み取りを入れる
-        if: matrix.name == 'read-ja'
+        if: endsWith(matrix.name, '-ja')
         run: |
           foreach ($n in 'Language.Basic~~~ja-JP~0.0.1.0', 'Language.OCR~~~ja-JP~0.0.1.0') { Add-WindowsCapability -Online -Name $n | Out-Null }
           'KOPPE_OCR_JA=1' >> $env:GITHUB_ENV

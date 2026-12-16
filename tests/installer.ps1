@@ -18,7 +18,8 @@ function Start-Koppe($exe) {
   for ($i = 0; $i -lt 120 -and -not ((Test-Path "$data\settings.ini") -and (Select-String 'Welcomed=1' "$data\settings.ini" -Quiet)); $i++) { Start-Sleep -Milliseconds 500 }
   Start-Sleep 6
 }
-function Install { (Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru).ExitCode }
+function Install($more = '') { (Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART $more" -Wait -PassThru).ExitCode }
+function Fine { Test-Path "$app\koppe-read.onnx" }
 function Uninstall($silent = '/VERYSILENT') {
   Start-Process "$app\unins000.exe" $silent -Wait
   for ($i = 0; $i -lt 40 -and (Test-Path "$app\unins000.exe"); $i++) { Start-Sleep -Milliseconds 250 }
@@ -36,6 +37,7 @@ Report 'exe が入る' (Get-FileHash $portable).Hash (Get-FileHash "$app\koppe.e
 Report 'スタートメニューに出る' "$app\koppe.exe" (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
 Report '起動時に始める' "`"$app\koppe.exe`"" (Startup)
 Report '「インストールされているアプリ」に出る' "koppe $((Get-Item $portable).VersionInfo.ProductVersion -replace '\+.*')" "$((Get-ItemProperty $list).DisplayName) $((Get-ItemProperty $list).DisplayVersion)"
+Report '選ばなければ、高精度の読み取りは入らない' 'False' (Fine)
 Report '前の履歴の鍵はそのまま' $before (Get-FileHash "$data\key.dat").Hash
 
 # 使っている最中に更新する。起動時に始める設定を切っていたら、切ったまま
@@ -46,12 +48,21 @@ Report '動いたまま更新できる' 0 (Install)
 Report '更新の前に、動いていたものは終わる' '' (Running)
 Report '更新しても、起動時に始める設定は切ったまま' '' (Startup)
 
+# 後から、高精度の読み取りを足す。次の更新では、選び直さなくても残る
+Report '高精度の読み取りを足せる' '0 True' "$(Install '/MERGETASKS=fine') $(Fine)"
+Report '足した部品は、元と同じ' (Get-FileHash "$PSScriptRoot\..\read\koppe-read.onnx").Hash (Get-FileHash "$app\koppe-read.onnx").Hash
+Report '更新しても、高精度のまま' '0 True' "$(Install) $(Fine)"
+Report '外して入れ直すと、部品は消える' '0 False' "$(Install '/MERGETASKS=!fine') $(Fine)"
+Install '/MERGETASKS=fine' | Out-Null
+Copy-Item "$app\koppe-read.onnx" "$data\koppe-read.onnx"     # koppe の設定から足した分のつもり
+
 Start-Koppe "$app\koppe.exe"
 Set-ItemProperty $run -Name koppe -Value "`"$app\koppe.exe`""
 Uninstall
 Report '消すと、動いていたものも終わる' '' (Running)
 Report '消すと、ファイルもスタートメニューも残らない' 'False False False' "$(Test-Path $app) $(Test-Path $link) $(Test-Path $list)"
 Report '消すと、起動時に始める設定も消える' '' (Startup)
+Report '消すと、高精度の部品も残らない' 'False False' "$(Fine) $(Test-Path "$data\koppe-read.onnx")"
 Report '履歴は残る' $before (Get-FileHash "$data\key.dat").Hash
 
 if ($Shots) {

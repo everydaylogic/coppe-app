@@ -17,7 +17,7 @@ VersionInfoVersion={#Version}
 PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\koppe
 MinVersion=10.0
-; 聞くことは「起動時に始めるか」だけにする
+; 聞くことは「起動時に始めるか」と「高精度の読み取りを入れるか」だけにする
 DisableWelcomePage=yes
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -48,9 +48,14 @@ ja.UninstalledAll=%1 を消しました。
 
 [Tasks]
 Name: "startup"; Description: "パソコンの起動時に koppe も始める（おすすめ）"; Check: IsFirstTime
+Name: "fine"; Description: "画面の文字の読み取りを、高精度にする（約20MB）"; Flags: unchecked
+
+[InstallDelete]
+Type: files; Name: "{app}\koppe-read.onnx"; Tasks: not fine
 
 [Files]
 Source: "..\publish\koppe.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\read\koppe-read.onnx"; DestDir: "{app}"; Flags: ignoreversion; Tasks: fine
 
 [Icons]
 Name: "{autoprograms}\koppe"; Filename: "{app}\koppe.exe"
@@ -58,6 +63,10 @@ Name: "{autoprograms}\koppe"; Filename: "{app}\koppe.exe"
 [Registry]
 ; koppe の設定の「パソコンの起動時に koppe も始める」と同じ場所
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "koppe"; ValueData: """{app}\koppe.exe"""; Tasks: startup
+
+[UninstallDelete]
+; koppe の設定から追加した分
+Type: files; Name: "{localappdata}\koppe\koppe-read.onnx"
 
 [Run]
 Filename: "{app}\koppe.exe"; Description: "koppe を始める"; Flags: nowait postinstall skipifsilent
@@ -74,7 +83,11 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = wpSelectTasks then WizardForm.NextButton.Caption := '入れる';
+  if CurPageID <> wpSelectTasks then Exit;
+  WizardForm.NextButton.Caption := '入れる';
+  // 更新のときは、今入っているかどうかに合わせておく（koppe の設定から外していることもある）
+  if not IsFirstTime and not WizardSilent then
+    WizardForm.TasksList.Checked[WizardForm.TasksList.Items.Count - 1] := FileExists(ExpandConstant('{app}\koppe-read.onnx'));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

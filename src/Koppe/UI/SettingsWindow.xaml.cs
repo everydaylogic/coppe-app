@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Koppe.Core;
@@ -63,6 +64,7 @@ namespace Koppe.UI
             RunningBox.ItemsSource = new[] { RunningHint };
             RunningBox.SelectedIndex = 0;
             StartupBox.IsChecked = AutoStart.IsEnabled;
+            ShowFine();
             VersionText.Text = "v" + GetType().Assembly.GetName().Version.ToString(3);
         }
 
@@ -126,6 +128,43 @@ namespace Koppe.UI
 
         private void OnExport(object sender, RoutedEventArgs e) => BackupWindow.Export(this, _store);
         private void OnImport(object sender, RoutedEventArgs e) => BackupWindow.Import(this, _store);
+
+        private void ShowFine()
+        {
+            bool fine = FinePart.Find() != null;
+            FineText.Text = fine ? "高精度" : "標準";
+            FineText.ToolTip = fine ? "国立国会図書館の NDLOCR-Lite を使っています（CC BY 4.0）" : "Windows に付いている機能を使っています";
+            FineButton.Content = fine ? "標準に戻す" : "高精度の部品を追加";
+            FineButton.IsEnabled = true;
+        }
+
+        private async void OnFine(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                if (FinePart.Find() != null)
+                {
+                    MessageBoxResult answer = MessageBox.Show(this, "高精度の部品を消して、標準の読み取りに戻します。\n部品のファイルがあれば、また追加できます。",
+                        "標準に戻す", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+                    if (answer == MessageBoxResult.OK) FinePart.Remove();
+                }
+                else
+                {
+                    var dialog = new Microsoft.Win32.OpenFileDialog { Title = "高精度の部品を選ぶ", FileName = FinePart.FileName, Filter = "koppe の部品|*.onnx" };
+                    if (dialog.ShowDialog(this) != true) return;
+                    FineButton.IsEnabled = false;
+                    FineText.Text = "確かめています…";
+                    string problem = await Task.Run(() => FinePart.Add(dialog.FileName));
+                    if (problem != null) MessageBox.Show(this, problem, "koppe", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
+            {
+                Log.Write(error);
+                MessageBox.Show(this, "うまくいきませんでした。読み取りの最中かもしれないので、少し待ってからもう一度お試しください。", "koppe", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            ShowFine();
+        }
 
         private void OnCancel(object sender, RoutedEventArgs e) => Close();
 

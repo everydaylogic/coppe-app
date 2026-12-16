@@ -36,9 +36,9 @@ namespace Koppe
         [STAThread]
         private static void Main(string[] args)
         {
-            if (args.Length == 1 && args[0] == ImageReader.Argument)
+            if (args.Length > 0 && args[0] == ImageReader.Argument)
             {
-                ImageReader.Serve();
+                ImageReader.Serve(args.Length > 1 ? args[1] : null);
                 return;
             }
             bool quit = args.Length == 1 && args[0] == "--quit";
@@ -48,6 +48,7 @@ namespace Koppe
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "koppe");
             Directory.CreateDirectory(directory);
             Log.Open(directory);
+            FinePart.Open(directory);
 
             string id = "koppe-" + ClipStore.HashBytes(Encoding.UTF8.GetBytes(directory.ToUpperInvariant())).Replace('\\', '_').Replace('/', '_');
             uint openMessage = Native.RegisterWindowMessage(id), quitMessage = Native.RegisterWindowMessage(id + "-quit");

@@ -772,6 +772,57 @@ internal static class Tests
         Equal("12.5", Fix("12.75", "12.5"));        // 数字の数が合わないときは、触らない
     }
 
+    public static void 高精度の読み取りに渡す行を切り分ける(string dir)
+    {
+        List<ReadLayout.Piece> Row(string text, double x, double y, double size) =>
+            text.Select((c, i) => new ReadLayout.Piece { Text = c.ToString(), X = x + i * size, Y = y, W = size * 0.9, H = size }).ToList();
+        string Show(List<List<ReadLayout.Piece>> lines) => string.Join("/", lines.Select(l => string.Concat(l.Select(p => p.Text))));
+        // 途中で切れた行はつなぎ、離れた所や次の行、縦書きはつながない
+        Equal("ちょっと待って", Show(FineParts.Join(new[] { Row("待って", 84, 11, 20), Row("ちょっと", 0, 10, 20) })));
+        Equal("品名/価格", Show(FineParts.Join(new[] { Row("品名", 0, 10, 20), Row("価格", 200, 10, 20) })));
+        Equal("一行目/二行目", Show(FineParts.Join(new[] { Row("一行目", 0, 10, 20), Row("二行目", 0, 40, 20) })));
+        List<ReadLayout.Piece> column = "たてがき".Select((c, i) => new ReadLayout.Piece { Text = c.ToString(), X = 0, Y = i * 20, W = 18, H = 18 }).ToList();
+        Equal("たてがき/よこ", Show(FineParts.Join(new[] { column, Row("よこ", 25, 20, 20) })));
+
+        // 白い紙に、高さ20の四角を文字の代わりに並べる
+        const int Width = 1400, Height = 60;
+        byte[] Paper(params int[] marks)
+        {
+            var pixels = Enumerable.Repeat((byte)255, Width * Height * 4).ToArray();
+            foreach (int x0 in marks)
+                for (int y = 20; y < 40; y++) for (int x = x0; x < x0 + 18; x++) for (int c = 0; c < 3; c++) pixels[(y * Width + x) * 4 + c] = 0;
+            return pixels;
+        }
+        string Boxes(List<ReadLayout.Piece> line, byte[] pixels) => string.Join(" ", FineParts.Split(line, pixels, Width, Height).Select(b => b.X0 + "-" + b.X1));
+        Equal("94-164", Boxes(Row("よんもじ", 100, 20, 20).Take(3).ToList(), Paper(100, 120, 140)));
+        // 見落とした隣の文字までは広げ、離れた物までは広げない
+        Equal("74-183", Boxes(Row("よんもじ", 100, 20, 20).Take(3).ToList(), Paper(80, 100, 120, 140, 160)));
+        Equal("94-164", Boxes(Row("よんもじ", 100, 20, 20).Take(3).ToList(), Paper(60, 100, 120, 140, 180)));
+        List<FineParts.Box> cut = FineParts.Split(Row(new string('字', 50), 100, 20, 20), Paper(), Width, Height);
+        Equal(3, cut.Count);
+        True(cut[0].X0 == 94 && cut[2].X1 == 1104 && Math.Abs(cut[0].X1 - cut[1].X0) <= 1 && Math.Abs(cut[1].X1 - cut[2].X0) <= 1, "長い行を切っても、抜けも重なりもない");
+
+        float[] data = FineParts.Scale(Paper(100), Width, new FineParts.Box { X0 = 100, X1 = 136, Y0 = 20, Y1 = 40 });
+        Equal(3 * FineParts.High * FineParts.Wide, data.Length);
+        Equal("-1 1", data[FineParts.Wide * 12 + 10] + " " + data[FineParts.Wide * 12 + 350]);
+        FineParts.Split(Row("端", 0, 0, 60), Paper(), Width, Height).ForEach(b => FineParts.Scale(Paper(), Width, b));       // 画像の端でも止まらない
+        FineParts.Split(Row("はし", Width - 40, 40, 20), Paper(), Width, Height).ForEach(b => FineParts.Scale(Paper(), Width, b));
+
+        Equal("〒150-0002 東京都", FineParts.Finish("150-0002 東京都", "〒150-0002東京都", 0.9f));
+        Equal("エラー(0x80070005)", FineParts.Finish("エラー(0×80070005)", "", 0.9f));
+        Equal("1920×1080", FineParts.Finish("1920×1080", "", 0.9f));
+        Equal("違うじゃん!", FineParts.Finish("違うじゃん!!!!!!", "", 0.2f));
+        Equal("違うじゃん!!!!!!", FineParts.Finish("違うじゃん!!!!!!", "", 0.9f));
+        Equal("Version 2.14.3 was released in March.", FineParts.Finish("Version 2.14.3 wasreleased in March.", "Version 2.14.3 was released in March.", 0.9f));
+        Equal("Please restart your computer", FineParts.Finish("Please restart your computer", "Please restart yo computer", 0.9f));
+        Equal("the lazy dog", FineParts.Finish("the lazy dog", "•le lazydog", 0.9f));
+        Equal("Ctrl + Vで貼る", FineParts.Finish("Ctrl + Vで貼る", "Ct「1 + V で貼る", 0.9f));
+        Equal("もとのまま", FineParts.Finish(" ", "もとのまま", 0));
+        // 高精度で読んだ行に、Windows の読み取りに合わせた直しをしない
+        ReadLayout.Piece One(bool fine) => new ReadLayout.Piece { Text = "A・B", X = 0, Y = 0, W = 60, H = 20, Fine = fine };
+        Equal("A・B A.B", ReadLayout.Join(new[] { new[] { One(true) } }) + " " + ReadLayout.Join(new[] { new[] { One(false) } }));
+    }
+
     public static void いつのことかをふだんの言葉で言う(string dir)
     {
         var now = new DateTime(2026, 12, 16, 14, 0, 0);

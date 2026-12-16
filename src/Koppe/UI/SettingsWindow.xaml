@@ -32,6 +32,12 @@
             <Button Style="{StaticResource Plain}" Margin="10,0,0,0" Click="OnImport">読み込む</Button>
         </StackPanel>
 
+        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">画面や画像の文字の読み取り</TextBlock>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="FineText" MinWidth="48" Margin="0,0,14,0" VerticalAlignment="Center"/>
+            <Button x:Name="FineButton" Style="{StaticResource Plain}" Click="OnFine"/>
+        </StackPanel>
+
         <DockPanel Margin="0,20,0,0" LastChildFill="False">
             <CheckBox x:Name="StartupBox" VerticalContentAlignment="Center" Content="パソコンの起動時に koppe も始める"/>
             <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>

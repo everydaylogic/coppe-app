@@ -38,6 +38,7 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Select-Object -Last 3 }
           New-Item out -ItemType Directory -Force | Out-Null
           Copy-Item publish/koppe.exe out/koppe.exe
+          Copy-Item read/koppe-read.onnx out/koppe-read.onnx
           $version = (Get-Item publish/koppe.exe).VersionInfo.FileVersion -replace '\.0$'
           & $iscc /Qp "/DVersion=$version" installer/koppe.iss
           if ($LASTEXITCODE) { exit 1 }

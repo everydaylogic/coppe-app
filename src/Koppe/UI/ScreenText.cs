@@ -46,7 +46,9 @@ namespace Koppe.UI
                 reader = await starting;
                 if (region == null) return;
 
-                string text = await Task.Run(() => reader.Read(ImageTools.ToPng(region)));
+                Task<string> reading = Task.Run(() => reader.Read(ImageTools.ToPng(region)));
+                if (await Task.WhenAny(reading, Task.Delay(2500)) != reading) _notify("読み取っています…", "終わったらお知らせします。");
+                string text = await reading;
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     _notify("文字が見つかりませんでした", "少し広めに囲むか、画面を拡大してからお試しください。");

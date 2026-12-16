@@ -30,6 +30,7 @@ internal static partial class Program
             case "look": Look(); break;
             case "extra": Extra(); break;
             case "read": Read(); break;
+            case "fine": Fine(); break;
             case "easy": Easy(); break;
             case "copies": StartKoppe(); Copies(200); break;
             case "password": Password(); break;
@@ -1272,9 +1273,12 @@ internal static partial class Program
 
     private static IntPtr OpenSettingsWindow()
     {
-        OpenTap(); Sleep(300);
-        Invoke("設定");
-        return WaitWindow("koppe の設定");
+        // 検証機の別の窓が前に出てパネルが閉じることがあるので、開き直す
+        for (int i = 0; ; i++)
+        {
+            try { OpenTap(); Sleep(300); Invoke("設定"); return WaitWindow("koppe の設定"); }
+            catch (Exception) when (i < 2) { CloseAll(); Focus(); Sleep(1000); }
+        }
     }
 
     private static void Extra()
@@ -1629,6 +1633,9 @@ internal static partial class Program
     private static void Drop() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
 
+    [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
+    [DllImport("ntdll.dll")] private static extern int NtResumeProcess(IntPtr process);
+
     private static int Readers() => Process.GetProcessesByName("koppe").Count(p => p.Id != _koppe.Id);
 
     /// <summary>クリップボードの文字が before から変わるのを待つ。</summary>
@@ -1699,6 +1706,21 @@ internal static partial class Program
             Report("読み取り用のプロセスが残らない", 0, Readers());
             Check("読み取ったものを、そのまま貼り付けられる", got, () => { HoldOpen(); Up(ALT); });
 
+            // koppe が一瞬もたついている間に、囲み終わってしまった場合
+            foreach (int _ in new[] { 1, 2, 3 })
+            {
+                Ui(() => Clipboard.SetDataObject("もたつく前", true, 10, 50)); Sleep(400);
+                OpenRegion();
+                NtSuspendProcess(_koppe.Handle);
+                try { Drag(from, to); Drop(); SetCursorPos(to.X + 60, to.Y + 60); Sleep(300); }
+                finally { NtResumeProcess(_koppe.Handle); }
+                string late = Squeeze(WaitText("もたつく前"));
+                Console.WriteLine("      もたついた後: " + late);
+                Report("もたついても、押した所から離した所までを読む", true, late.Length >= want.Length - 1 && late[0] == want[0] && late.Last() == want.Last());
+                Sleep(500);
+            }
+            Ui(() => Clipboard.SetDataObject(got, true, 10, 50)); Sleep(400);
+
             Focus(); Ui(() => _box.Text = "");
             OpenRegion(); Tap(ESC); Sleep(1200);
             Report("Escでやめると、何も変わらない", got + " False 0 貼り付け先", Ui(() => Clipboard.GetText()) + " " + (FindWindow(null, RegionTitle) != IntPtr.Zero) + " " + Readers() + " " + Title());
@@ -1766,6 +1788,126 @@ internal static partial class Program
             _koppe.Refresh();
             Console.WriteLine("      読み取りの後のメモリ 専有 " + _koppe.PrivateMemorySize64 / 1048576 + "MB");
             Report("読み取りの後も、常駐しているメモリは増えない", true, _koppe.PrivateMemorySize64 / 1048576 < 200);
+        });
+    }
+
+    /// <summary>後から足す、高精度の読み取り。部品は、環境変数 KOPPE_READ の場所にあるものを使う。</summary>
+    private static void Fine()
+    {
+        string part = Environment.GetEnvironmentVariable("KOPPE_READ"), inside = Path.Combine(_data, "koppe-read.onnx");
+        bool japanese = Environment.GetEnvironmentVariable("KOPPE_OCR_JA") == "1";
+        string[] lines = japanese
+            ? new[] { "じゃあ、ちょっとだけ待ってください。", "図3.4と表4.6を見比べると、約1.24倍です。", "キャッシュを削除して、もう一度お試しください。", "合計 12,980円（送料 660円）", "support@example.co.jp" }
+            : new[] { "Please restart your computer now.", "Version 2.14.3 was released in March.", "Total 12,980 yen (tax 1,180 yen)", "support@example.co.jp" };
+        string Squeeze(string t) => string.Concat((t ?? "").Normalize(NormalizationForm.FormKC).Where(c => !char.IsWhiteSpace(c)));
+
+        Clip Picture(string[] rows, int size, int wait = 60)
+        {
+            var known = new HashSet<Guid>(Stored().Select(c => c.Id));
+            Ui(() =>
+            {
+                using (var b = new Bitmap(760, rows.Length * size * 2 + 40))
+                using (Graphics g = Graphics.FromImage(b))
+                using (var font = new Font("Yu Gothic UI", size, GraphicsUnit.Pixel))
+                {
+                    g.Clear(Color.White);
+                    for (int i = 0; i < rows.Length; i++) g.DrawString(rows[i], font, Brushes.Black, 20, 20 + i * size * 2);
+                    Clipboard.SetDataObject(b, true, 10, 50);
+                }
+            });
+            Clip clip = null;
+            for (int i = 0; i < wait * 5 && (clip == null || clip.Text.Length == 0); i++) { Sleep(200); clip = Stored().FirstOrDefault(c => c.Kind == ClipKind.Image && !known.Contains(c.Id)); }
+            return clip;
+        }
+        int Right(string[] rows, string text) => rows.Count(r => Squeeze(text).Contains(Squeeze(r)));
+
+        StartKoppe();
+        CloseAll();
+        Copy("最初");
+        Try("部品を入れる", () =>
+        {
+            Clip plain = Picture(lines, 14);
+            Console.WriteLine("      標準: " + plain?.Text.Replace("\r\n", " | "));
+            Console.WriteLine("      正しく読めた行 " + Right(lines, plain?.Text) + "/" + lines.Length);
+
+            Focus();
+            IntPtr settings = OpenSettingsWindow();
+            Shot("fine-before");
+            Report("初めは標準", true, WindowTexts(settings).Contains("標準"));
+            string junk = Path.Combine(_data, "junk.onnx");
+            File.WriteAllBytes(junk, new byte[2000000]);
+            void Choose(string file)
+            {
+                Press(settings, "高精度の部品を追加"); Sleep(2000);
+                Down(CTRL); Tap('A'); Up(CTRL); Type(file); Sleep(300); Tap(ENTER);
+            }
+            Choose(junk);
+            Report("関係のないファイルは断る", "True False", Message().Contains("koppe の部品ではない") + " " + File.Exists(inside));
+            // 途中で切れたファイル。終わりの出典だけは正しい
+            byte[] whole = File.ReadAllBytes(part);
+            File.WriteAllBytes(junk, whole.Skip(whole.Length - 5000000).ToArray());
+            Choose(junk);
+            Report("壊れた部品は入れない", "True False", Message().Contains("動きませんでした") + " " + File.Exists(inside));
+            Choose(part);
+            for (int i = 0; i < 150 && !WindowTexts(settings).Contains("標準に戻す"); i++) Sleep(200);
+            Shot("fine-after");
+            Report("入れると高精度になる", "True True False", WindowTexts(settings).Contains("標準に戻す") + " " + File.Exists(inside) + " " + File.Exists(inside + ".tmp"));
+            Press(settings, "やめる");
+        });
+
+        Try("高精度で読む", () =>
+        {
+            foreach (int size in new[] { 12, 15, 20 })
+            {
+                Clip fine = Picture(lines, size);
+                Console.WriteLine("      高精度 " + size + ": " + fine?.Text.Replace("\r\n", " | "));
+                Report("行をまちがえずに読む（" + size + "ドット）", true, Right(lines, fine?.Text) >= lines.Length - 1);
+                if (size == 20) Report("行の分かれ方を保つ", lines.Length, fine?.Text.Split('\n').Length);
+            }
+
+            Focus(); Ui(() => { _box.Text = lines[0] + "\r\n\r\n\r\n"; _box.Select(_box.TextLength, 0); });
+            Rectangle box = Ui(() => _box.RectangleToScreen(_box.ClientRectangle));
+            string before = Ui(() => { Clipboard.SetDataObject("囲む前", true, 10, 50); return "囲む前"; }); Sleep(500);
+            HoldOpen(); Tap('S'); Sleep(100); Up(ALT);
+            if (WaitWindow(RegionTitle) == IntPtr.Zero) throw new Exception("囲む画面が出ない");
+            Sleep(1500);
+            Drag(new Point(box.Left + 1, box.Top + 1), new Point(box.Left + 420, box.Top + 44)); Drop();
+            Stopwatch time = Stopwatch.StartNew();
+            string got = WaitText(before, 40000);
+            Console.WriteLine("      囲んでから " + time.ElapsedMilliseconds + "ms: " + got);
+            Report("囲んだ所を高精度で読む", Squeeze(lines[0]), Squeeze(got));
+            Sleep(800); Shot("fine-region");
+
+            string[] many = Enumerable.Range(0, 40).Select(i => lines[i % lines.Length]).ToArray();
+            time.Restart();
+            Clip page = Picture(many, 16, 90);
+            Console.WriteLine("      40行 " + time.ElapsedMilliseconds + "ms、行数 " + page?.Text.Split('\n').Length);
+            Report("文字の多い画像も最後まで読む", true, page != null && page.Text.Split('\n').Length >= 39);
+            Clip empty = Picture(new[] { "" }, 20, 6);
+            Report("文字のない画像でも止まらない", "", empty?.Text.Trim());
+            Clip after = Picture(new[] { lines[1] }, 18);
+            Report("その後も読める", true, Right(new[] { lines[1] }, after?.Text) == 1);
+            Sleep(2500);
+            Report("読み取り用のプロセスが残らない", 0, Readers());
+            _koppe.Refresh();
+            Report("常駐しているメモリは増えない", true, _koppe.PrivateMemorySize64 / 1048576 < 200);
+        });
+
+        Try("部品が壊れたとき", () =>
+        {
+            byte[] whole = File.ReadAllBytes(inside);
+            File.WriteAllBytes(inside, whole.Take(3000000).ToArray());
+            Clip clip = Picture(new[] { "Meeting room reserved Friday" }, 20);
+            Report("標準の読み取りで続ける", true, clip != null && clip.Text.Contains("reserved"));
+            File.WriteAllBytes(inside, whole);
+        });
+
+        Try("標準に戻す", () =>
+        {
+            IntPtr settings = OpenSettingsWindow();
+            Press(settings, "標準に戻す"); Sleep(800); Tap(ENTER); Sleep(800);
+            Report("部品が消えて、標準に戻る", "True False", WindowTexts(settings).Contains("高精度の部品を追加") + " " + File.Exists(inside));
+            Press(settings, "やめる");
         });
     }
 

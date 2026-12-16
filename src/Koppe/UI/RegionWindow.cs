@@ -101,8 +101,13 @@ namespace Koppe.UI
         /// <summary>囲んでいる範囲。止めた画面の左上から数えたドット。</summary>
         private Int32Rect Selected()
         {
-            if (_start == null) return Int32Rect.Empty;
             Native.GetCursorPos(out Native.POINT now);
+            return Selected(now);
+        }
+
+        private Int32Rect Selected(Native.POINT now)
+        {
+            if (_start == null) return Int32Rect.Empty;
             int left = Math.Max(_area.Left, Math.Min(now.X, _start.Value.X)), right = Math.Min(_area.Right, Math.Max(now.X, _start.Value.X));
             int top = Math.Max(_area.Top, Math.Min(now.Y, _start.Value.Y)), bottom = Math.Min(_area.Bottom, Math.Max(now.Y, _start.Value.Y));
             return new Int32Rect(left - _area.Left, top - _area.Top, Math.Max(0, right - left), Math.Max(0, bottom - top));
@@ -144,10 +149,16 @@ namespace Koppe.UI
             if (e.Key == Key.Escape || (e.Key == Key.System && (e.SystemKey == Key.Escape || e.SystemKey == Key.F4))) Finish(null);
         }
 
+        /// <summary>ボタンを押した（離した）ときの場所。動きが遅れている間に、マウスは先へ進んでいることがある。</summary>
+        private static Native.POINT ClickedAt()
+        {
+            int at = Native.GetMessagePos();
+            return new Native.POINT { X = (short)(at & 0xFFFF), Y = (short)(at >> 16) };
+        }
+
         private void OnPress(object sender, MouseButtonEventArgs e)
         {
-            Native.GetCursorPos(out Native.POINT p);
-            _start = p;
+            _start = ClickedAt();
             CaptureMouse();
             Arrange();
         }
@@ -155,7 +166,7 @@ namespace Koppe.UI
         private void OnRelease(object sender, MouseButtonEventArgs e)
         {
             if (_start == null) return;
-            Int32Rect s = Selected();
+            Int32Rect s = Selected(ClickedAt());
             _start = null;
             ReleaseMouseCapture();
             // 押しただけのときは、囲み直せるように待つ
