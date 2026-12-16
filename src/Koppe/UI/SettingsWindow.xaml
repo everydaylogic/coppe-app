@@ -16,6 +16,8 @@
         <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">パネルを出す場所</TextBlock>
         <ComboBox x:Name="PositionBox" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="パネルを出す場所"/>
 
+        <CheckBox x:Name="EasyBox" Margin="0,18,0,2" VerticalContentAlignment="Center" Content="かんたんモード（大きな文字で、押すだけで貼り付け）"/>
+
         <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">履歴を残す期間（ピン留めと定型文は消えません）</TextBlock>
         <ComboBox x:Name="DaysBox" Width="140" HorizontalAlignment="Left" AutomationProperties.Name="履歴を残す期間"/>
 

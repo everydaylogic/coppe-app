@@ -30,6 +30,7 @@ internal static partial class Program
             case "look": Look(); break;
             case "extra": Extra(); break;
             case "read": Read(); break;
+            case "easy": Easy(); break;
             case "copies": StartKoppe(); Copies(200); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
@@ -1434,6 +1435,121 @@ internal static partial class Program
         Stay();
         Backups();
     }
+
+    // ======== かんたんモード ========
+
+    [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int pid);
+
+    /// <summary>常駐アイコンの右クリックから設定を開く。かんたんモードの画面には、設定のボタンがない。</summary>
+    private static IntPtr SettingsFromTray()
+    {
+        Focus();
+        AllowSetForegroundWindow(-1);       // 本物のクリックなら、koppe は前面に出られる
+        PostMessage(FindWindow(null, "koppe"), 0x8001, IntPtr.Zero, (IntPtr)0x0205);
+        Sleep(900);
+        Tap(DOWN); Tap(DOWN); Tap(DOWN); Tap(ENTER);
+        IntPtr window = WaitWindow("koppe の設定");
+        if (window == IntPtr.Zero) throw new Exception("設定が開かない");
+        Sleep(600);
+        return window;
+    }
+
+    private static void Easy()
+    {
+        StartKoppe();
+        CloseAll();
+        Copy("https://www.example.com/access?from=1"); CopyPicture("写真のかわり"); Copy("000-0000-0000"); Copy("来週の土曜日、10時に駅の改札で待っています。");
+
+        Try("設定で切り替える", () =>
+        {
+            IntPtr window = SettingsFromTray();
+            Shot("easy-settings");
+            AutomationElement box = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
+            ((TogglePattern)box.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            Press(window, "保存"); Sleep(800);
+            Report("設定を保存すると残る", true, File.ReadAllText(Path.Combine(_data, "settings.ini")).Contains("Easy=1"));
+        });
+
+        Try("かんたんモード", () =>
+        {
+            void Row(int n)
+            {
+                var rows = AutomationElement.FromHandle(FindWindow(null, "koppe パネル")).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+                var place = rows[n].Current.BoundingRectangle;
+                Click((int)(place.Left + place.Width / 2), (int)(place.Top + place.Height / 2));
+                Sleep(500);
+            }
+            void Open() { Down(ALT); Tap('V'); WaitPanel(true); Sleep(500); Up(ALT); Sleep(700); }
+
+            Check("Altを離しても、貼り付かずに開いたまま", "", () =>
+            {
+                Open(); Shot("easy-open");
+                if (!PanelVisible()) throw new Exception("閉じてしまった");
+                Tap(ESC); Sleep(300);
+            });
+            OpenTap(); Sleep(400);
+            string texts = PanelTexts();
+            Console.WriteLine("      " + texts);
+            Report("ふだんの言葉で並び、キーの案内は出ない", "True True True True False False", texts.Contains("貼りたいものを押してください") + " " + texts.Contains("さっきコピー") + " "
+                + texts.Contains("写真") + " " + texts.Contains("example.com/access") + " " + texts.Contains("検索") + " " + texts.Contains("離すと"));
+            Report("大きさは540×556", new Size(540, 556), PanelSize());
+            CloseAll();
+            Check("押すだけで貼れる", "000-0000-0000", () => { Open(); Row(1); });
+            Check("Enterなら一番新しいもの", "来週の土曜日、10時に駅の改札で待っています。", () => { Open(); Tap(ENTER); });
+            Check("矢印でも選べる", "000-0000-0000", () => { Open(); Tap(DOWN); Tap(ENTER); });
+            Check("「やめる」で、何も貼らずに元のアプリへ戻る", "x", () => { Open(); Invoke("やめる"); Sleep(500); Type("x"); });
+            Check("もう一度Alt+Vを押しても閉じる", "", () => { Open(); Down(ALT); Tap('V'); Up(ALT); Sleep(500); if (PanelVisible()) throw new Exception("閉じない"); });
+            Check("ほかのキーを押しても、消えたり変わったりしない", "来週の土曜日、10時に駅の改札で待っています。", () =>
+            {
+                Open(); int before = Stored().Count;
+                Type("abcpex"); Tap(0x20); Tap(0x2E); Down(CTRL); Tap(0x2E); Tap('E'); Tap('P'); Tap('S'); Up(CTRL); Sleep(400);
+                Click(Cursor.Position.X, Cursor.Position.Y, 8); Sleep(300);
+                if (Stored().Count != before || Stored().Any(c => c.Pinned)) throw new Exception("変わった");
+                Tap(ENTER);
+            });
+            int images = 0;
+            Open(); Row(2); Ui(() => images = Clipboard.ContainsImage() ? 1 : 0);
+            Report("写真も押して選べる", 1, images);
+
+            Open(); ((SelectionItemPattern)Find("よく使う文", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); Sleep(400); Shot("easy-empty"); CloseAll();
+            _koppe.Kill(); _koppe.WaitForExit();
+            using (var store = new ClipStore(_data, DataKey.LoadOrCreate(_data, out _)))
+            {
+                store.SaveSnippet(new Clip { Kind = ClipKind.Text, Title = "自宅の住所", Text = "〒000-0000 ○○県○○市○○町1-2-3" });
+                store.SaveSnippet(new Clip { Kind = ClipKind.Text, Title = "お礼の文", Text = "{{宛名}}さま　いつもありがとうございます。" });
+                store.SaveSnippet(new Clip { Kind = ClipKind.Text, Text = "名前のない文\r\n2行目" });
+            }
+            StartKoppe();
+            Check("よく使う文を押して貼れる", "〒000-0000 ○○県○○市○○町1-2-3", () =>
+            {
+                Open(); Tap(TAB); Sleep(400); Shot("easy-snippets");
+                string shown = PanelTexts();
+                if (!shown.Contains("（宛名）さま") || shown.Contains("{{")) throw new Exception("穴の見え方: " + shown);
+                Row(0);
+            });
+            Check("穴埋めのある文も使える", "花子さま　いつもありがとうございます。", () =>
+            {
+                Open(); Tap(TAB); Sleep(400); Row(1); Type("花子"); Sleep(300); Shot("easy-fill"); Tap(ENTER);
+            });
+            Report("キーが残らない", "", StuckKeys());
+
+            // 低い画面でも「やめる」まで見える
+            Ui(() => { _form.Location = new Point(40, 300); });
+            Open(); Shot("easy-low"); CloseAll();
+            Ui(() => { _form.Location = new Point(40, 30); });
+
+            IntPtr window = SettingsFromTray();
+            AutomationElement box = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
+            ((TogglePattern)box.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            Press(window, "保存"); Sleep(800);
+            Check("元に戻すと、離して貼り付けられる", "来週の土曜日、10時に駅の改札で待っています。", () => { Pick(FirstNew()); });
+            HoldOpen(); Shot("easy-back"); Report("元の画面と大きさに戻る", "True " + new Size(440, 470), PanelTexts().Contains("離すと貼り付け") + " " + PanelSize()); Tap(ESC); Up(ALT);
+        });
+    }
+
+    /// <summary>一覧の中で、「来週の」で始まる履歴が上から何番目か。</summary>
+    private static int FirstNew() => Stored().Where(c => !c.IsSnippet).ToList().FindIndex(c => c.Text.StartsWith("来週の"));
 
     // ======== 文字の読み取り ========
 

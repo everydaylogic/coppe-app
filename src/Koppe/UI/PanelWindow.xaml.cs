@@ -63,7 +63,8 @@ namespace Koppe.UI
         private Task _pasting = Task.CompletedTask;
         private Box _at;
         private Anchor _atKind;
-        private bool _large, _dragged;
+        private bool _large, _dragged, _easy;
+        private DataTemplate _normalRow;
         private Clip _largeClip;
         private int _frontTries;
         private int _openedTick, _lostFocusTick, _viewTick;
@@ -151,6 +152,7 @@ namespace Koppe.UI
         /// <summary>最初の1回が遅くならないよう、画面の外で一度描いておく。</summary>
         public void Warm()
         {
+            ApplyEasy();
             Reload(ClipFilter.All);
             UpdateHints();
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, -32000, -32000, Placement.Width, Placement.Height, Native.SWP_NOACTIVATE);
@@ -219,7 +221,8 @@ namespace Koppe.UI
             _watcher.Flush();
             ShowList(ForegroundWindow.GetAnchor(_target, _settings.Position, out Anchor kind), kind);
             // 管理者として動くアプリの上では、押している間のキーを受け取れない。前面に出して選べるようにする。
-            if (_targetRefusesInput) KeepOpen();
+            // かんたんモードは、離しても貼り付かないよう、初めから開いたままにする。
+            if (_targetRefusesInput || _easy) KeepOpen();
         }
 
         /// <summary>常駐アイコンのクリック。開いているときは閉じる。ダブルクリックでも開いたままにする。</summary>
@@ -252,12 +255,13 @@ namespace Koppe.UI
             SetActivatable(false);
             EditView.Visibility = FillView.Visibility = Visibility.Collapsed;
             ShowLargeColumn(false);
+            ApplyEasy();
             _dragged = false;
             _at = at;
             _atKind = kind;
             _loading = true;
             SearchBox.Text = "";
-            TabAll.IsChecked = true;
+            TabAll.IsChecked = EasyCopied.IsChecked = true;
             _composing = _searchWaiting = false;
             _loading = false;
             _folder = null;
@@ -269,10 +273,32 @@ namespace Koppe.UI
             ShowAt(at, kind);
         }
 
+        /// <summary>設定に合わせて、いつもの画面とかんたんモードの画面を切り替える。</summary>
+        private void ApplyEasy()
+        {
+            if (_easy == _settings.Easy) return;
+            _easy = _settings.Easy;
+            if (_normalRow == null) _normalRow = Items.ItemTemplate;
+            Visibility easy = _easy ? Visibility.Visible : Visibility.Collapsed, normal = _easy ? Visibility.Collapsed : Visibility.Visible;
+            EasyTop.Visibility = EasyBottom.Visibility = easy;
+            TabRow.Visibility = SearchRow.Visibility = HintRow.Visibility = normal;
+            ListView.Focusable = _easy;
+            Items.ItemsSource = null;
+            Items.ItemTemplate = _easy ? (DataTemplate)FindResource("EasyRow") : _normalRow;
+            EmptyText.FontSize = _easy ? 20 : FontSize;
+            EmptyText.LineHeight = _easy ? 34 : 24;
+            FillView.LayoutTransform = _easy ? new ScaleTransform(1.25, 1.25) : Transform.Identity;
+        }
+
+        private PanelSize CurrentSize => _large ? PanelSize.Large : _easy ? PanelSize.Easy : PanelSize.Normal;
+
+        /// <summary>一覧に戻ったときに、キーを受け取る所。</summary>
+        private FrameworkElement ListFocus => _easy ? (FrameworkElement)ListView : SearchBox;
+
         private void ShowAt(Box at, Anchor kind)
         {
             Box area = ForegroundWindow.WorkArea(at, out double scale);
-            Box box = Placement.Place(at, kind, area, scale);
+            Box box = Placement.Place(at, kind, area, scale, CurrentSize);
             // 先に移動しておくと、拡大率の違う画面でも正しい大きさで描かれる
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
             Cloak(true);
@@ -313,8 +339,8 @@ namespace Koppe.UI
             _mode = Mode.Open;
             ActivatePanel();
             UpdateHints();
-            FocusField(SearchBox);
-            FollowIme();
+            FocusField(ListFocus);
+            if (!_easy) FollowIme();
         }
 
         /// <summary>日本語を書いている途中に開いたら検索や編集も日本語で、そうでなければ英数で始める。</summary>
@@ -352,7 +378,7 @@ namespace Koppe.UI
             _frontWatch.Start();
         }
 
-        private void FocusField(Control field)
+        private void FocusField(FrameworkElement field)
         {
             UpdateLayout();
             field.Focus();
@@ -397,7 +423,7 @@ namespace Koppe.UI
             _filter = filter;
             bool snippets = filter == ClipFilter.Snippets;
             if (snippets) BuildFolderChips();
-            FolderRow.Visibility = snippets ? Visibility.Visible : Visibility.Collapsed;
+            FolderRow.Visibility = snippets && !_easy ? Visibility.Visible : Visibility.Collapsed;
 
             _searchWaiting = false;
             string query = SearchBox.Text;
@@ -415,7 +441,8 @@ namespace Koppe.UI
 
             if (_rows.Count == 0)
             {
-                EmptyText.Text = query.Trim().Length > 0 ? "見つかりませんでした"
+                EmptyText.Text = _easy ? (snippets ? "よく使う文は、まだありません。" : "まだ何もありません。\nコピーすると、ここに並びます。")
+                    : query.Trim().Length > 0 ? "見つかりませんでした"
                     : snippets ? "よく使う文や画像を登録しておけます。\n右上の「追加」から登録できます。"
                     : filter == ClipFilter.All ? "まだ何もありません。\nコピーすると、ここに並びます。\n\n" + _settings.HoldText + " で、いつでも開けます。"
                     : "まだありません";
@@ -438,7 +465,7 @@ namespace Koppe.UI
         /// <summary>選んでいるものの全文や画像を、一覧の右に出す。もう一度呼ぶと戻す。</summary>
         private void ToggleLarge()
         {
-            if (_mode != Mode.Hold && _mode != Mode.Open) return;
+            if ((_mode != Mode.Hold && _mode != Mode.Open) || _easy) return;
             if (!_large && Selected == null) return;
             ShowLargeColumn(!_large);
             UpdateLarge();
@@ -446,7 +473,7 @@ namespace Koppe.UI
             Native.GetWindowRect(_hwnd, out Native.RECT now);
             var current = new Box(now.Left, now.Top, now.Right, now.Bottom);
             Box area = ForegroundWindow.WorkArea(_dragged ? current : _at, out double scale);
-            Box box = Placement.Place(_at, _atKind, area, scale, _large);
+            Box box = Placement.Place(_at, _atKind, area, scale, CurrentSize);
             if (_dragged)   // 手で動かした後は、その場所のまま広げる
             {
                 int x = Math.Max(area.Left, Math.Min(now.Left, area.Right - box.Width)), y = Math.Max(area.Top, Math.Min(now.Top, area.Bottom - box.Height));
@@ -574,6 +601,11 @@ namespace Koppe.UI
         {
             // 短く押して開くだけの人には、キーの案内は要らない。長く押したか、キーを使ったときだけ出す。
             // 「離すと貼り付け」も、離すと本当に貼り付くようになってから出る。
+            if (_easy)
+            {
+                EasyTitle.Text = CopyOnly ? "コピーしたいものを押してください" : "貼りたいものを押してください";
+                return;
+            }
             bool hold = _mode == Mode.Hold && (_heldLong || _usedKey);
             Clip clip = Selected;
             NextHint.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
@@ -705,7 +737,7 @@ namespace Koppe.UI
 
         private void CycleTab(int step)
         {
-            RadioButton[] tabs = { TabAll, TabImage, TabUrl, TabFiles, TabSnippets };
+            RadioButton[] tabs = _easy ? new[] { EasyCopied, EasySnippets } : new[] { TabAll, TabImage, TabUrl, TabFiles, TabSnippets };
             int index = Array.FindIndex(tabs, t => t.IsChecked == true);
             tabs[(index + step + tabs.Length) % tabs.Length].IsChecked = true;
         }
@@ -756,6 +788,16 @@ namespace Koppe.UI
                     if (SearchBox.Text.Length > 0) SearchBox.Text = "";
                     else CloseAndReturn();
                     break;
+                default: if (_easy) return; OnPanelKey(e, ctrl); return;
+            }
+            e.Handled = true;
+        }
+
+        /// <summary>かんたんモードでは使わないキー。知らずに押して、消したりしないように。</summary>
+        private void OnPanelKey(KeyEventArgs e, bool ctrl)
+        {
+            switch (e.Key)
+            {
                 // 空の検索欄に空白を入れても意味がないので、代わりに大きく表示する
                 case Key.Space when !ctrl && SearchBox.Text.Length == 0: ToggleLarge(); UpdateHints(); break;
                 case Key.P when ctrl: TogglePin(Selected); break;
@@ -883,6 +925,7 @@ namespace Koppe.UI
             KeepOpen();
             e.Handled = true;
         }
+        private void OnEasyClose(object sender, RoutedEventArgs e) => CloseAndReturn();
         private void OnPinButton(object sender, RoutedEventArgs e) => TogglePin(Selected);
         private void OnEditButton(object sender, RoutedEventArgs e) => EditAndPaste(Selected);
         private void OnOpenButton(object sender, RoutedEventArgs e) => OpenUrl(Selected);
@@ -890,6 +933,7 @@ namespace Koppe.UI
         private void OnItemMenu(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
+            if (_easy) return;
             Items.SelectedItem = ((ListBoxItem)sender).DataContext;
             if (_mode == Mode.Hold) KeepOpen();
             UpdateHints();
@@ -1050,7 +1094,7 @@ namespace Koppe.UI
             if (at.Bottom <= now.Top || at.Top >= now.Bottom || at.Right < now.Left || at.Left > now.Right) return;
             _at = at;
             Box area = ForegroundWindow.WorkArea(at, out double scale);
-            Box box = Placement.Place(at, kind, area, scale, _large);
+            Box box = Placement.Place(at, kind, area, scale, CurrentSize);
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
         }
 
@@ -1229,7 +1273,7 @@ namespace Koppe.UI
             _mode = Mode.Open;
             _viewTick = Environment.TickCount;
             UpdateHints();
-            FocusField(SearchBox);
+            FocusField(ListFocus);
         }
 
         /// <summary>選んだ文字を穴にする。選んでいなければ、新しい穴を入れて名前を打てるようにする。</summary>

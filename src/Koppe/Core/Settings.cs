@@ -25,6 +25,9 @@ namespace Koppe.Core
         public int RetentionDays { get; set; } = 30;
         public List<string> ExcludedApps { get; set; } = DefaultExcludedApps.ToList();
         public PanelPosition Position { get; set; } = PanelPosition.Auto;
+
+        /// <summary>かんたんモード。大きな文字で、押すだけで貼り付ける。</summary>
+        public bool Easy { get; set; }
         public bool Welcomed { get; set; }
 
         public string HotkeyText => ModifierText + "+" + Key;
@@ -78,6 +81,9 @@ namespace Koppe.Core
                     case "Position":
                         if (Enum.TryParse(value, out PanelPosition position) && Enum.IsDefined(typeof(PanelPosition), position)) s.Position = position;
                         break;
+                    case "Easy":
+                        s.Easy = value == "1";
+                        break;
                     case "Welcomed":
                         s.Welcomed = value == "1";
                         break;
@@ -96,6 +102,7 @@ namespace Koppe.Core
                 "RetentionDays=" + RetentionDays,
                 "ExcludedApps=" + string.Join("|", ExcludedApps),
                 "Position=" + Position,
+                "Easy=" + (Easy ? "1" : "0"),
                 "Welcomed=" + (Welcomed ? "1" : "0"),
             }, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temp, path, null);

@@ -7,6 +7,26 @@
         WindowStartupLocation="Manual" Background="White" BorderBrush="#AEBAC7" BorderThickness="1" Foreground="{StaticResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="15" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <!-- かんたんモードの1行 -->
+        <DataTemplate x:Key="EasyRow">
+            <DockPanel Height="83" Margin="6,0">
+                <Image x:Name="Thumb" Source="{Binding Thumb, IsAsync=True}" Width="84" Height="60" Stretch="Uniform" Margin="0,0,16,0" Visibility="Collapsed"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding EasyPrimary}" FontSize="21" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Second" Text="{Binding EasySecondary}" FontSize="16" Foreground="#4A5563" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </DockPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsImage}" Value="True">
+                    <Setter TargetName="Thumb" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding EasySecondary}" Value="">
+                    <Setter TargetName="Second" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="ListColumn" Width="*"/>
@@ -14,7 +34,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- 一覧 -->
-        <Grid x:Name="ListView">
+        <Grid x:Name="ListView" FocusVisualStyle="{x:Null}" InputMethod.IsInputMethodEnabled="False">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -23,7 +43,21 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,10,6,10"
+            <Border x:Name="EasyTop" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,14,20,16"
+                    Background="White" MouseLeftButtonDown="OnDragBar" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="EasyTitle" FontSize="20" FontWeight="Bold"/>
+                    <UniformGrid Rows="1" Margin="-6,12,-6,0">
+                        <RadioButton x:Name="EasyCopied" Style="{StaticResource BigChip}" GroupName="EasyFilter" Margin="6,0" Tag="All" Checked="OnTab">コピーしたもの</RadioButton>
+                        <RadioButton x:Name="EasySnippets" Style="{StaticResource BigChip}" GroupName="EasyFilter" Margin="6,0" Tag="Snippets" Checked="OnTab">よく使う文</RadioButton>
+                    </UniformGrid>
+                </StackPanel>
+            </Border>
+            <Border x:Name="EasyBottom" Grid.Row="4" Background="{StaticResource Soft}" Padding="20,16" Visibility="Collapsed">
+                <Button Style="{StaticResource Plain}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Click="OnEasyClose">やめる</Button>
+            </Border>
+
+            <Border x:Name="TabRow" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,10,6,10"
                     Background="White" MouseLeftButtonDown="OnDragBar">
                 <DockPanel LastChildFill="False">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OnSettingsButton" ToolTip="設定" AutomationProperties.Name="設定">
@@ -45,7 +79,7 @@
             <Border x:Name="SearchRow" Grid.Row="1" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
                     PreviewMouseLeftButtonDown="OnSearchPress">
                 <Grid>
-                    <TextBox x:Name="SearchBox" Style="{StaticResource Field}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
+                    <TextBox x:Name="SearchBox" InputMethod.IsInputMethodEnabled="True" Style="{StaticResource Field}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
                     <TextBlock x:Name="SearchHint" Text="検索" Foreground="{StaticResource Sub}" IsHitTestVisible="False"
                                Margin="12,0" VerticalAlignment="Center"/>
                     <TextBlock x:Name="CloseHint" Foreground="{StaticResource Sub}" IsHitTestVisible="False"
@@ -139,7 +173,7 @@
             <TextBlock x:Name="EmptyText" Grid.Row="3" Foreground="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30" LineHeight="24" IsHitTestVisible="False"/>
 
-            <Border Grid.Row="4" Background="{StaticResource Soft}" Padding="8,4" MinHeight="36">
+            <Border x:Name="HintRow" Grid.Row="4" Background="{StaticResource Soft}" Padding="8,4" MinHeight="36">
                 <DockPanel LastChildFill="False">
                     <Button x:Name="PinButton" Style="{StaticResource Quiet}" Click="OnPinButton"/>
                     <Button x:Name="EditButton" Style="{StaticResource Quiet}" Click="OnEditButton"/>

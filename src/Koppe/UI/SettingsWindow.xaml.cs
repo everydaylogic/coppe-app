@@ -57,6 +57,7 @@ namespace Koppe.UI
             KeyBox.ItemsSource = Enumerable.Range('A', 26).Select(c => (char)c).ToList();
             KeyBox.SelectedItem = settings.Key;
             Fill(PositionBox, Positions, (int)settings.Position, "");
+            EasyBox.IsChecked = settings.Easy;
             Fill(DaysBox, Days, settings.RetentionDays, "日");
             AppsBox.Text = string.Join(Environment.NewLine, settings.ExcludedApps);
             RunningBox.ItemsSource = new[] { RunningHint };
@@ -115,6 +116,7 @@ namespace Koppe.UI
                 return;
             }
             _settings.Position = (PanelPosition)PositionBox.SelectedValue;
+            _settings.Easy = EasyBox.IsChecked == true;
             _settings.RetentionDays = (int)DaysBox.SelectedValue;
             _settings.ExcludedApps = Settings.ParseApps(Lines(AppsBox.Text));
             AutoStart.Set(StartupBox.IsChecked == true);

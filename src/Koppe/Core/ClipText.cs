@@ -62,6 +62,18 @@ namespace Koppe.Core
             return text.Substring(0, char.IsHighSurrogate(text[length - 1]) ? length - 1 : length);
         }
 
+        /// <summary>いつのことかを、ふだんの言葉で。「10分前に」「きのう」など。</summary>
+        public static string Ago(DateTime time, DateTime now)
+        {
+            if (time.Date == now.Date || now - time < TimeSpan.FromHours(1))
+            {
+                int minutes = (int)(now - time).TotalMinutes;
+                return minutes < 3 ? "さっき" : minutes < 60 ? minutes + "分前に" : minutes / 60 + "時間前に";
+            }
+            if (time.Date == now.Date.AddDays(-1)) return "きのう";
+            return (time.Year == now.Year ? "" : time.Year + "年") + time.Month + "月" + time.Day + "日に";
+        }
+
         /// <summary>検索語を空白で区切る。</summary>
         public static string[] Terms(string query)
         {

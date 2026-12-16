@@ -18,6 +18,13 @@ namespace Koppe.Core
         Center,     // この点が真ん中に来るように出す
     }
 
+    public enum PanelSize
+    {
+        Normal,
+        Large,      // 左はいつもの一覧、右に中身を出す
+        Easy,       // かんたんモード
+    }
+
     public struct Box
     {
         public int Left, Top, Right, Bottom;
@@ -34,17 +41,15 @@ namespace Koppe.Core
     {
         public const int Width = 440, Height = 470, MinHeight = 320;
 
-        /// <summary>大きく表示したとき。左はいつもの一覧、右に中身を出す。</summary>
-        public const int LargeWidth = 900, LargeHeight = 620;
+        private const int LargeWidth = 900, LargeHeight = 620, EasyWidth = 540, EasyHeight = 556;
 
         /// <param name="at">目安にする場所</param>
         /// <param name="area">タスクバーを除いた画面</param>
         /// <param name="scale">画面の拡大率。1.25 など</param>
-        /// <param name="large">大きく表示するとき true</param>
-        public static Box Place(Box at, Anchor kind, Box area, double scale, bool large = false)
+        public static Box Place(Box at, Anchor kind, Box area, double scale, PanelSize size = PanelSize.Normal)
         {
-            int width = (int)Math.Round((large ? LargeWidth : Width) * scale), gap = (int)(6 * scale);
-            int height = (int)Math.Round((large ? LargeHeight : Height) * scale);
+            int width = (int)Math.Round((size == PanelSize.Large ? LargeWidth : size == PanelSize.Easy ? EasyWidth : Width) * scale), gap = (int)(6 * scale);
+            int height = (int)Math.Round((size == PanelSize.Large ? LargeHeight : size == PanelSize.Easy ? EasyHeight : Height) * scale);
             int below = area.Bottom - (at.Bottom + gap), above = at.Top - gap - area.Top;
 
             int x = at.Left, y;

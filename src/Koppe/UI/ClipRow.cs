@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Media;
 using Koppe.Core;
 using Koppe.Windows;
@@ -39,6 +40,23 @@ namespace Koppe.UI
         public string Secondary
         {
             get { Prepare(); return _secondary; }
+        }
+
+        // ---- かんたんモード。むずかしい言葉を使わない ----
+
+        public string EasyPrimary => Clip.Title.Length > 0 ? Clip.Title : IsImage ? "写真" : Clip.Kind == ClipKind.Url ? "URL" : Primary;
+
+        public string EasySecondary
+        {
+            get
+            {
+                // 写真は見れば分かるので、中身の代わりを書かない
+                string body = IsImage ? "" : Clip.Kind == ClipKind.Url ? Regex.Replace(Clip.Text.Trim(), "^https?://(www\\.)?", "", RegexOptions.IgnoreCase)
+                    : Clip.Title.Length > 0 ? Secondary : "";
+                // 穴の {{宛名}} は、記号を見せずに（宛名）とする
+                if (Clip.IsSnippet) return string.Concat(Blanks.Split(body).Select(p => p.Name == null ? p.Text : "（" + p.Name + "）"));
+                return ClipText.Ago(Clip.CopiedUtc.ToLocalTime(), DateTime.Now) + "コピー" + (body.Length > 0 ? "　" + body : "");
+            }
         }
 
         public ImageSource Thumb

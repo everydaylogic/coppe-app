@@ -496,7 +496,7 @@ internal static class Tests
             var kind = (Anchor)rng.Next(3);
             var at = new Box(x, y, x + rng.Next(0, 3), y + (kind == Anchor.Caret ? rng.Next(8, 60) : 0));
             double scale = new[] { 1, 1.25, 1.5, 1.75, 2, 3 }[rng.Next(6)];
-            Box b = Placement.Place(at, kind, area, scale, rng.Next(2) == 0);
+            Box b = Placement.Place(at, kind, area, scale, (PanelSize)rng.Next(3));
             string where = kind + " " + At(at) + " 画面 " + At(area) + " 拡大 " + scale + " → " + At(b);
             True(b.Left >= area.Left && b.Top >= area.Top && b.Right <= area.Right && b.Bottom <= area.Bottom, "はみ出した " + where);
             True(b.Width > 0 && b.Height > 0, "大きさがない " + where);
@@ -682,6 +682,20 @@ internal static class Tests
             string[] p = pair.Split('=');
             Equal(p[1], ReadLayout.Tidy(p[0]));
         }
+    }
+
+    public static void いつのことかをふだんの言葉で言う(string dir)
+    {
+        var now = new DateTime(2026, 12, 16, 14, 0, 0);
+        Equal("さっき", ClipText.Ago(now.AddSeconds(-20), now));
+        Equal("さっき", ClipText.Ago(now.AddSeconds(20), now));      // 時計が戻ったとき
+        Equal("10分前に", ClipText.Ago(now.AddMinutes(-10), now));
+        Equal("59分前に", ClipText.Ago(now.AddMinutes(-59.9), now));
+        Equal("3時間前に", ClipText.Ago(now.AddHours(-3.5), now));
+        Equal("きのう", ClipText.Ago(now.AddHours(-20), now));
+        Equal("12月10日に", ClipText.Ago(new DateTime(2026, 12, 10), now));
+        Equal("2025年12月31日に", ClipText.Ago(new DateTime(2025, 12, 31), now));
+        Equal("30分前に", ClipText.Ago(new DateTime(2026, 12, 15, 23, 40, 0), new DateTime(2026, 12, 16, 0, 10, 0)));
     }
 
     public static void 一万件でも検索が速い(string dir)

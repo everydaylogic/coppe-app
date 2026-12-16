@@ -14,10 +14,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies, read]
+        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies, read, easy]
         os: [windows-latest]
         include:
           - suite: ''
+            os: windows-11-arm
+          - suite: easy
+            name: easy-11
             os: windows-11-arm
           - suite: read
             name: read-ja
