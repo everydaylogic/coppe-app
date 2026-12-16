@@ -18,7 +18,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: 中身のテスト
         run: dotnet run --project tests/Koppe.Tests -c Release
@@ -48,14 +48,14 @@ jobs:
 
       - name: koppe.exe とインストーラーを保存
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: koppe
           path: out/
 
       - name: テスト中の画面を保存
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: screenshots
           path: shots

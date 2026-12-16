@@ -39,7 +39,7 @@ jobs:
       KOPPE_READ: ${{ github.workspace }}\read\koppe-read.onnx
       KOPPE_KDBX: ${{ github.workspace }}\test.kdbx
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: ビルド
         run: |
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 20
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: |
           dotnet build src/Koppe -c Release -o publish
           if ($LASTEXITCODE) { exit 1 }
