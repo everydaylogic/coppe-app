@@ -25,6 +25,8 @@ namespace Koppe
         private ClipboardWatcher _watcher;
         private TrayIcon _tray;
         private PanelWindow _panel;
+        private ScreenText _screenText;
+        private ImageTexts _imageTexts;
         private SettingsWindow _settingsWindow;
         private DateTime? _saveFailedAt;
 
@@ -33,6 +35,11 @@ namespace Koppe
         [STAThread]
         private static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == ImageReader.Argument)
+            {
+                ImageReader.Serve();
+                return;
+            }
             // --data は動作テスト用。普段のデータを汚さずに試せる。
             string directory = args.Length == 2 && args[0] == "--data"
                 ? Path.GetFullPath(args[1])
@@ -96,7 +103,9 @@ namespace Koppe
 
             _watcher = new ClipboardWatcher(_store, _settings, Dispatcher);
             _watcher.SaveFailed += OnSaveFailed;
-            _panel = new PanelWindow(_store, _settings, _watcher, _tray.Notify, OpenSettings);
+            _panel = new PanelWindow(_store, _settings, _watcher, _tray.Notify, OpenSettings, target => _screenText.Start(target));
+            _screenText = new ScreenText(_store, _messages.Handle, _tray.Notify);
+            _imageTexts = new ImageTexts(_store, _watcher, Dispatcher);
             _panel.Warm();
             _watcher.Warm();
 
@@ -119,6 +128,7 @@ namespace Koppe
             }
 
             AutoStart.Refresh();
+            _imageTexts.Begin();
             var purge = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromHours(1) };
             purge.Tick += (s, a) => Purge();
             purge.Start();
@@ -180,11 +190,12 @@ namespace Koppe
 
         private void OnMenu()
         {
-            switch (_tray.ShowMenu("開く", "設定", null, "終了"))
+            switch (_tray.ShowMenu("開く", "画面の文字をコピー", "設定", null, "終了"))
             {
                 case 1: _panel.OpenAtMouse(); break;
-                case 2: OpenSettings(); break;
-                case 4: Shutdown(); break;
+                case 2: _screenText.Start(IntPtr.Zero); break;
+                case 3: OpenSettings(); break;
+                case 5: Shutdown(); break;
             }
         }
 

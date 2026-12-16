@@ -14,12 +14,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies]
+        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies, read]
         os: [windows-latest]
         include:
           - suite: ''
             os: windows-11-arm
-    name: ${{ matrix.suite || 'win11' }}
+          - suite: read
+            name: read-ja
+            os: windows-11-arm
+    name: ${{ matrix.name || matrix.suite || 'win11' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     # 不具合を探すための検証なので、失敗しても知らせのメールは出さない。結果は各場面の記録で見る
@@ -34,6 +37,7 @@ jobs:
       - name: ビルド
         run: |
           dotnet build src/Koppe -c Release -o publish
+          if ($LASTEXITCODE) { exit 1 }
           dotnet build tests/Koppe.E2E -c Release -o e2e
 
       - name: Windows 11 の初期設定の画面などを閉じる
@@ -49,6 +53,12 @@ jobs:
           }
           if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
           exit 0
+
+      - name: 日本語の読み取りを入れる
+        if: matrix.name == 'read-ja'
+        run: |
+          foreach ($n in 'Language.Basic~~~ja-JP~0.0.1.0', 'Language.OCR~~~ja-JP~0.0.1.0') { Add-WindowsCapability -Online -Name $n | Out-Null }
+          'KOPPE_OCR_JA=1' >> $env:GITHUB_ENV
 
       - name: 相手のアプリを用意
         if: matrix.suite == 'apps'

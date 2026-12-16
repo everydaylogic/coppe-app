@@ -117,6 +117,22 @@ namespace Koppe.Core
             Append(OpPut, clip);
         }
 
+        /// <summary>まだ中の文字を読んでいない画像。新しいものから。</summary>
+        public Clip NextUnreadImage(Predicate<Clip> skip)
+        {
+            return _clips.Concat(_snippets).FirstOrDefault(c => c.Kind == ClipKind.Image && c.Text.Length == 0 && !skip(c));
+        }
+
+        /// <summary>画像の中から読み取った文字を、検索できるように覚える。</summary>
+        public void SetImageText(Clip clip, string text)
+        {
+            // 読んでいる間に消されたかもしれない
+            if (!_clips.Contains(clip) && !_snippets.Contains(clip)) return;
+            clip.Text = string.IsNullOrWhiteSpace(text) ? " " : ClipText.Head(text, MaxTextLength);
+            _staleRecords++;
+            Append(OpPut, clip);
+        }
+
         /// <summary>定型文を保存する。新しい Clip なら追加、既存なら上書き。</summary>
         public void SaveSnippet(Clip snippet)
         {

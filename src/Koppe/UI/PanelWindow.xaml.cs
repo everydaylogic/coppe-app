@@ -47,6 +47,7 @@ namespace Koppe.UI
         private readonly ClipboardWatcher _watcher;
         private readonly Action<string, string> _notify;
         private readonly Action _openSettings;
+        private readonly Action<IntPtr> _readScreen;
         private readonly HoldKeyboard _keys;
         private readonly DispatcherTimer _frontWatch, _searchTimer, _uncloak, _holdTimer;
         private int _framesDrawn;
@@ -81,7 +82,7 @@ namespace Koppe.UI
         private string _fillText;
 
         public PanelWindow(ClipStore store, Settings settings, ClipboardWatcher watcher,
-            Action<string, string> notify, Action openSettings)
+            Action<string, string> notify, Action openSettings, Action<IntPtr> readScreen)
         {
             InitializeComponent();
             _store = store;
@@ -89,6 +90,7 @@ namespace Koppe.UI
             _watcher = watcher;
             _notify = notify;
             _openSettings = openSettings;
+            _readScreen = readScreen;
             _watcher.Added += OnAdded;
 
             _keys = new HoldKeyboard(Dispatcher);
@@ -585,6 +587,11 @@ namespace Koppe.UI
             SearchHint.Inlines.Add(new Run("　　"));
             SearchHint.Inlines.Add(new Run("Space ") { FontWeight = hold ? FontWeights.Bold : FontWeights.Normal });
             SearchHint.Inlines.Add(new Run(_large ? "元の大きさ" : "大きく表示"));
+            if (hold && _settings.Key != 'S')
+            {
+                SearchHint.Inlines.Add(new Run("　　S ") { FontWeight = FontWeights.Bold });
+                SearchHint.Inlines.Add(new Run("画面の文字"));
+            }
             SetHint(PinButton, hold ? "P" : null, clip != null && clip.Pinned ? (hold ? "外す" : "ピンを外す") : "ピン");
             SetHint(EditButton, hold ? "E" : null, "編集");
             SetHint(OpenButton, hold ? "R" : null, "開く");
@@ -648,6 +655,7 @@ namespace Koppe.UI
             {
                 case Key2.Escape: case Key2.X: HidePanel(); break;
                 case Key2.C: PasteAndStay(); break;
+                case Key2.S: ReadScreen(); break;
                 case Key2.Enter: PasteSelected(); break;
                 case Key2.F: KeepOpen(); break;
                 case Key2.Space: ToggleLarge(); UpdateHints(); break;
@@ -672,12 +680,18 @@ namespace Koppe.UI
         private enum Key2
         {
             Enter = 0x0D, Escape = 0x1B, Space = 0x20, PageUp = 0x21, PageDown = 0x22, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E,
-            C = 'C', E = 'E', F = 'F', P = 'P', R = 'R', T = 'T', X = 'X',
+            C = 'C', E = 'E', F = 'F', P = 'P', R = 'R', S = 'S', T = 'T', X = 'X',
         }
 
         private void OnHoldReleased(int held)
         {
             if (_mode != Mode.Hold) return;
+            // koppe が少し固まっている間にパネルを押してから離すと、押したことより先に離したことが届く。押した方を先に済ませる
+            if (Native.PeekMessage(out _, _hwnd, Native.WM_LBUTTONDOWN, Native.WM_LBUTTONUP, 0))
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => OnHoldReleased(held)));
+                return;
+            }
             if (_justPasted) HidePanel();       // C で貼ったものを、もう一度貼らない
             else if (held < TapMilliseconds && !_usedKey) KeepOpen();
             else if (Selected != null) PasteSelected();
@@ -742,6 +756,7 @@ namespace Koppe.UI
                 case Key.P when ctrl: TogglePin(Selected); break;
                 case Key.E when ctrl: EditAndPaste(Selected); break;
                 case Key.R when ctrl: OpenUrl(Selected); break;
+                case Key.S when ctrl: ReadScreen(); break;
                 case Key.Delete when ctrl: DeleteQuick(Selected); break;
                 default: return;
             }
@@ -847,6 +862,16 @@ namespace Koppe.UI
             _openSettings();
         }
 
+        private void OnScreenButton(object sender, RoutedEventArgs e) => ReadScreen();
+
+        /// <summary>パネルを閉じて、画面の文字を囲んでもらう。</summary>
+        private void ReadScreen()
+        {
+            IntPtr target = _target;
+            HidePanel();
+            _readScreen(target);
+        }
+
         private void OnSearchPress(object sender, MouseButtonEventArgs e)
         {
             if (_mode != Mode.Hold) return;
@@ -891,6 +916,8 @@ namespace Koppe.UI
             if (HasBlanks(clip)) Add(CopyOnly ? "穴埋めせずにコピー" : "穴埋めせずに貼り付け", () => Paste(clip));
             if (CanEdit(clip)) Add(CopyOnly ? "編集してコピー" : "編集して貼り付け", () => EditAndPaste(clip));
             if (clip.Kind == ClipKind.Url) Add("ブラウザで開く", () => OpenUrl(clip));
+            if (clip.Kind == ClipKind.Image && !string.IsNullOrWhiteSpace(clip.Text))
+                Add("画像の中の文字を" + (CopyOnly ? "コピー" : "貼り付け"), () => Paste(_store.AddText(ClipText.IsUrl(clip.Text) ? ClipKind.Url : ClipKind.Text, clip.Text, DateTime.UtcNow)));
             menu.Items.Add(new Separator());
             if (clip.IsSnippet)
             {
@@ -1118,7 +1145,7 @@ namespace Koppe.UI
             BodyBox.Visibility = image ? Visibility.Collapsed : Visibility.Visible;
             BodyImage.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
             BodyImage.Source = image ? new ClipRow(clip, _store, 0).Thumb : null;
-            SetText(BodyBox, clip.Text);
+            SetText(BodyBox, image ? "" : clip.Text);
             EditView.Visibility = Visibility.Visible;
 
             ActivatePanel();

@@ -30,6 +30,10 @@
                         <Path Data="M2,4 L14,4 M2,8 L14,8 M2,12 L14,12 M5,2.5 L5,5.5 M11,6.5 L11,9.5 M6,10.5 L6,13.5" Width="16" Height="16"
                               Stroke="{StaticResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Button>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OnScreenButton" ToolTip="画面の文字をコピー" AutomationProperties.Name="画面の文字をコピー">
+                        <Path Data="M1,4.5 L1,1 L4.5,1 M11.5,1 L15,1 L15,4.5 M15,11.5 L15,15 L11.5,15 M4.5,15 L1,15 L1,11.5 M5,5 L11,5 M8,5 L8,11.5" Width="16" Height="16"
+                              Stroke="{StaticResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
                     <RadioButton x:Name="TabAll" Style="{StaticResource Chip}" GroupName="Filter" Tag="All" Checked="OnTab">すべて</RadioButton>
                     <RadioButton x:Name="TabImage" Style="{StaticResource Chip}" GroupName="Filter" Tag="Image" Checked="OnTab">画像</RadioButton>
                     <RadioButton x:Name="TabUrl" Style="{StaticResource Chip}" GroupName="Filter" Tag="Url" Checked="OnTab">URL</RadioButton>

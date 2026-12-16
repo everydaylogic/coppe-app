@@ -627,6 +627,63 @@ internal static class Tests
         Equal("壊れ", Try(slow, "password1"));
     }
 
+    public static void 画像の文字で探せて再起動しても残る(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip a = s.AddImage("a", 10, 10, s.EncryptImage(new byte[1]), s.EncryptImage(new byte[1]), T0);
+            Clip b = s.AddImage("b", 10, 10, s.EncryptImage(new byte[1]), s.EncryptImage(new byte[1]), T0.AddSeconds(1));
+            Equal(b, s.NextUnreadImage(c => false));
+            Equal(a, s.NextUnreadImage(c => c == b));
+            s.SetImageText(b, "会議室の予約");
+            s.SetImageText(a, "");
+            Equal(null, s.NextUnreadImage(c => false));
+            s.AddImage("b", 10, 10, null, null, T0.AddSeconds(2));
+            Equal(1, s.Find(ClipFilter.Image, "会議").Count);
+            s.Delete(a);
+            s.SetImageText(a, "消した後");
+        }
+        using (var s = new ClipStore(dir, Key))
+        {
+            Equal(1, s.Clips.Count);
+            Equal("会議室の予約", s.Find(ClipFilter.All, "予約").Single().Text);
+            Equal(null, s.NextUnreadImage(c => false));
+        }
+    }
+
+    public static void 読み取った文字を見た目どおりに並べる(string dir)
+    {
+        ReadLayout.Piece P(string text, double x, double y, double w, double h) => new ReadLayout.Piece { Text = text, X = x, Y = y, W = w, H = h };
+        Equal("番号2026-08を\r\nopen the file\r\n名前 田中", ReadLayout.Join(new[]
+        {
+            new[] { P("田", 300, 80, 20, 20), P("中", 322, 80, 20, 20) },
+            new[] { P("番", 0, 0, 20, 20), P("号", 22, 0, 20, 20), P("2026-08", 50, 3, 70, 16), P("を", 130, 0, 20, 20) },
+            new[] { P("open", 0, 40, 40, 16), P("the", 46, 40, 30, 16), P("file", 82, 40, 30, 16) },
+            new[] { P("名", 0, 82, 20, 20), P("前", 22, 82, 20, 20) },
+        }));
+        Equal("192.168", ReadLayout.Join(new[] { new[] { P("1", 0, 0, 3, 14), P("92", 7, 0, 14, 14), P(".", 23, 11, 2, 2), P("168", 29, 0, 20, 14) } }));
+        Equal("右の行\r\n左の行", ReadLayout.Join(new[]
+        {
+            new[] { P("左", 0, 0, 20, 20), P("の", 0, 22, 20, 20), P("行", 0, 44, 20, 20) },
+            new[] { P("右", 40, 0, 20, 20), P("の", 40, 22, 20, 20), P("行", 40, 44, 20, 20) },
+        }));
+        Equal("", ReadLayout.Join(new ReadLayout.Piece[0][]));
+    }
+
+    public static void 読み取りの決まった間違いを直す(string dir)
+    {
+        foreach (string pair in new[]
+        {
+            "use「.name@example.com=user.name@example.com", "typesc「ipt=typescript", "12′980円=12,980円", "2026ー1216ー0834=2026-1216-0834",
+            "example・com=example.com", "ありませんがあリました=ありませんがありました", "0X80070005=0x80070005", @"C:%Public%a.xlsx=C:\Public\a.xlsx",
+            "「キャンセル」を押す=「キャンセル」を押す", "「OK」と「Cancel」=「OK」と「Cancel」", "データ=データ", "100%の力=100%の力", "「途中まで=「途中まで",
+        })
+        {
+            string[] p = pair.Split('=');
+            Equal(p[1], ReadLayout.Tidy(p[0]));
+        }
+    }
+
     public static void 一万件でも検索が速い(string dir)
     {
         using (var s = new ClipStore(dir, Key))

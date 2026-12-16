@@ -29,6 +29,7 @@ internal static partial class Program
             case "ime": Ime(); break;
             case "look": Look(); break;
             case "extra": Extra(); break;
+            case "read": Read(); break;
             case "copies": StartKoppe(); Copies(200); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
@@ -1162,6 +1163,22 @@ internal static partial class Program
         Type("みかん"); Sleep(500);
         Report("押している間に検索欄をクリックしても、検索できる", "みかん", SearchText());
         for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
+        int opened = 0, pasted = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            Focus(); Ui(() => _box.Text = "");
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(700);
+            string slow = "遅いコピー" + i;
+            Ui(() => Clipboard.SetDataObject(new SlowData(slow), false));
+            Sleep(90);
+            Click(r.Left + 200, r.Top + 72); Up(ALT); Sleep(2500);
+            if (PanelVisible()) opened++;
+            if (Ui(() => _box.TextLength) > 0) pasted++;
+            for (int j = 0; j < 5 && PanelVisible(); j++) { Tap(ESC); Sleep(250); }
+            Copy("見積書" + i); Sleep(300);
+        }
+        Report("koppe が重い間に検索欄をクリックして離しても、貼り付けない", "6 0", opened + " " + pasted);
+        for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
 
         for (int i = 1; i <= 2; i++)
         {
@@ -1416,6 +1433,158 @@ internal static partial class Program
 
         Stay();
         Backups();
+    }
+
+    // ======== 文字の読み取り ========
+
+    private const string RegionTitle = "koppe 読み取る所を囲む";
+
+    /// <summary>from から to まで、左ボタンを押したまま動かす。</summary>
+    private static void Drag(Point from, Point to)
+    {
+        SetCursorPos(from.X, from.Y); Sleep(60);
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero); Sleep(60);
+        for (int i = 1; i <= 8; i++) { SetCursorPos(from.X + (to.X - from.X) * i / 8, from.Y + (to.Y - from.Y) * i / 8); Sleep(20); }
+    }
+
+    private static void Drop() { mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+
+    private static int Readers() => Process.GetProcessesByName("koppe").Count(p => p.Id != _koppe.Id);
+
+    /// <summary>クリップボードの文字が before から変わるのを待つ。</summary>
+    private static string WaitText(string before, int ms = 15000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < ms)
+        {
+            string now = null;
+            try { now = Ui(() => Clipboard.GetText()); } catch (Exception) { }
+            if (!string.IsNullOrEmpty(now) && now != before) { Console.WriteLine("      読み取りまで " + sw.ElapsedMilliseconds + "ms"); return now; }
+            Sleep(30);
+        }
+        return before;
+    }
+
+    private static void CopyPicture(string text)
+    {
+        Ui(() =>
+        {
+            using (var b = new Bitmap(700, 120))
+            using (Graphics g = Graphics.FromImage(b))
+            using (var font = new Font("Yu Gothic UI", 20, GraphicsUnit.Pixel))
+            {
+                g.Clear(Color.White);
+                g.DrawString(text, font, Brushes.Black, 30, 40);
+                Clipboard.SetDataObject(b, true, 10, 50);
+            }
+        });
+        Sleep(400);
+    }
+
+    private static void Read()
+    {
+        // 日本語の読み取りが入っていない検証機では、英語だけ確かめる
+        bool japanese = Environment.GetEnvironmentVariable("KOPPE_OCR_JA") == "1";
+        string words = japanese ? "お知らせは画面から選べません" : "This message cannot be selected";
+        StartKoppe();
+        CloseAll();
+        Copy("前からあるもの");
+        Rectangle box = Ui(() => _box.RectangleToScreen(_box.ClientRectangle));
+        Point from = new Point(box.Left + 1, box.Top + 1), to = new Point(box.Left + 420, box.Top + 44);
+
+        Try("画面の文字", () =>
+        {
+            void OpenRegion()
+            {
+                HoldOpen(); Tap('S'); Sleep(100); Up(ALT);
+                if (WaitWindow(RegionTitle) == IntPtr.Zero) throw new Exception("囲む画面が出ない");
+                Sleep(500);
+            }
+            string Squeeze(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
+
+            Focus(); Ui(() => { _box.Text = words + "\r\n\r\n\r\n"; _box.Select(_box.TextLength, 0); });   // 点滅するカーソルを文字から離す
+            HoldOpen(); Shot("read-hint"); Tap('X'); Up(ALT); Sleep(300);
+            OpenRegion(); Shot("read-open");
+            Drag(from, to); Sleep(150); Shot("read-drag");
+            Drop();
+            string got = WaitText("前からあるもの");
+            got = Squeeze(got) == "" ? "" : got;
+            Console.WriteLine("      読み取り: " + got);
+            // 読み間違いは1文字まで許す。端の文字が抜けていないこと
+            string want = Squeeze(words), have = Squeeze(got);
+            Report("囲んだ所の文字がクリップボードに入る", true, have.Length == want.Length && have.Zip(want, (a, b) => a == b ? 0 : 1).Sum() <= 1);
+            Sleep(700); Shot("read-done");
+            Report("囲んだ後は、元のアプリに戻る", "貼り付け先", Title());
+            Report("読み取った文字が履歴の先頭に入る", got, Top());
+            Report("読み取り用のプロセスが残らない", 0, Readers());
+            Check("読み取ったものを、そのまま貼り付けられる", got, () => { HoldOpen(); Up(ALT); });
+
+            Focus(); Ui(() => _box.Text = "");
+            OpenRegion(); Tap(ESC); Sleep(1200);
+            Report("Escでやめると、何も変わらない", got + " False 0 貼り付け先", Ui(() => Clipboard.GetText()) + " " + (FindWindow(null, RegionTitle) != IntPtr.Zero) + " " + Readers() + " " + Title());
+            OpenRegion(); Drag(from, new Point(from.X + 2, from.Y + 2)); Drop(); Sleep(400);
+            Report("押しただけなら、囲み直せるように待つ", true, FindWindow(null, RegionTitle) != IntPtr.Zero);
+            Drag(to, from); Drop(); Sleep(2500);
+            Report("文字のない所を囲んでも、クリップボードは変わらない", got + " 0", Ui(() => Clipboard.GetText()) + " " + Readers());
+            Report("キーが残らない", "", StuckKeys());
+
+            OpenTap(); Sleep(400); Shot("read-button"); Invoke("画面の文字をコピー");
+            Report("ボタンからも囲む画面が出る", true, WaitWindow(RegionTitle) != IntPtr.Zero);
+            Sleep(300); Tap(ESC); Sleep(500);
+        });
+
+        Try("画像の中の文字", () =>
+        {
+            string text = japanese ? "来週の懇親会は駅前の店です" : "Meeting room reserved Friday";
+            string query = japanese ? "懇親会" : "reserved";
+            CopyPicture(text); Copy("画像の後");
+            Clip image = null;
+            for (int i = 0; i < 100 && (image == null || image.Text.Length == 0); i++) { Sleep(200); image = Stored().FirstOrDefault(c => c.Kind == ClipKind.Image); }
+            Console.WriteLine("      画像の文字: " + image?.Text);
+            Report("コピーした画像の文字を、裏で読み取る", true, image != null && image.Text.Contains(query));
+            OpenTap(); Ui(() => { }); SetSearch(query); Sleep(700); Shot("read-search");
+            string texts = PanelTexts();
+            Report("画像の中の文字で探せる", true, texts.Contains("画像") && texts.Contains(query) && !texts.Contains("画像の後"));
+            CloseAll();
+
+            // とても縦に長い画像（ページ全体を写したものなど）の、一番下
+            Ui(() =>
+            {
+                using (var b = new Bitmap(900, 11000))
+                using (Graphics g = Graphics.FromImage(b))
+                using (var font = new Font("Yu Gothic UI", 20, GraphicsUnit.Pixel))
+                {
+                    g.Clear(Color.White);
+                    for (int y = 40; y < 10900; y += 60) g.DrawString("line " + y, font, Brushes.Black, 30, y);
+                    g.DrawString("Finally bottom", font, Brushes.Black, 300, 10900);
+                    Clipboard.SetDataObject(b, true, 10, 50);
+                }
+            });
+            Clip tall = null;
+            for (int i = 0; i < 150 && (tall == null || tall.Text.Length == 0); i++) { Sleep(200); tall = Stored().FirstOrDefault(c => c.Height == 11000); }
+            Report("縦に長い画像も、下まで読む", true, tall != null && tall.Text.Contains("bottom"));
+
+            // 起動していない間に入っていた画像（前の版で記録したものなど）も読む
+            CopyImage(); Sleep(300);
+            CopyPicture(japanese ? "領収書の控え" : "Receipt copy"); Sleep(200);
+            _koppe.Kill(); _koppe.WaitForExit(); Sleep(500);
+            Report("koppeが急に終わっても、読み取り用のプロセスは残らない", 0, Process.GetProcessesByName("koppe").Length);
+            StartKoppe(); Sleep(18000);
+            List<Clip> images = Stored().Where(c => c.Kind == ClipKind.Image).ToList();
+            Console.WriteLine("      画像 " + string.Join(" / ", images.Select(c => "「" + c.Text + "」")));
+            Report("前からある画像も、起動した後に読む", "4 0", images.Count + " " + images.Count(c => c.Text.Length == 0));
+            Report("読み終わったら、読み取り用のプロセスは閉じる", 0, Readers());
+            _koppe.Refresh();
+            Console.WriteLine("      読み取りの後のメモリ 専有 " + _koppe.PrivateMemorySize64 / 1048576 + "MB");
+            Report("読み取りの後も、常駐しているメモリは増えない", true, _koppe.PrivateMemorySize64 / 1048576 < 200);
+        });
+    }
+
+    private static void SetSearch(string text)
+    {
+        var box = Find("検索", ControlType.Edit);
+        ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
     }
 
     private static void HoldOpen()

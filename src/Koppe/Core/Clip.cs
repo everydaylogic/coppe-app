@@ -19,7 +19,7 @@ namespace Koppe.Core
         public Guid Id { get; set; } = Guid.NewGuid();
         public ClipKind Kind { get; set; }
 
-        /// <summary>本文。ファイルの場合は改行区切りのパス、画像の場合は空。</summary>
+        /// <summary>本文。ファイルの場合は改行区切りのパス。画像の場合は中から読み取った文字で、まだ読んでいなければ空、何もなければ空白1つ。</summary>
         public string Text { get; set; } = "";
 
         /// <summary>同じ内容のコピーをまとめるための値。</summary>
