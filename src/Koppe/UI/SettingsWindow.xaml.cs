@@ -132,7 +132,7 @@ namespace Koppe.UI
         private void OnClear(object sender, RoutedEventArgs e)
         {
             MessageBoxResult answer = MessageBox.Show(this,
-                "コピーの履歴をすべて消します。元には戻せません。\nピン留めと定型文は残ります。",
+                "コピーの履歴をすべて消します。元には戻せません。\nピン留めと、登録したものは残ります。",
                 "履歴をすべて消す", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
             if (answer != MessageBoxResult.OK) return;
             int count = _store.ClearHistory();

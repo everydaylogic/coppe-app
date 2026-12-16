@@ -18,7 +18,7 @@ using Koppe.Windows;
 
 namespace Koppe.UI
 {
-    /// <summary>履歴と定型文のパネル。</summary>
+    /// <summary>履歴と登録したもののパネル。</summary>
     internal partial class PanelWindow : Window
     {
         private enum Mode
@@ -27,26 +27,23 @@ namespace Koppe.UI
             Hold,       // Alt を押している間。元のアプリが前面のまま
             Open,       // パネルが前面。検索やマウスで選ぶ
             Edit,
-            Fill,       // 定型文の穴埋め
+            Fill,       // 登録したものの穴埋め
         }
 
         /// <summary>これより短く押して離したら、貼り付けずにパネルを開いたままにする。</summary>
         private const int TapMilliseconds = 400;
 
         /// <summary>これより長い文字は、編集画面が重くなるので編集させない。</summary>
-        private const int MaxEditLength = 100000;
+        internal const int MaxEditLength = 100000;
 
         /// <summary>穴がこれより多い文は、穴埋めのつもりで書かれたものではないとみなす。</summary>
         private const int MaxBlanks = 20;
-
-        /// <summary>大きく表示するのは、この長さまで。全部並べると重くなる。</summary>
-        private const int MaxLargeLength = 10000;
 
         private readonly ClipStore _store;
         private readonly Settings _settings;
         private readonly ClipboardWatcher _watcher;
         private readonly Action<string, string> _notify;
-        private readonly Action _openSettings;
+        private readonly Action _openSettings, _saveSettings;
         private readonly Action<IntPtr> _readScreen;
         private readonly HoldKeyboard _keys;
         private readonly DispatcherTimer _frontWatch, _searchTimer, _uncloak, _holdTimer;
@@ -63,9 +60,8 @@ namespace Koppe.UI
         private Task _pasting = Task.CompletedTask;
         private Box _at;
         private Anchor _atKind;
-        private bool _large, _dragged, _easy;
+        private bool _large, _dragged, _easy, _easyBig;
         private DataTemplate _normalRow;
-        private Clip _largeClip;
         private int _frontTries;
         private int _openedTick, _lostFocusTick, _viewTick;
         private bool _dialogOpen, _wasFront;
@@ -83,7 +79,7 @@ namespace Koppe.UI
         private string _fillText;
 
         public PanelWindow(ClipStore store, Settings settings, ClipboardWatcher watcher,
-            Action<string, string> notify, Action openSettings, Action<IntPtr> readScreen)
+            Action<string, string> notify, Action openSettings, Action saveSettings, Action<IntPtr> readScreen)
         {
             InitializeComponent();
             _store = store;
@@ -91,6 +87,7 @@ namespace Koppe.UI
             _watcher = watcher;
             _notify = notify;
             _openSettings = openSettings;
+            _saveSettings = saveSettings;
             _readScreen = readScreen;
             _watcher.Added += OnAdded;
 
@@ -146,6 +143,10 @@ namespace Koppe.UI
                 SearchLater();
             });
             PreviewKeyDown += OnPreviewKeyDown;
+            ShowExample(TitleBox, TitleExample);
+            ShowExample(FolderBox, FolderExample);
+            ShowExample(EasyNameBox, EasyNameExample);
+            ShowExample(EasyBodyBox, EasyBodyExample);
             PreviewKeyUp += (s, e) => { if (IsAltKey(e)) e.Handled = true; };
         }
 
@@ -254,7 +255,8 @@ namespace Koppe.UI
         {
             SetActivatable(false);
             EditView.Visibility = FillView.Visibility = Visibility.Collapsed;
-            ShowLargeColumn(false);
+            CloseEasyViews();
+            SetLarge(false);
             ApplyEasy();
             _dragged = false;
             _at = at;
@@ -276,21 +278,32 @@ namespace Koppe.UI
         /// <summary>設定に合わせて、いつもの画面とかんたんモードの画面を切り替える。</summary>
         private void ApplyEasy()
         {
+            bool big = _settings.Easy && _settings.EasyLarge;
+            if (big != _easyBig)
+            {
+                _easyBig = big;
+                Root.LayoutTransform = big ? new ScaleTransform(Placement.EasyLargeScale, Placement.EasyLargeScale) : Transform.Identity;
+                TextOptions.SetTextFormattingMode(this, big ? TextFormattingMode.Ideal : TextFormattingMode.Display);
+            }
             if (_easy == _settings.Easy) return;
             _easy = _settings.Easy;
-            if (_normalRow == null) _normalRow = Items.ItemTemplate;
             Visibility easy = _easy ? Visibility.Visible : Visibility.Collapsed, normal = _easy ? Visibility.Collapsed : Visibility.Visible;
             EasyTop.Visibility = EasyBottom.Visibility = easy;
             TabRow.Visibility = SearchRow.Visibility = HintRow.Visibility = normal;
             ListView.Focusable = _easy;
-            Items.ItemsSource = null;
-            Items.ItemTemplate = _easy ? (DataTemplate)FindResource("EasyRow") : _normalRow;
+            ApplyRow();
             EmptyText.FontSize = _easy ? 20 : FontSize;
             EmptyText.LineHeight = _easy ? 34 : 24;
             FillView.LayoutTransform = _easy ? new ScaleTransform(1.25, 1.25) : Transform.Identity;
         }
 
-        private PanelSize CurrentSize => _large ? PanelSize.Large : _easy ? PanelSize.Easy : PanelSize.Normal;
+        private void ApplyRow()
+        {
+            if (_normalRow == null) _normalRow = Items.ItemTemplate;
+            Items.ItemTemplate = _easy ? (DataTemplate)FindResource("EasyRow") : _large ? (DataTemplate)FindResource("LargeRow") : _normalRow;
+        }
+
+        private PanelSize CurrentSize => _easyBig ? PanelSize.EasyLarge : _easy ? PanelSize.Easy : _large ? PanelSize.Large : PanelSize.Normal;
 
         /// <summary>一覧に戻ったときに、キーを受け取る所。</summary>
         private FrameworkElement ListFocus => _easy ? (FrameworkElement)ListView : SearchBox;
@@ -397,7 +410,7 @@ namespace Koppe.UI
             SetText(BodyBox, "");
             BodyImage.Source = null;
             ClearFill();
-            ClearLarge();
+            CloseEasyViews();
             Items.ItemsSource = null;   // 画像などを手放す
             _rows = new List<ClipRow>();
         }
@@ -441,9 +454,9 @@ namespace Koppe.UI
 
             if (_rows.Count == 0)
             {
-                EmptyText.Text = _easy ? (snippets ? "よく使う文は、まだありません。" : "まだ何もありません。\nコピーすると、ここに並びます。")
+                EmptyText.Text = _easy ? (snippets ? "まだ何もありません。\n住所やあいさつなど、よく使うものを登録できます。" : "まだ何もありません。\nコピーすると、ここに並びます。")
                     : query.Trim().Length > 0 ? "見つかりませんでした"
-                    : snippets ? "よく使う文や画像を登録しておけます。\n右上の「追加」から登録できます。"
+                    : snippets ? "住所やあいさつなど、よく使うものを登録できます。\n右上の「追加」から始めます。"
                     : filter == ClipFilter.All ? "まだ何もありません。\nコピーすると、ここに並びます。\n\n" + _settings.HoldText + " で、いつでも開けます。"
                     : "まだありません";
                 EmptyText.Visibility = Visibility.Visible;
@@ -462,14 +475,19 @@ namespace Koppe.UI
 
         // ---- 大きく表示 ----
 
-        /// <summary>選んでいるものの全文や画像を、一覧の右に出す。もう一度呼ぶと戻す。</summary>
+        /// <summary>一覧のまま広げて、それぞれの続きや画像を見せる。もう一度呼ぶと戻す。</summary>
         private void ToggleLarge()
         {
             if ((_mode != Mode.Hold && _mode != Mode.Open) || _easy) return;
             if (!_large && Selected == null) return;
-            ShowLargeColumn(!_large);
-            UpdateLarge();
+            SetLarge(!_large);
+            PlaceAgain();
+            Select(Items.SelectedIndex);
+        }
 
+        /// <summary>大きさが変わったときに、今の場所に合わせて出し直す。</summary>
+        private void PlaceAgain()
+        {
             Native.GetWindowRect(_hwnd, out Native.RECT now);
             var current = new Box(now.Left, now.Top, now.Right, now.Bottom);
             Box area = ForegroundWindow.WorkArea(_dragged ? current : _at, out double scale);
@@ -482,53 +500,11 @@ namespace Koppe.UI
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
         }
 
-        private void ShowLargeColumn(bool large)
+        private void SetLarge(bool large)
         {
+            if (_large == large) return;
             _large = large;
-            ListColumn.Width = large ? new GridLength(Placement.Width) : new GridLength(1, GridUnitType.Star);
-            LargeColumn.Width = large ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            LargeView.Visibility = large ? Visibility.Visible : Visibility.Collapsed;
-            if (!large) ClearLarge();
-        }
-
-        private void ClearLarge()
-        {
-            _largeClip = null;
-            LargeText.Text = LargeInfo.Text = "";
-            LargeImage.Source = null;
-        }
-
-        private async void UpdateLarge()
-        {
-            Clip clip = Selected;
-            if (!_large || clip == _largeClip) return;
-            ClearLarge();
-            _largeClip = clip;
-            if (clip == null) return;
-
-            LargeScroll.ScrollToTop();
-            if (clip.Kind != ClipKind.Image)
-            {
-                LargeText.Text = ClipText.Head(clip.Text, MaxLargeLength);
-                int lines = clip.Text.Count(c => c == '\n') + 1;
-                LargeInfo.Text = clip.Kind == ClipKind.Files ? clip.FilePaths.Length + "個"
-                    : clip.Text.Length.ToString("N0") + "文字　" + lines.ToString("N0") + "行"
-                        + (clip.Text.Length > MaxLargeLength ? "　（長いので、はじめの" + MaxLargeLength.ToString("N0") + "文字だけ）" : "");
-                return;
-            }
-            LargeInfo.Text = clip.Width + " × " + clip.Height;
-            try
-            {
-                // 大きな画像は読むのに時間がかかるので、画面を止めない。その間に別のものを選んだら捨てる。
-                ImageSource image = await Task.Run(() => (ImageSource)ImageTools.Preview(_store.ReadImage(clip), 1600));
-                if (_largeClip == clip) LargeImage.Source = image;
-            }
-            catch (Exception e)
-            {
-                Log.Write(e);
-                if (_largeClip == clip) LargeInfo.Text = "画像を読めませんでした";
-            }
-            ImageTools.ReleaseMemoryLater();
+            ApplyRow();
         }
 
         private static readonly char[] HalfTyped = Enumerable.Range(0, 26)
@@ -547,6 +523,8 @@ namespace Koppe.UI
             _justPasted = false;
             Items.SelectedIndex = index;
             Items.ScrollIntoView(_rows[index]);
+            // 大きく表示しているときは、選んだ行が高くなる。高くなった後で、もう一度見える所に出す
+            if (_large) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (Items.SelectedItem != null) Items.ScrollIntoView(Items.SelectedItem); }));
             UpdateHints();
         }
 
@@ -603,6 +581,7 @@ namespace Koppe.UI
             // 「離すと貼り付け」も、離すと本当に貼り付くようになってから出る。
             if (_easy)
             {
+                EasyAdd.Visibility = _filter == ClipFilter.Snippets ? Visibility.Visible : Visibility.Collapsed;
                 EasyTitle.Text = CopyOnly ? "コピーしたいものを押してください" : "貼りたいものを押してください";
                 return;
             }
@@ -641,7 +620,6 @@ namespace Koppe.UI
                 : hold && _justPasted ? "離すと閉じる"
                 : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
                 : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
-            UpdateLarge();
         }
 
         private static void SetHint(FrameworkElement element, string key, string label)
@@ -755,6 +733,7 @@ namespace Koppe.UI
             if (e.Key == Key.ImeProcessed) return;      // 日本語の変換中
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
 
+            if (OnEasyKey(e, ctrl)) return;
             if (_mode == Mode.Edit)
             {
                 if (e.Key == Key.Escape) CancelEdit();
@@ -879,13 +858,23 @@ namespace Koppe.UI
 
         private void OnItemPress(object sender, MouseButtonEventArgs e)
         {
+            if (IsInButton(e.OriginalSource)) return;
             e.Handled = true;
             // ボタンをダブルクリックしたとき、2回目が切り替わった後の一覧に当たって貼り付くのを防ぐ
             _pressedRow = unchecked(Environment.TickCount - _viewTick) < 300 ? null : ((ListBoxItem)sender).DataContext;
         }
 
+        /// <summary>かんたんモードの、行の中の「直す」。</summary>
+        private static bool IsInButton(object source)
+        {
+            for (var d = source as DependencyObject; d != null && !(d is ListBoxItem); d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                if (d is Button) return true;
+            return false;
+        }
+
         private void OnItemClick(object sender, MouseButtonEventArgs e)
         {
+            if (IsInButton(e.OriginalSource)) return;
             e.Handled = true;
             object row = ((ListBoxItem)sender).DataContext;
             bool pressed = row == _pressedRow;
@@ -970,12 +959,12 @@ namespace Koppe.UI
             menu.Items.Add(new Separator());
             if (clip.IsSnippet)
             {
-                if (clip.Text.Length <= MaxEditLength) Add("登録内容を変える", () => EditSnippet(clip, "定型文の登録内容"));
+                if (clip.Text.Length <= MaxEditLength) Add("登録内容を変える", () => EditSnippet(clip, "登録したものを直す"));
             }
             else
             {
                 Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => TogglePin(clip));
-                if (clip.Kind == ClipKind.Image || CanEdit(clip)) Add("定型文に追加", () => EditSnippet(_store.ToSnippet(clip), "定型文に追加"));
+                if (clip.Kind == ClipKind.Image || CanEdit(clip)) Add("登録する", () => EditSnippet(_store.ToSnippet(clip), "登録する"));
             }
             Add(_large ? "元の大きさに戻す" : "大きく表示", () => { ToggleLarge(); UpdateHints(); });
             Add("削除", () => DeleteAsked(clip));
@@ -1105,13 +1094,13 @@ namespace Koppe.UI
             Reload(_filter, clip);
         }
 
-        /// <summary>キーでの削除。ピン留めと定型文は、押し間違いで消えないよう右クリックからだけ消せる。</summary>
+        /// <summary>キーでの削除。ピン留めと登録したものは、押し間違いで消えないよう右クリックからだけ消せる。</summary>
         private void DeleteQuick(Clip clip)
         {
             if (clip != null && !clip.Pinned && !clip.IsSnippet) Delete(clip);
         }
 
-        /// <summary>メニューからの削除。残すつもりで入れたもの（ピン留めと定型文）は、念のため確かめる。</summary>
+        /// <summary>メニューからの削除。残すつもりで入れたもの（ピン留めと登録したもの）は、念のため確かめる。</summary>
         private void DeleteAsked(Clip clip)
         {
             if (clip.Pinned || clip.IsSnippet)
@@ -1120,7 +1109,7 @@ namespace Koppe.UI
                 MessageBoxResult answer;
                 try
                 {
-                    answer = MessageBox.Show(this, (clip.IsSnippet ? "この定型文" : "ピン留めしたこの1件") + "を削除しますか？\n元には戻せません。",
+                    answer = MessageBox.Show(this, (clip.IsSnippet ? "登録したこの1件" : "ピン留めしたこの1件") + "を削除しますか？\n元には戻せません。",
                         "削除", MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.Cancel);
                 }
                 finally { _dialogOpen = false; }
@@ -1166,7 +1155,7 @@ namespace Koppe.UI
 
         private void OnAddSnippet(object sender, RoutedEventArgs e)
         {
-            EditSnippet(new Clip { Folder = _folder ?? "", IsSnippet = true }, "定型文に追加");
+            EditSnippet(new Clip { Folder = _folder ?? "", IsSnippet = true }, "登録する");
         }
 
         private void EditSnippet(Clip clip, string title)
@@ -1201,6 +1190,16 @@ namespace Koppe.UI
             FocusField(image ? TitleBox : BodyBox);
             FollowIme();
             BodyBox.CaretIndex = BodyBox.Text.Length;
+        }
+
+        /// <summary>欄が空の間だけ、例を薄く出す。書き始めるときは消す。</summary>
+        private static void ShowExample(Control field, TextBlock example)
+        {
+            void Update() => example.Visibility = (field is ComboBox combo ? combo.Text : ((TextBox)field).Text).Length == 0 && !field.IsKeyboardFocusWithin
+                ? Visibility.Visible : Visibility.Collapsed;
+            field.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((s, e) => Update()));
+            field.IsKeyboardFocusWithinChanged += (s, e) => Update();
+            field.IsVisibleChanged += (s, e) => Update();
         }
 
         /// <summary>前に編集した内容が Ctrl+Z で出てこないよう、取り消しの記録も消して入れ替える。</summary>
@@ -1267,8 +1266,8 @@ namespace Koppe.UI
         {
             if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
             _editing = null;
-            _largeClip = null;      // 登録内容を変えたかもしれないので、出し直す
             ClearFill();
+            CloseEasyViews();
             EditView.Visibility = FillView.Visibility = Visibility.Collapsed;
             _mode = Mode.Open;
             _viewTick = Environment.TickCount;
@@ -1291,12 +1290,13 @@ namespace Koppe.UI
             BodyBox.Select(start + 2, name.Length);
         }
 
-        // ---- 定型文の穴埋め ----
+        // ---- 穴埋め ----
 
         /// <summary>編集や穴埋めの途中。ほかのウィンドウを見に行っても閉じない。</summary>
         private bool Writing => _mode == Mode.Edit || _mode == Mode.Fill;
 
-        private IEnumerable<TextBox> FillBoxes => FillFields.Children.OfType<TextBox>();
+        private readonly List<TextBox> _fillBoxes = new List<TextBox>();
+        private readonly List<Run> _fillCopies = new List<Run>();
 
         private void StartFill(string text, string title)
         {
@@ -1308,43 +1308,79 @@ namespace Koppe.UI
             _fillText = text;
             FillTitle.Text = title.Length > 0 ? title : "穴埋めして" + (CopyOnly ? "コピー" : "貼り付け");
             FillOk.Content = CopyOnly ? "コピー" : "貼り付け";
-            foreach (string name in Blanks.Names(text))
-            {
-                FillFields.Children.Add(new TextBlock { Text = name, Style = (Style)FindResource("Label") });
-                var box = new TextBox { Tag = name, Text = Blanks.Default(name, DateTime.Now), Style = (Style)FindResource("Field"), Margin = new Thickness(0, 0, 0, 12) };
-                AutomationProperties.SetName(box, name);
-                box.TextChanged += (s, e) => UpdateFill();
-                box.GotKeyboardFocus += (s, e) => { box.SelectAll(); UpdateFill(); };
-                FillFields.Children.Add(box);
-            }
+            WriteFill();
             FillView.Visibility = Visibility.Visible;
             UpdateFill();
 
             ActivatePanel();
-            FocusField(FillBoxes.FirstOrDefault(b => b.Text.Length == 0) ?? FillBoxes.First());
+            FocusField(_fillBoxes.FirstOrDefault(b => b.Text.Length == 0) ?? _fillBoxes.First());
             FollowIme();
         }
 
-        /// <summary>仕上がりを見せる。入れた所は色を付け、まだの所は穴の名前を薄く出す。</summary>
+        /// <summary>文をそのまま並べ、穴の所だけ入力欄にする。同じ名前の穴の2つ目からは、入れたものを写す。</summary>
+        private void WriteFill()
+        {
+            FillBody.Inlines.Clear();
+            foreach (Blanks.Part part in Blanks.Split(_fillText))
+            {
+                if (part.Name == null) { FillBody.Inlines.Add(new Run(part.Text)); continue; }
+                // 欄の左は、余白ではなく空白で空ける。折り返して行の始まりに来たときは消えるので、上下の行と左端がそろう
+                string before = (FillBody.Inlines.LastInline as Run)?.Text;
+                if (before == null ? FillBody.Inlines.Count > 0 : !before.EndsWith("\n")) FillBody.Inlines.Add(new Run(" "));
+                if (_fillBoxes.Any(b => (string)b.Tag == part.Name))
+                {
+                    var copy = new Run { Tag = part.Name };
+                    _fillCopies.Add(copy);
+                    FillBody.Inlines.Add(copy);
+                }
+                else FillBody.Inlines.Add(new InlineUIContainer(MakeBlank(part.Name)) { BaselineAlignment = BaselineAlignment.Center });
+                FillBody.Inlines.Add(new Run(" ") { FontSize = 8 });
+            }
+        }
+
+        private Grid MakeBlank(string name)
+        {
+            var hint = new TextBlock { Text = name, Style = (Style)FindResource("Example"), FontSize = 16 };
+            var box = new TextBox
+            {
+                Tag = name, Text = Blanks.Default(name, DateTime.Now), Style = (Style)FindResource("Field"), FontSize = 16,
+                Padding = new Thickness(8, 3, 8, 3), MaxWidth = 330,
+            };
+            AutomationProperties.SetName(box, name);
+            void Show()
+            {
+                bool empty = box.Text.Length == 0;
+                hint.Visibility = empty ? Visibility.Visible : Visibility.Hidden;     // 幅は名前の分だけ取っておく
+                box.Background = empty ? Brushes.White : (Brush)FindResource("Pick");
+            }
+            Show();
+            box.TextChanged += (s, e) => { Show(); UpdateFill(); };
+            box.LostKeyboardFocus += (s, e) => Show();
+            box.GotKeyboardFocus += (s, e) => { box.SelectAll(); UpdateFill(); };
+            // 日本語を変換している間も、穴の名前が重ならないようにする
+            TextCompositionManager.AddPreviewTextInputStartHandler(box, (s, e) => hint.Visibility = Visibility.Hidden);
+            _fillBoxes.Add(box);
+            var both = new Grid { Margin = new Thickness(0, 6, 0, 0), MinWidth = 64 };     // 上だけ空けて、まわりの文字と高さをそろえる
+            both.Children.Add(box);
+            both.Children.Add(hint);
+            return both;
+        }
+
+        /// <summary>写しの所を、入れたものに合わせる。</summary>
         private void UpdateFill()
         {
             if (_fillText == null) return;
-            FillPreview.Inlines.Clear();
-            Run now = null;
-            foreach (Blanks.Part part in Blanks.Split(_fillText))
+            foreach (Run copy in _fillCopies)
             {
-                if (part.Name == null) { FillPreview.Inlines.Add(new Run(part.Text)); continue; }
-                TextBox box = FillBoxes.First(b => (string)b.Tag == part.Name);
-                var run = new Run(box.Text.Length > 0 ? box.Text : part.Name) { Background = box.Text.Length > 0 ? (Brush)FindResource("Pick") : Brushes.White };
-                if (box.Text.Length == 0) run.Foreground = (Brush)FindResource("Sub");
-                FillPreview.Inlines.Add(run);
-                if (now == null && box.IsKeyboardFocused) now = run;
+                string text = _fillBoxes.First(b => b.Tag.Equals(copy.Tag)).Text;
+                copy.Text = text.Length > 0 ? text : (string)copy.Tag;
+                copy.Background = text.Length > 0 ? (Brush)FindResource("Pick") : Brushes.White;
+                copy.Foreground = (Brush)FindResource(text.Length > 0 ? "Ink" : "Sub");
             }
             FillHint.Text = LaterBlank() != null ? "Enterで次へ" : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
-            if (now != null) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(now.BringIntoView));
         }
 
-        private TextBox LaterBlank() => FillBoxes.SkipWhile(b => !b.IsKeyboardFocused).Skip(1).FirstOrDefault(b => b.Text.Length == 0);
+        private TextBox LaterBlank() => _fillBoxes.SkipWhile(b => !b.IsKeyboardFocused).Skip(1).FirstOrDefault(b => b.Text.Length == 0);
 
         /// <summary>まだ空の次の欄へ進む。なければ貼り付ける。空のままにしたい欄は、もう一度 Enter で飛ばせる。</summary>
         private void NextBlank()
@@ -1356,9 +1392,9 @@ namespace Koppe.UI
 
         private void FinishFill()
         {
-            string text = Blanks.Fill(_fillText, name => FillBoxes.First(b => (string)b.Tag == name).Text);
+            string text = Blanks.Fill(_fillText, name => _fillBoxes.First(b => (string)b.Tag == name).Text);
             if (string.IsNullOrWhiteSpace(text)) return;
-            // 定型文はそのまま残し、仕上がったものを履歴に入れる
+            // 登録したものはそのまま残し、仕上がったものを履歴に入れる
             Paste(_store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow));
         }
 
@@ -1374,8 +1410,9 @@ namespace Koppe.UI
         private void ClearFill()
         {
             _fillText = null;
-            FillFields.Children.Clear();
-            FillPreview.Inlines.Clear();
+            _fillBoxes.Clear();
+            _fillCopies.Clear();
+            FillBody.Inlines.Clear();
         }
     }
 }

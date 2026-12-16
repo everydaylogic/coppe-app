@@ -1310,7 +1310,7 @@ internal static partial class Program
 
         Try("穴埋め", () =>
         {
-            Check("「穴を入れる」で作った定型文に、名前を入れて貼れる", "田中さま　お世話になっております。", () =>
+            Check("「穴を入れる」で作った登録したものに、名前を入れて貼れる", "田中さま　お世話になっております。", () =>
             {
                 OpenTap();
                 Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
@@ -1326,7 +1326,7 @@ internal static partial class Program
                 Shot("fill");
                 Tap(ENTER);
             });
-            Report("仕上がったものが履歴に入り、定型文は元のまま", "田中さま　お世話になっております。 / {{宛名}}さま　お世話になっております。",
+            Report("仕上がったものが履歴に入り、登録したものは元のまま", "田中さま　お世話になっております。 / {{宛名}}さま　お世話になっております。",
                 Top() + " / " + Stored().First(c => c.IsSnippet).Text);
 
             OpenTap();
@@ -1367,7 +1367,7 @@ internal static partial class Program
                 Shot("fill-menu");
                 Tap(DOWN); Tap(DOWN); Tap(ENTER);
             });
-            Check("穴のある定型文を編集して貼ると、直した後で穴埋めになる", "鈴木さま　お世話になっております。追伸", () =>
+            Check("穴のある登録したものを編集して貼ると、直した後で穴埋めになる", "鈴木さま　お世話になっております。追伸", () =>
             {
                 OpenTap();
                 Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
@@ -1397,13 +1397,17 @@ internal static partial class Program
             OpenTap();
             Size small = PanelSize();
             Tap(0x20); Sleep(500);
-            Report("開いたままでSpaceを押すと広がり、もう一度で戻る", "True True " + small, (PanelSize().Width > small.Width * 1.8) + " " + PanelTexts().Contains("3文字") + " " + new Func<Size>(() =>
+            Report("開いたままでSpaceを押すと広がり、もう一度で戻る", "True True " + small, (PanelSize().Width == 600) + " " + PanelTexts().Contains("5行目") + " " + new Func<Size>(() =>
             {
                 Tap(DOWN); Sleep(400); Shot("large-text");
                 Tap(DOWN); Sleep(900); Shot("large-image");
                 Tap(0x20); Sleep(400);
                 return PanelSize();
             })());
+            Tap(0x20); Sleep(400); Type("58行目"); Sleep(700); Shot("large-search");
+            Report("検索しながらでも広げられ、当たった所が見える", "True", PanelTexts().Contains("…").ToString());
+            for (int i = 0; i < 6; i++) Tap(0x08);
+            Sleep(400); Tap(0x20); Sleep(400);
             Type("文 短"); Sleep(400);
             Report("検索の途中の空白では広がらない", "文 短 " + small, SearchText() + " " + PanelSize());
             CloseAll();
@@ -1512,7 +1516,7 @@ internal static partial class Program
             Open(); Row(2); Ui(() => images = Clipboard.ContainsImage() ? 1 : 0);
             Report("写真も押して選べる", 1, images);
 
-            Open(); ((SelectionItemPattern)Find("よく使う文", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); Sleep(400); Shot("easy-empty"); CloseAll();
+            Open(); ((SelectionItemPattern)Find("登録したもの", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); Sleep(400); Shot("easy-empty"); CloseAll();
             _koppe.Kill(); _koppe.WaitForExit();
             using (var store = new ClipStore(_data, DataKey.LoadOrCreate(_data, out _)))
             {
@@ -1521,7 +1525,7 @@ internal static partial class Program
                 store.SaveSnippet(new Clip { Kind = ClipKind.Text, Text = "名前のない文\r\n2行目" });
             }
             StartKoppe();
-            Check("よく使う文を押して貼れる", "〒000-0000 ○○県○○市○○町1-2-3", () =>
+            Check("登録したものを押して貼れる", "〒000-0000 ○○県○○市○○町1-2-3", () =>
             {
                 Open(); Tap(TAB); Sleep(400); Shot("easy-snippets");
                 string shown = PanelTexts();
@@ -1533,6 +1537,65 @@ internal static partial class Program
                 Open(); Tap(TAB); Sleep(400); Row(1); Type("花子"); Sleep(300); Shot("easy-fill"); Tap(ENTER);
             });
             Report("キーが残らない", "", StuckKeys());
+
+            // 登録、直す、消す
+            void Select(string name) { ((SelectionItemPattern)Find(name, ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); Sleep(400); }
+            Clip Saved(string title) => Stored().FirstOrDefault(c => c.IsSnippet && c.Title == title);
+            Copy("090-0000-0000");
+            Check("コピーしたものを、その場で登録できる", "090-0000-0000", () =>
+            {
+                Open(); Tap(TAB); Sleep(400); Invoke("＋ 登録する"); Sleep(700); Shot("easy-add");
+                Type("花子の電話"); Invoke("さっきコピーしたものを入れる"); Sleep(300); Shot("easy-added");
+                Invoke("登録する"); Sleep(600); Shot("easy-added-list");
+                Row(3);
+            });
+            Report("名前と内容が残る", "090-0000-0000", Saved("花子の電話")?.Text);
+            Open(); Tap(TAB); Sleep(400); Invoke("＋ 登録する"); Sleep(700); Type("空のまま"); Invoke("登録する"); Sleep(300);
+            Report("内容が空なら登録しない", "True True", Find("登録する", ControlType.Button) != null && PanelVisible() ? "True " + (Saved("空のまま") == null) : "閉じた");
+            Tap(ESC); Sleep(400);
+            Report("Escで一覧に戻る", true, PanelTexts().Contains("貼りたいものを押してください"));
+            CloseAll();
+
+            void FixRow(int n)
+            {
+                var buttons = AutomationElement.FromHandle(FindWindow(null, "koppe パネル")).FindAll(TreeScope.Descendants,
+                    new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "直す")));
+                var place = buttons[n].Current.BoundingRectangle;
+                Click((int)(place.Left + place.Width / 2), (int)(place.Top + place.Height / 2)); Sleep(700);
+            }
+            Check("「直す」を押しても貼り付かず、直せる", "", () =>
+            {
+                Open(); Tap(TAB); Sleep(400); FixRow(3); Shot("easy-fix");
+                Tap(0x23); Type("番号"); Tap(ENTER); Tap(0x23); Down(CTRL); Tap(0x23); Up(CTRL); Type("（夜）"); Sleep(200);
+                Invoke("保存する"); Sleep(600); CloseAll();
+            });
+            Report("直した内容が残る", "090-0000-0000（夜）", Saved("花子の電話番号")?.Text);
+            int before2 = Stored().Count;
+            Open(); Tap(TAB); Sleep(400); FixRow(3); Invoke("消す"); Sleep(400); Shot("easy-ask");
+            Tap(ENTER); Sleep(400);
+            Report("確認でそのままEnterを押しても消えない", before2 + " True", Stored().Count + " " + PanelTexts().Contains("登録したものを直す"));
+            Invoke("消す"); Sleep(400); Invoke("本当に消す"); Sleep(500);
+            Report("確認してから消える", (before2 - 1) + " True", Stored().Count + " " + (Saved("花子の電話番号") == null));
+            CloseAll();
+
+            // 設定
+            Open(); Invoke("設定"); Sleep(500); Shot("easy-set");
+            Select("もっと大きい"); Sleep(400); Shot("easy-set-large");
+            Report("もっと大きくできる（低い画面では、高さは入る分だけ）", "675 True", PanelSize().Width + " " + (PanelSize().Height >= 560));
+            Invoke("閉じる"); Sleep(300); Shot("easy-large"); CloseAll();
+            Check("大きくしたままでも貼れる", "090-0000-0000", () => { Open(); Row(0); });
+            Open(); Tap(TAB); Sleep(400); Shot("easy-large-snippets"); CloseAll();
+            Report("大きさが設定に残る", true, File.ReadAllText(Path.Combine(_data, "settings.ini")).Contains("EasyLarge=1"));
+            Open(); Invoke("設定"); Sleep(400); Select("大きい"); Select("はい");
+            using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                Report("起動時に始める", true, run.GetValue("koppe") != null);
+            Select("いいえ");
+            using (var run = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                Report("起動時に始めない", true, run.GetValue("koppe") == null);
+            Invoke("くわしい設定");
+            IntPtr more = WaitWindow("koppe の設定");
+            Report("くわしい設定が開く", "True False", (more != IntPtr.Zero) + " " + PanelVisible());
+            Press(more, "やめる"); Sleep(500);
 
             // 低い画面でも「やめる」まで見える
             Ui(() => { _form.Location = new Point(40, 300); });
@@ -1825,14 +1888,14 @@ internal static partial class Program
             Console.WriteLine("      " + Message());
             Press(settings, "やめる");
             string Show(IEnumerable<Clip> clips) => string.Join(" / ", clips.Select(c => c.Kind + ":" + c.Title + ":" + c.Folder + ":" + c.Pinned + ":" + c.Text));
-            Report("別のPCに、定型文とピン留めがそろう", Show(before.Where(c => c.IsSnippet || c.Pinned)), Show(Stored().Where(c => c.IsSnippet || c.Pinned)));
+            Report("別のPCに、登録したものとピン留めがそろう", Show(before.Where(c => c.IsSnippet || c.Pinned)), Show(Stored().Where(c => c.IsSnippet || c.Pinned)));
             Report("もとからある履歴は残る", true, Stored().Any(c => c.Text == "新しいPCのコピー"));
             Check("読み込んだ画像も貼り付けに使える", "320x200", () =>
             {
                 OpenTap(); Tap(TAB); Sleep(500); Tap(ENTER); Sleep(900);
                 return Ui(() => Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height : "なし");
             });
-            Check("読み込んだ定型文を、すぐ使える", "高橋さま　お世話になっております。", () =>
+            Check("読み込んだ登録したものを、すぐ使える", "高橋さま　お世話になっております。", () =>
             {
                 OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300); Shot("imported");
                 Tap(ENTER); Sleep(500); Type("高橋"); Tap(ENTER);
@@ -1924,7 +1987,7 @@ internal static partial class Program
                 int width = PanelSize().Width;
                 Tap(0x20); Sleep(700);
                 Shot("ime-large");
-                string result = (PanelSize().Width > width * 1.8 ? "広がった" : "広がらない") + "「" + SearchText() + "」";
+                string result = (PanelSize().Width > width * 1.3 ? "広がった" : "広がらない") + "「" + SearchText() + "」";
                 Tap(0x20); Sleep(700);
                 Report("日本語入力のままのSpaceで広がり、もう一度で戻る", "広がった「」 True", result + " " + (PanelSize().Width == width));
                 Word("mikann"); Sleep(500); Tap(ENTER); Sleep(500); Tap(ENTER); Sleep(500);

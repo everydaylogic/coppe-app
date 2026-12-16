@@ -28,6 +28,9 @@ namespace Koppe.Core
 
         /// <summary>かんたんモード。大きな文字で、押すだけで貼り付ける。</summary>
         public bool Easy { get; set; }
+
+        /// <summary>かんたんモードの文字を、もっと大きくする。</summary>
+        public bool EasyLarge { get; set; }
         public bool Welcomed { get; set; }
 
         public string HotkeyText => ModifierText + "+" + Key;
@@ -84,6 +87,9 @@ namespace Koppe.Core
                     case "Easy":
                         s.Easy = value == "1";
                         break;
+                    case "EasyLarge":
+                        s.EasyLarge = value == "1";
+                        break;
                     case "Welcomed":
                         s.Welcomed = value == "1";
                         break;
@@ -103,6 +109,7 @@ namespace Koppe.Core
                 "ExcludedApps=" + string.Join("|", ExcludedApps),
                 "Position=" + Position,
                 "Easy=" + (Easy ? "1" : "0"),
+                "EasyLarge=" + (EasyLarge ? "1" : "0"),
                 "Welcomed=" + (Welcomed ? "1" : "0"),
             }, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temp, path, null);

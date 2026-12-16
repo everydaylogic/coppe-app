@@ -126,7 +126,7 @@ namespace Koppe
 
             _watcher = new ClipboardWatcher(_store, _settings, Dispatcher);
             _watcher.SaveFailed += OnSaveFailed;
-            _panel = new PanelWindow(_store, _settings, _watcher, _tray.Notify, OpenSettings, target => _screenText.Start(target));
+            _panel = new PanelWindow(_store, _settings, _watcher, _tray.Notify, OpenSettings, () => _settings.Save(SettingsPath), target => _screenText.Start(target));
             _screenText = new ScreenText(_store, _messages.Handle, _tray.Notify);
             _imageTexts = new ImageTexts(_store, _watcher, Dispatcher);
             _panel.Warm();

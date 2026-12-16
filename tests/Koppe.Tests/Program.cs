@@ -496,7 +496,7 @@ internal static class Tests
             var kind = (Anchor)rng.Next(3);
             var at = new Box(x, y, x + rng.Next(0, 3), y + (kind == Anchor.Caret ? rng.Next(8, 60) : 0));
             double scale = new[] { 1, 1.25, 1.5, 1.75, 2, 3 }[rng.Next(6)];
-            Box b = Placement.Place(at, kind, area, scale, (PanelSize)rng.Next(3));
+            Box b = Placement.Place(at, kind, area, scale, (PanelSize)rng.Next(4));
             string where = kind + " " + At(at) + " 画面 " + At(area) + " 拡大 " + scale + " → " + At(b);
             True(b.Left >= area.Left && b.Top >= area.Top && b.Right <= area.Right && b.Bottom <= area.Bottom, "はみ出した " + where);
             True(b.Width > 0 && b.Height > 0, "大きさがない " + where);
@@ -696,6 +696,24 @@ internal static class Tests
         Equal("12月10日に", ClipText.Ago(new DateTime(2026, 12, 10), now));
         Equal("2025年12月31日に", ClipText.Ago(new DateTime(2025, 12, 31), now));
         Equal("30分前に", ClipText.Ago(new DateTime(2026, 12, 15, 23, 40, 0), new DateTime(2026, 12, 16, 0, 10, 0)));
+    }
+
+    public static void 大きく表示する分を切り出す(string dir)
+    {
+        string[] none = new string[0];
+        Equal("a\nb", ClipText.Part("\r\n  a\r\nb\r\n", none, 5, 100));
+        Equal("1\n2\n3 …", ClipText.Part("1\n2\n3\n4", none, 3, 100));
+        Equal("1\n2\n3", ClipText.Part("1\n2\n3\n\n", none, 3, 100));
+        Equal("あいう", ClipText.Part("あいうえお", none, 3, 3));
+        string lines = string.Join("\n", Enumerable.Range(1, 30).Select(i => i + "行目"));
+        Equal("1行目\n2行目\n3行目 …", ClipText.Part(lines, ClipText.Terms("2行"), 3, 100));
+        Equal("…20行目\n21行目 …", ClipText.Part(lines, ClipText.Terms("20"), 2, 100));
+        Equal("", ClipText.Part("", none, 5, 100));
+        Equal("", ClipText.Part("  \n ", none, 5, 100));
+        // 改行のない長い文の後ろの方
+        string part = ClipText.Part(new string('長', 5000) + "さがす" + new string('後', 50), ClipText.Terms("サガス"), 5, 200);
+        True(part.StartsWith("…長") && part.Contains("さがす後"), part);
+        for (int i = 1; i < 8; i++) ClipText.Part("😀😀😀さ😀", ClipText.Terms("さ"), 1, i);
     }
 
     public static void 一万件でも検索が速い(string dir)

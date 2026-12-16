@@ -12,6 +12,8 @@
         <DataTemplate x:Key="EasyRow">
             <DockPanel Height="83" Margin="6,0">
                 <Image x:Name="Thumb" Source="{Binding Thumb, IsAsync=True}" Width="84" Height="60" Stretch="Uniform" Margin="0,0,16,0" Visibility="Collapsed"/>
+                <Button x:Name="Fix" DockPanel.Dock="Right" Style="{StaticResource Plain}" Height="48" FontSize="18" FontWeight="Bold" Padding="16,0" Margin="12,0,0,0"
+                        Focusable="False" VerticalAlignment="Center" Click="OnEasyFix" Visibility="Collapsed">直す</Button>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding EasyPrimary}" FontSize="21" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="Second" Text="{Binding EasySecondary}" FontSize="16" Foreground="#4A5563" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
@@ -21,18 +23,90 @@
                 <DataTrigger Binding="{Binding IsImage}" Value="True">
                     <Setter TargetName="Thumb" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding CanFix}" Value="True">
+                    <Setter TargetName="Fix" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding EasySecondary}" Value="">
                     <Setter TargetName="Second" Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
-    </Window.Resources>
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="ListColumn" Width="*"/>
-            <ColumnDefinition x:Name="LargeColumn" Width="0"/>
-        </Grid.ColumnDefinitions>
 
+        <!-- 大きく表示したときの1行。ふつうは5行まで、選んでいる1件は15行まで -->
+        <DataTemplate x:Key="LargeRow">
+            <Grid Margin="0,11">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="26"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Number}" FontSize="12" Foreground="{StaticResource Sub}" Margin="0,3,0,0"/>
+                <Path x:Name="PinMark" Data="M5,2 L11,2 10,7 12.5,9.5 3.5,9.5 6,7 Z M8,9.5 L8,14" Stroke="{StaticResource Sub}"
+                      StrokeThickness="1.5" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,3,0,0" Visibility="Collapsed"/>
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="Name" ui:Highlight.Text="{Binding Clip.Title}" ui:Highlight.Terms="{Binding Terms}" FontWeight="Bold"
+                               TextTrimming="CharacterEllipsis" Margin="0,0,0,3"/>
+                    <TextBlock x:Name="Body" ui:Highlight.Text="{Binding Part}" ui:Highlight.Terms="{Binding Terms}" TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis" LineHeight="22" LineStackingStrategy="BlockLineHeight" MaxHeight="110"/>
+                    <DockPanel x:Name="Picture" Visibility="Collapsed">
+                        <Image x:Name="Photo" Source="{Binding Thumb, IsAsync=True}" Height="130" MaxWidth="200" Stretch="Uniform" StretchDirection="DownOnly"
+                               HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                        <StackPanel x:Name="PictureWords" Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock ui:Highlight.Text="{Binding Primary}" ui:Highlight.Terms="{Binding Terms}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,3,0,0"
+                                       Foreground="{StaticResource Sub}" TextWrapping="Wrap" MaxHeight="64" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}" Margin="10,3,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                    <Setter TargetName="PinMark" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Clip.Title}" Value="">
+                    <Setter TargetName="Name" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="Body" Property="ui:Highlight.Text" Value="{Binding LongPart}"/>
+                    <Setter TargetName="Body" Property="MaxHeight" Value="330"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsImage}" Value="True">
+                    <Setter TargetName="Picture" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Body" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Name" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsImage}" Value="True"/>
+                        <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="Photo" Property="Height" Value="{Binding PreviewHeight}"/>
+                    <Setter TargetName="Photo" Property="MaxWidth" Value="480"/>
+                    <Setter TargetName="Photo" Property="Source">
+                        <Setter.Value>
+                            <PriorityBinding>
+                                <Binding Path="Preview" IsAsync="True"/>
+                                <Binding Path="Thumb" IsAsync="True"/>
+                            </PriorityBinding>
+                        </Setter.Value>
+                    </Setter>
+                    <Setter TargetName="Photo" Property="DockPanel.Dock" Value="Top"/>
+                    <Setter TargetName="PictureWords" Property="Margin" Value="0,8,0,0"/>
+                </MultiDataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- 空の欄に薄く出す例 -->
+        <Style x:Key="Example" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#6B7682"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="11,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+    </Window.Resources>
+    <Grid x:Name="Root">
         <!-- 一覧 -->
         <Grid x:Name="ListView" FocusVisualStyle="{x:Null}" InputMethod.IsInputMethodEnabled="False">
             <Grid.RowDefinitions>
@@ -43,18 +117,25 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border x:Name="EasyTop" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,14,20,16"
+            <Border x:Name="EasyTop" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,8,20,16"
                     Background="White" MouseLeftButtonDown="OnDragBar" Visibility="Collapsed">
                 <StackPanel>
-                    <TextBlock x:Name="EasyTitle" FontSize="20" FontWeight="Bold"/>
-                    <UniformGrid Rows="1" Margin="-6,12,-6,0">
+                    <DockPanel Margin="0,0,-8,0">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Height="40" FontSize="18" FontWeight="Bold" Padding="18,0" Focusable="False"
+                                Background="{StaticResource Soft}" BorderThickness="0" Click="OnEasySettings">設定</Button>
+                        <TextBlock x:Name="EasyTitle" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <UniformGrid Rows="1" Margin="-6,8,-6,0">
                         <RadioButton x:Name="EasyCopied" Style="{StaticResource BigChip}" GroupName="EasyFilter" Margin="6,0" Tag="All" Checked="OnTab">コピーしたもの</RadioButton>
-                        <RadioButton x:Name="EasySnippets" Style="{StaticResource BigChip}" GroupName="EasyFilter" Margin="6,0" Tag="Snippets" Checked="OnTab">よく使う文</RadioButton>
+                        <RadioButton x:Name="EasySnippets" Style="{StaticResource BigChip}" GroupName="EasyFilter" Margin="6,0" Tag="Snippets" Checked="OnTab">登録したもの</RadioButton>
                     </UniformGrid>
                 </StackPanel>
             </Border>
             <Border x:Name="EasyBottom" Grid.Row="4" Background="{StaticResource Soft}" Padding="20,16" Visibility="Collapsed">
-                <Button Style="{StaticResource Plain}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Click="OnEasyClose">やめる</Button>
+                <UniformGrid Rows="1" Margin="-6,0">
+                    <Button x:Name="EasyAdd" Style="{StaticResource Main}" Height="56" FontSize="20" Focusable="False" Margin="6,0" Click="OnEasyAdd">＋ 登録する</Button>
+                    <Button Style="{StaticResource Plain}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Margin="6,0" Click="OnEasyClose">やめる</Button>
+                </UniformGrid>
             </Border>
 
             <Border x:Name="TabRow" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,10,6,10"
@@ -72,7 +153,7 @@
                     <RadioButton x:Name="TabImage" Style="{StaticResource Chip}" GroupName="Filter" Tag="Image" Checked="OnTab">画像</RadioButton>
                     <RadioButton x:Name="TabUrl" Style="{StaticResource Chip}" GroupName="Filter" Tag="Url" Checked="OnTab">URL</RadioButton>
                     <RadioButton x:Name="TabFiles" Style="{StaticResource Chip}" GroupName="Filter" Tag="Files" Checked="OnTab">ファイル</RadioButton>
-                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Chip}" GroupName="Filter" Tag="Snippets" Checked="OnTab">定型文</RadioButton>
+                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Chip}" GroupName="Filter" Tag="Snippets" Checked="OnTab">登録したもの</RadioButton>
                 </DockPanel>
             </Border>
 
@@ -186,40 +267,23 @@
             </Border>
         </Grid>
 
-        <!-- 大きく表示 -->
-        <Border x:Name="LargeView" Grid.Column="1" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0" Background="White" Visibility="Collapsed">
-            <DockPanel Margin="20,16,20,16">
-                <TextBlock x:Name="LargeInfo" DockPanel.Dock="Bottom" FontSize="12" Foreground="{StaticResource Sub}" Margin="0,12,0,0"
-                           TextTrimming="CharacterEllipsis"/>
-                <Grid>
-                    <ScrollViewer x:Name="LargeScroll" VerticalScrollBarVisibility="Auto" Focusable="False">
-                        <TextBlock x:Name="LargeText" TextWrapping="Wrap" LineHeight="24" AutomationProperties.Name="大きく表示"/>
-                    </ScrollViewer>
-                    <Image x:Name="LargeImage" Stretch="Uniform" StretchDirection="DownOnly"/>
-                </Grid>
-            </DockPanel>
-        </Border>
-
         <!-- 穴埋め -->
-        <Grid x:Name="FillView" Grid.ColumnSpan="2" Background="White" Visibility="Collapsed">
+        <Grid x:Name="FillView" Background="White" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto" MaxHeight="216"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Border Background="White" Padding="18,18,18,10" MouseLeftButtonDown="OnDragBar">
                 <TextBlock x:Name="FillTitle" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
             </Border>
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="18,0">
-                <StackPanel x:Name="FillFields"/>
-            </ScrollViewer>
-            <Border Grid.Row="2" Margin="18,4,18,0" Background="{StaticResource Soft}" CornerRadius="8">
-                <ScrollViewer x:Name="FillScroll" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="14,10">
-                    <TextBlock x:Name="FillPreview" TextWrapping="Wrap" LineHeight="23"/>
+            <!-- 文の中の、空いている所に直接入れる -->
+            <Border Grid.Row="1" Margin="18,2,18,0" Background="{StaticResource Soft}" CornerRadius="8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Padding="16,12">
+                    <TextBlock x:Name="FillBody" FontSize="16" TextWrapping="Wrap" LineHeight="27"/>
                 </ScrollViewer>
             </Border>
-            <DockPanel Grid.Row="3" Margin="18,14,18,18" LastChildFill="False">
+            <DockPanel Grid.Row="2" Margin="18,14,18,18" LastChildFill="False">
                 <TextBlock x:Name="FillHint" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
                 <Button x:Name="FillOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnFillOk"/>
                 <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">やめる</Button>
@@ -227,7 +291,7 @@
         </Grid>
 
         <!-- 編集 -->
-        <Grid x:Name="EditView" Grid.ColumnSpan="2" Background="White" Visibility="Collapsed">
+        <Grid x:Name="EditView" Background="White" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -245,11 +309,17 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Style="{StaticResource Label}">名前（なくても可）</TextBlock>
-                    <TextBox x:Name="TitleBox" Style="{StaticResource Field}" AutomationProperties.Name="名前"/>
+                    <Grid>
+                        <TextBox x:Name="TitleBox" Style="{StaticResource Field}" AutomationProperties.Name="名前"/>
+                        <TextBlock x:Name="TitleExample" Style="{StaticResource Example}" Text="例：自宅の住所"/>
+                    </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="2">
-                    <TextBlock Style="{StaticResource Label}">フォルダ（なくても可）</TextBlock>
-                    <ComboBox x:Name="FolderBox" IsEditable="True" FontSize="15" AutomationProperties.Name="フォルダ"/>
+                    <TextBlock Style="{StaticResource Label}">カテゴリ（なくても可）</TextBlock>
+                    <Grid>
+                        <ComboBox x:Name="FolderBox" IsEditable="True" FontSize="15" AutomationProperties.Name="カテゴリ"/>
+                        <TextBlock x:Name="FolderExample" Style="{StaticResource Example}" Text="例：仕事、あいさつ"/>
+                    </Grid>
                 </StackPanel>
             </Grid>
             <TextBox x:Name="BodyBox" Grid.Row="2" Style="{StaticResource Field}" Margin="18,0" AcceptsReturn="True" AcceptsTab="True"
@@ -263,5 +333,89 @@
                 <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditCancel">やめる</Button>
             </DockPanel>
         </Grid>
+
+        <!-- かんたんモード: 登録する、直す -->
+        <DockPanel x:Name="EasyEditView" KeyboardNavigation.TabNavigation="Cycle" Background="White" Visibility="Collapsed">
+            <Border DockPanel.Dock="Top" Background="White" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
+                <TextBlock x:Name="EasyEditTitle" FontSize="22" FontWeight="Bold"/>
+            </Border>
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
+                <DockPanel>
+                    <Button x:Name="EasyDelete" Style="{StaticResource Plain}" Height="56" FontSize="20" FontWeight="Bold" Padding="20,0" Margin="0,0,12,0"
+                            Foreground="#A32018" BorderBrush="#A32018" Click="OnEasyDelete">消す</Button>
+                    <UniformGrid Rows="1" Margin="-6,0">
+                        <Button Style="{StaticResource Plain}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyEditCancel">やめる</Button>
+                        <Button x:Name="EasyEditOk" Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Click="OnEasyEditOk"/>
+                    </UniformGrid>
+                </DockPanel>
+            </Border>
+            <DockPanel Margin="20,14,20,20">
+                <TextBlock DockPanel.Dock="Top" FontSize="18" FontWeight="Bold" Margin="0,0,0,6">名前</TextBlock>
+                <Grid DockPanel.Dock="Top">
+                    <TextBox x:Name="EasyNameBox" Style="{StaticResource Field}" FontSize="21" Padding="11,9" AutomationProperties.Name="名前"/>
+                    <TextBlock x:Name="EasyNameExample" Style="{StaticResource Example}" FontSize="21" Margin="14,0" Text="例：自宅の住所"/>
+                </Grid>
+                <DockPanel DockPanel.Dock="Top" Margin="0,14,0,6" MinHeight="40">
+                    <Button x:Name="EasyPaste" DockPanel.Dock="Right" Style="{StaticResource Plain}" Height="40" FontSize="17" FontWeight="Bold" Padding="14,0"
+                            Background="{StaticResource Soft}" BorderThickness="0" Click="OnEasyPaste">さっきコピーしたものを入れる</Button>
+                    <TextBlock FontSize="18" FontWeight="Bold" VerticalAlignment="Center">内容</TextBlock>
+                </DockPanel>
+                <Grid>
+                    <TextBox x:Name="EasyBodyBox" Style="{StaticResource Field}" FontSize="21" Padding="11,9" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" AutomationProperties.Name="内容"/>
+                    <TextBlock x:Name="EasyBodyExample" Style="{StaticResource Example}" FontSize="21" Margin="14,11" VerticalAlignment="Top" Text="貼り付けたい文をここに書きます"/>
+                    <Image x:Name="EasyBodyImage" Stretch="Uniform" StretchDirection="DownOnly" Visibility="Collapsed"/>
+                </Grid>
+            </DockPanel>
+        </DockPanel>
+
+        <!-- かんたんモード: 消す前の確認 -->
+        <DockPanel x:Name="EasyAskView" KeyboardNavigation.TabNavigation="Cycle" Background="White" Visibility="Collapsed">
+            <Border DockPanel.Dock="Top" Background="White" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
+                <TextBlock FontSize="22" FontWeight="Bold">消しますか？</TextBlock>
+            </Border>
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
+                <UniformGrid Rows="1" Margin="-6,0">
+                    <Button x:Name="EasyKeep" Style="{StaticResource Plain}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyKeep">消さない</Button>
+                    <Button Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Background="#A32018" BorderBrush="#A32018" Click="OnEasyDeleteOk"
+                            AutomationProperties.Name="本当に消す">消す</Button>
+                </UniformGrid>
+            </Border>
+            <StackPanel Margin="20,16">
+                <Border Background="{StaticResource Soft}" CornerRadius="8" Padding="20,16">
+                    <StackPanel>
+                        <TextBlock x:Name="EasyAskName" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="EasyAskBody" FontSize="18" Foreground="#3D4856" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                   LineHeight="28" LineStackingStrategy="BlockLineHeight" MaxHeight="168" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock FontSize="18" Margin="0,16,0,0">消すと、元には戻せません。</TextBlock>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- かんたんモード: 設定 -->
+        <DockPanel x:Name="EasySettingsView" Background="White" Visibility="Collapsed">
+            <Border DockPanel.Dock="Top" Background="White" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
+                <TextBlock FontSize="22" FontWeight="Bold">設定</TextBlock>
+            </Border>
+            <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
+                <Button Style="{StaticResource Main}" Height="56" FontSize="20" Focusable="False" Click="OnEasySettingsClose">閉じる</Button>
+            </Border>
+            <StackPanel Margin="20,16">
+                <TextBlock FontSize="18" FontWeight="Bold" Margin="0,0,0,8">文字の大きさ</TextBlock>
+                <UniformGrid Rows="1" Margin="-6,0">
+                    <RadioButton x:Name="EasySizeNormal" Style="{StaticResource BigChip}" GroupName="EasySize" Margin="6,0" Checked="OnEasySize">大きい</RadioButton>
+                    <RadioButton x:Name="EasySizeLarge" Style="{StaticResource BigChip}" GroupName="EasySize" Margin="6,0" Checked="OnEasySize">もっと大きい</RadioButton>
+                </UniformGrid>
+                <TextBlock FontSize="18" FontWeight="Bold" Margin="0,20,0,8">パソコンの起動時に koppe も始める</TextBlock>
+                <UniformGrid Rows="1" Margin="-6,0">
+                    <RadioButton x:Name="EasyStartYes" Style="{StaticResource BigChip}" GroupName="EasyStart" Margin="6,0" Checked="OnEasyStart">はい</RadioButton>
+                    <RadioButton x:Name="EasyStartNo" Style="{StaticResource BigChip}" GroupName="EasyStart" Margin="6,0" Checked="OnEasyStart">いいえ</RadioButton>
+                </UniformGrid>
+                <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,20,0,0" Padding="0,18,0,0">
+                    <Button Style="{StaticResource Plain}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Click="OnEasyMoreSettings">くわしい設定</Button>
+                </Border>
+            </StackPanel>
+        </DockPanel>
     </Grid>
 </Window>

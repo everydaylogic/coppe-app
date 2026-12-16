@@ -17,7 +17,7 @@ namespace Koppe.Core
     }
 
     /// <summary>
-    /// 履歴と定型文の保存場所。文字はメモリに載せて検索し、変更は暗号化して history.dat に追記する。
+    /// 履歴と登録したものの保存場所。文字はメモリに載せて検索し、変更は暗号化して history.dat に追記する。
     /// 画像は1枚ずつ暗号化したファイルにし、必要なときだけ読む。
     /// UIスレッドからだけ呼ぶこと（EncryptImage と ReadImage 系は例外で、どのスレッドからでも呼べる）。
     /// </summary>
@@ -133,7 +133,7 @@ namespace Koppe.Core
             Append(OpPut, clip);
         }
 
-        /// <summary>定型文を保存する。新しい Clip なら追加、既存なら上書き。</summary>
+        /// <summary>登録したものを保存する。新しい Clip なら追加、既存なら上書き。</summary>
         public void SaveSnippet(Clip snippet)
         {
             snippet.IsSnippet = true;
@@ -145,7 +145,7 @@ namespace Koppe.Core
             Append(OpPut, snippet);
         }
 
-        /// <summary>履歴の1件を定型文用に複製する。保存は SaveSnippet で行う。</summary>
+        /// <summary>履歴の1件を登録したもの用に複製する。保存は SaveSnippet で行う。</summary>
         public Clip ToSnippet(Clip source)
         {
             Clip copy = source.Copy();
@@ -219,7 +219,7 @@ namespace Koppe.Core
             DeleteImageFiles(clip);
         }
 
-        /// <summary>保存期間を過ぎた履歴を消す。ピン留めと定型文は残す。</summary>
+        /// <summary>保存期間を過ぎた履歴を消す。ピン留めと登録したものは残す。</summary>
         public int Purge(int retentionDays, DateTime utcNow)
         {
             if (retentionDays <= 0) return 0;
@@ -227,7 +227,7 @@ namespace Koppe.Core
             return RemoveAll(c => !c.Pinned && c.CopiedUtc < limit);
         }
 
-        /// <summary>ピン留めと定型文以外の履歴をすべて消す。</summary>
+        /// <summary>ピン留めと登録したもの以外の履歴をすべて消す。</summary>
         public int ClearHistory()
         {
             int count = RemoveAll(c => !c.Pinned);
@@ -251,7 +251,7 @@ namespace Koppe.Core
 
         /// <summary>
         /// 条件に合うものを表示順で返す。履歴はピン留めが先、その後に新しい順。
-        /// 「すべて」で検索したときだけ、定型文も後ろに付ける。
+        /// 「すべて」で検索したときだけ、登録したものも後ろに付ける。
         /// </summary>
         public List<Clip> Find(ClipFilter filter, string query, string folder = null)
         {

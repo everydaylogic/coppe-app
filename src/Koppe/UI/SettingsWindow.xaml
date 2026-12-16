@@ -18,7 +18,7 @@
 
         <CheckBox x:Name="EasyBox" Margin="0,18,0,2" VerticalContentAlignment="Center" Content="かんたんモード（大きな文字で、押すだけで貼り付け）"/>
 
-        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">履歴を残す期間（ピン留めと定型文は消えません）</TextBlock>
+        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">履歴を残す期間（ピン留めと登録したものは消えません）</TextBlock>
         <ComboBox x:Name="DaysBox" Width="140" HorizontalAlignment="Left" AutomationProperties.Name="履歴を残す期間"/>
 
         <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">記録しないアプリ（1行に1つ）</TextBlock>
@@ -26,7 +26,7 @@
         <ComboBox x:Name="RunningBox" Margin="0,8,0,0" SelectionChanged="OnRunningPicked"
                   DropDownOpened="OnRunningOpened" AutomationProperties.Name="今開いているアプリから追加"/>
 
-        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">別のパソコンへの引っ越しと控え（定型文、ピン留めなど）</TextBlock>
+        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">別のパソコンへの引っ越しと控え（登録したもの、ピン留めなど）</TextBlock>
         <StackPanel Orientation="Horizontal">
             <Button Style="{StaticResource Plain}" Click="OnExport">書き出す</Button>
             <Button Style="{StaticResource Plain}" Margin="10,0,0,0" Click="OnImport">読み込む</Button>

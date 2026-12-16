@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Koppe.Core
 {
     /// <summary>
-    /// 定型文の穴埋め。{{宛名}} のように書いた所を、貼り付ける前に聞く。
+    /// 登録したものの穴埋め。{{宛名}} のように書いた所を、貼り付ける前に聞く。
     /// 日本語入力のまま打てるよう、全角の ｛｛ ｝｝ も同じに扱う。
     /// </summary>
     public static class Blanks

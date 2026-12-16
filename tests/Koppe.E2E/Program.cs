@@ -244,8 +244,8 @@ internal static partial class Program
             Up(ALT);
         });
 
-        // 定型文
-        Check("定型文を登録して貼れる", "いつもお世話になっております。", () =>
+        // 登録したもの
+        Check("登録したものを登録して貼れる", "いつもお世話になっております。", () =>
         {
             Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
             Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
@@ -258,7 +258,7 @@ internal static partial class Program
             Tap(ENTER);
         });
 
-        Check("右クリックから定型文に追加し、フォルダに分けられる", "ぶどう", () =>
+        Check("右クリックから登録し、カテゴリに分けられる", "ぶどう", () =>
         {
             Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
             Type("ぶどう"); Sleep(400);
@@ -268,7 +268,7 @@ internal static partial class Program
             Shot("context-menu");
             for (int i = 0; i < 4; i++) Tap(DOWN);
             Tap(ENTER); Sleep(500);
-            AutomationElement folder = Find("フォルダ", ControlType.ComboBox);
+            AutomationElement folder = Find("カテゴリ", ControlType.ComboBox);
             ((ValuePattern)folder.GetCurrentPattern(ValuePattern.Pattern)).SetValue("くだもの");
             Sleep(200);
             Shot("snippet-folder-edit");

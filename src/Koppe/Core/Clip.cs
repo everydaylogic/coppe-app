@@ -11,7 +11,7 @@ namespace Koppe.Core
         Files = 3,
     }
 
-    /// <summary>履歴または定型文の1件。</summary>
+    /// <summary>履歴または登録したものの1件。</summary>
     public sealed class Clip
     {
         private const byte FormatVersion = 1;

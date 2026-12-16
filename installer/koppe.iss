@@ -100,7 +100,7 @@ begin
   end;
   Data := ExpandConstant('{localappdata}\koppe');
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) and DirExists(Data) then
-    if MsgBox('コピーの履歴と定型文も消しますか？' + #13#10#13#10 + '「いいえ」なら残ります。もう一度 koppe を入れたときに、続きから使えます。',
+    if MsgBox('コピーの履歴と、登録したものも消しますか？' + #13#10#13#10 + '「いいえ」なら残ります。もう一度 koppe を入れたときに、続きから使えます。',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(Data, True, True, True);
 end;

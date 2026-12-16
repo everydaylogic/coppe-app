@@ -121,6 +121,35 @@ namespace Koppe.Core
             return line.Count == 0 ? "" : (cut ? "…" : "") + line[0];
         }
 
+        /// <summary>
+        /// 何行かまとめて見せる分。はじめから、検索語が後ろの方にあるときはその行から、lines 行か length 文字まで。行が残っていれば「…」を付ける。
+        /// </summary>
+        public static string Part(string text, string[] foldedTerms, int lines, int length)
+        {
+            int start = 0;
+            while (start < text.Length && char.IsWhiteSpace(text[start])) start++;
+            int first = start, hit = int.MaxValue;
+            foreach (string term in foldedTerms)
+            {
+                int at = IndexOf(text, term, 0);
+                if (at >= 0 && at < hit) hit = at;
+            }
+            if (hit != int.MaxValue && hit > start && (hit - start > length / 2 || text.Substring(start, hit - start).Split('\n').Length > lines))
+            {
+                start = hit;
+                while (start > first && hit - start < 60 && text[start - 1] != '\n') start--;
+                if (char.IsLowSurrogate(text[start])) start--;
+            }
+            string part = Head(text.Substring(start, Math.Min(text.Length - start, length + 1)), length).Replace("\r\n", "\n");
+            int end = -1;
+            for (int i = 0; i < lines; i++)
+            {
+                end = part.IndexOf('\n', end + 1);
+                if (end < 0) break;
+            }
+            return (start > first ? "…" : "") + (end < 0 ? part.TrimEnd() : part.Substring(0, end).TrimEnd() + (part.Substring(end).Trim().Length > 0 ? " …" : ""));
+        }
+
         /// <summary>検索語に当たる範囲を、重なりをまとめて前から順に返す。Key が開始、Value が終わり。</summary>
         public static List<KeyValuePair<int, int>> Matches(string text, string[] foldedTerms)
         {

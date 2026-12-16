@@ -59,6 +59,30 @@ namespace Koppe.UI
             }
         }
 
+        public bool CanFix => Clip.IsSnippet && Clip.Text.Length <= PanelWindow.MaxEditLength;
+
+        // ---- 大きく表示 ----
+
+        public string Part => IsImage ? "" : ClipText.Part(Clip.Text, Terms, 5, 600);
+        public string LongPart => IsImage ? "" : ClipText.Part(Clip.Text, Terms, 15, 2000);
+
+        /// <summary>選んだ画像を見せる高さ。読み終わる前から場所を取っておき、一覧が動かないようにする。</summary>
+        public double PreviewHeight => IsImage ? Math.Max(130, Math.Min(330, Clip.Height * Math.Min(1, 480.0 / Math.Max(1, Clip.Width)))) : 0;
+
+        public ImageSource Preview
+        {
+            get
+            {
+                try { return ImageTools.Preview(_store.ReadImage(Clip), 1000); }
+                catch (Exception e)
+                {
+                    Log.Write(e);
+                    return null;
+                }
+                finally { ImageTools.ReleaseMemoryLater(); }
+            }
+        }
+
         public ImageSource Thumb
         {
             get

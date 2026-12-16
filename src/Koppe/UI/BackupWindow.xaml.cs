@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace Koppe.UI
 {
-    /// <summary>定型文などをパスワード付きのファイルに書き出す、またはそこから読み込む。</summary>
+    /// <summary>登録したものなどをパスワード付きのファイルに書き出す、またはそこから読み込む。</summary>
     internal partial class BackupWindow : Window
     {
         private const string FileTypes = "koppe の書き出しファイル (*.koppe)|*.koppe";
@@ -30,8 +30,8 @@ namespace Koppe.UI
             OkButton.Content = Title;
             ExportFields.Visibility = export ? Visibility.Visible : Visibility.Collapsed;
             IntroText.Text = export
-                ? "定型文とピン留めを、1つのファイルにまとめます。別のパソコンに移すときや、控えに使えます。\n読み込むときに使うパスワードを決めてください。忘れると、このファイルは開けません。"
-                : Path.GetFileName(importFrom) + " を読み込みます。今ある定型文や履歴は、消えずに残ります。";
+                ? "登録したものとピン留めを、1つのファイルにまとめます。別のパソコンに移すときや、控えに使えます。\n読み込むときに使うパスワードを決めてください。忘れると、このファイルは開けません。"
+                : Path.GetFileName(importFrom) + " を読み込みます。今ある履歴や登録したものは、消えずに残ります。";
             PasswordLabel.Text = export ? "パスワード（" + Backup.MinPasswordLength + "文字以上）" : "書き出したときのパスワード";
             Loaded += (s, e) => PasswordField.Focus();
         }
