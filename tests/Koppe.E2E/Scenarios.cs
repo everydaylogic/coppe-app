@@ -29,7 +29,6 @@ internal static partial class Program
             case "ime": Ime(); break;
             case "look": Look(); break;
             case "extra": Extra(); break;
-            case "rec": Rec(); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
         }
@@ -695,36 +694,6 @@ internal static partial class Program
         Report("koppe が重い間に短く押しても、貼り付けずに開く", "10 0", opened + " " + pasted);
     }
 
-    private static void Rec()
-    {
-        string trace = Path.Combine(_shots, "rec.txt");
-        Environment.SetEnvironmentVariable("KOPPE_REC", trace);
-        StartKoppe(); CloseAll();
-        for (int round = 0; round < 3; round++)
-        {
-            if (round > 0) { _koppe.Kill(); _koppe.WaitForExit(); StartKoppe(); }
-            Process p = Process.Start(@"C:\Windows\System32\notepad.exe");
-            for (int i = 0; i < 80 && !Title().Contains("Notepad"); i++) Sleep(100);
-            Sleep(1500);
-            string history = Path.Combine(_data, "history.dat");
-            var times = new List<string>();
-            for (int i = 0; i < 14; i++)
-            {
-                long size = new FileInfo(history).Length;
-                var time = Stopwatch.StartNew();
-                string text = "記録" + round + "-" + i;
-                Ui(() => Clipboard.SetDataObject(text, true, 10, 50));
-                long set = time.ElapsedMilliseconds;
-                while (new FileInfo(history).Length == size && time.ElapsedMilliseconds < 5000) Sleep(3);
-                times.Add(set + "+" + (time.ElapsedMilliseconds - set));
-                Sleep(250);
-            }
-            Console.WriteLine("      記録 " + round + ": " + string.Join(" ", times));
-            p.Kill(); Sleep(500); Focus();
-        }
-        if (File.Exists(trace)) foreach (string line in File.ReadAllLines(trace)) Console.WriteLine("TRACE " + line);
-    }
-
     private static void Stress()
     {
         StartKoppe();
@@ -966,6 +935,7 @@ internal static partial class Program
             string first = shell ? "echo ok1 > \"" + mark + "\"" : name + " いち";
             string second = shell ? "echo ok2 >> \"" + mark + "\"" : name + " に";
             if (shell) { first = first.Replace("\"", ""); second = second.Replace("\"", ""); }
+            Sleep(800);
             Copy(second); Copy("はさむ"); Copy(first);
 
             // 1回目は今コピーしたもの、2回目は履歴の古いもの

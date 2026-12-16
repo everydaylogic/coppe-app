@@ -67,18 +67,7 @@ namespace Koppe.Windows
         }
 
         /// <summary>WM_CLIPBOARDUPDATE を受け取ったときに呼ぶ。</summary>
-        private static readonly string RecPath = Environment.GetEnvironmentVariable("KOPPE_REC");
-        private static readonly System.Diagnostics.Stopwatch Rec = System.Diagnostics.Stopwatch.StartNew();
-        private static string _rec = "";
-        private static void Mark(string what) { if (RecPath != null) _rec += what + Rec.ElapsedMilliseconds + " "; }
-
         public void OnClipboardChanged()
-        {
-            Mark("\n知");
-            try { OnChanged(); } finally { Mark("済"); }
-        }
-
-        private void OnChanged()
         {
             _timer.Stop();
             _currentClip = null;
@@ -86,9 +75,7 @@ namespace Koppe.Windows
             if (Native.IsClipboardFormatAvailable(OwnFormat)) return;
             foreach (uint format in IgnoreFormats)
                 if (Native.IsClipboardFormatAvailable(format)) return;
-            Mark("形");
             if (_settings.IsExcluded(ProcessName(Native.GetClipboardOwner()))) return;
-            Mark("主");
             if (_settings.IsExcluded(ProcessName(Native.GetForegroundWindow()))) return;
 
             // 少し待ってから読む。1回のコピーで何度か通知が来るアプリがあるため。
@@ -127,24 +114,19 @@ namespace Koppe.Windows
         private void Capture()
         {
             _timer.Stop();
-            Mark("起");
             int waited = unchecked(Environment.TickCount - _waitStart);
             if (!IsFree())
             {
-                Mark("使用中");
                 if (waited < 10000) Retry(waited < 1000 ? 30 : 200);
                 return;
             }
             try
             {
                 Read();
-                Mark("了");
-                if (RecPath != null) { File.AppendAllText(RecPath, _rec); _rec = ""; }
             }
             catch (Exception e) when (e is ExternalException || e is OutOfMemoryException || e is NotSupportedException
                 || e is ArgumentException || e is IOException)
             {
-                Mark("失敗" + e.GetType().Name);
                 // 読む直前に他のアプリが使い始めたか、保存に失敗した。少し待ってやり直す。
                 if (waited < 3000) { Retry(200); return; }
                 Log.Write(e);
@@ -180,9 +162,7 @@ namespace Koppe.Windows
             }
             else if (hasText)
             {
-                Mark("前");
                 var text = data.GetData(DataFormats.UnicodeText, true) as string;
-                Mark("読");
                 if (string.IsNullOrWhiteSpace(text) || text.Length > ClipStore.MaxTextLength) return;
                 ClipKind kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text;
                 // 番号は読んだ後に取る。読むことで番号が進むアプリがあるため。
