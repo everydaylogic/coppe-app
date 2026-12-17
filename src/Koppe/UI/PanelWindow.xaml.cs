@@ -72,6 +72,8 @@ namespace Koppe.UI
         private object _pressedRow, _clickedRow;
         private int _clickedTick;
         private bool _afterRead;
+        /// <summary>画面から読み取ったばかりのもの。読み間違いを残しても使わないので、直したら入れ替える。前からあったものは入れない。</summary>
+        private Clip _readClip;
         private Point? _mouseAtOpen;
         private bool _loading;
         private ClipFilter _filter;
@@ -80,7 +82,6 @@ namespace Koppe.UI
 
         private Clip _editing;
         private bool _editingSnippet;
-        private bool _editFromList;
         private string _fillText;
 
         public PanelWindow(ClipStore store, Settings settings, ClipboardWatcher watcher,
@@ -152,6 +153,7 @@ namespace Koppe.UI
             ShowExample(FolderBox, FolderExample);
             ShowExample(EasyNameBox, EasyNameExample);
             ShowExample(EasyBodyBox, EasyBodyExample);
+            BodyBox.TextChanged += (s, e) => CheckChanged();
             PreviewKeyUp += (s, e) => { if (IsAltKey(e)) e.Handled = true; };
         }
 
@@ -257,7 +259,7 @@ namespace Koppe.UI
         }
 
         /// <summary>画面の文字を読み取った後に、もう一度出す。読み取ったものが一番上で選ばれている。出せなければ false。</summary>
-        public bool ShowRead(IntPtr target)
+        public bool ShowRead(IntPtr target, Clip read)
         {
             if (_mode != Mode.Hidden || _dialogOpen) return false;
             bool back = target != IntPtr.Zero && Native.IsWindow(target);
@@ -274,6 +276,7 @@ namespace Koppe.UI
             ShowList(at, kind);
             KeepOpen();
             _afterRead = true;
+            _readClip = read;
             return true;
         }
 
@@ -298,6 +301,7 @@ namespace Koppe.UI
             Items.Tag = null;
             _clickedRow = null;
             _afterRead = false;
+            _readClip = null;
             Reload(ClipFilter.All);
             UpdateHints();
             ShowAt(at, kind);
@@ -677,6 +681,8 @@ namespace Koppe.UI
                 return;
             }
             bool hold = _mode == Mode.Hold && (_heldLong || _usedKey);
+            // 短く押したのか、押し続けるのかが決まるまでは、どちらの案内も出さない。すぐ入れ替わって、ちらつくので
+            bool waiting = _mode == Mode.Hold && !hold;
             Clip clip = Selected;
             char key = (char)_settings.Key;     // 開くキーと重なる操作は使えない
             string Cap(char c) => hold && key != c ? c.ToString() : "";
@@ -690,7 +696,7 @@ namespace Koppe.UI
 
             // 下は、選んだものを使うこと
             HoldKeys.Visibility = When(hold);
-            Actions.Visibility = When(!hold);
+            Actions.Visibility = When(!hold && !waiting);
             NextButton.Cap = _settings.Key.ToString();
             BackButton.Visibility = When(key != 'B');
             MoveText.Text = key != 'B' ? "次・前へ" : "次へ";
@@ -699,7 +705,11 @@ namespace Koppe.UI
             PinKey.Visibility = When(clip != null && !clip.IsSnippet);
             PinKey.Cap = Cap('P');
             PinKey.Label = clip != null && clip.Pinned ? "外す" : "ピン";
-            EditButton.Visibility = EditKey.Visibility = When(clip != null && CanEdit(clip));
+            bool url = clip != null && clip.Kind == ClipKind.Url;
+            EditButton.Visibility = When(clip != null && CanEdit(clip));
+            EditKey.Visibility = When(clip != null && CanEdit(clip) && !url);      // 1行に並びきらないので、URLは「開く」を出す
+            OpenButton.Visibility = OpenKey.Visibility = When(url);
+            OpenKey.Cap = Cap('R');
             EditKey.Cap = Cap('E');
             CloseKey.Cap = key != 'X' ? "X" : "Esc";
             RegisterButton.Visibility = When(clip != null && CanRegister(clip));
@@ -708,11 +718,11 @@ namespace Koppe.UI
 
             // 貼り付けるボタンや、離すとどうなるかは、選んでいる行の中に出す
             var row = Items.SelectedItem as ClipRow;
-            if (_hinted != row) _hinted?.SetHint("", "", false);
+            if (_hinted != row) _hinted?.SetHint("", false);
             _hinted = row;
-            row?.SetHint(hold && _justPasted ? "離すと閉じる"
+            row?.SetHint(waiting ? "" : hold && _justPasted ? "離すと閉じる"
                 : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
-                : CopyOnly ? "コピー" : "貼り付け", Cap('R'), !hold);
+                : CopyOnly ? "コピー" : "貼り付け", !hold);
         }
 
         private static bool IsText(Clip clip) => clip.Kind == ClipKind.Text || clip.Kind == ClipKind.Url;
@@ -759,7 +769,7 @@ namespace Koppe.UI
                 case Key2.T: case Key2.Right: CycleTab(1); break;
                 case Key2.Left: CycleTab(-1); break;
                 case Key2.P: TogglePin(Selected); break;
-                case Key2.E: EditAndPaste(Selected); break;
+                case Key2.E: Edit(Selected); break;
                 case Key2.R: OpenUrl(Selected); break;
                 case Key2.Delete: DeleteQuick(Selected); break;
             }
@@ -813,6 +823,7 @@ namespace Koppe.UI
             {
                 if (e.Key == Key.Escape) CancelEdit();
                 else if (e.Key == Key.Enter && ctrl) FinishEdit();
+                else if (e.Key == Key.S && ctrl) { if (_editingSnippet) FinishEdit(); else SaveEdit(); }
                 else return;
                 e.Handled = true;
                 return;
@@ -857,7 +868,7 @@ namespace Koppe.UI
                 case Key.P when ctrl: TogglePin(Selected); break;
                 // 読み取ってすぐの Ctrl+V は、検索欄ではなく、元のアプリに貼るつもり
                 case Key.V when ctrl && _afterRead && SearchBox.Text.Length == 0: PasteSelected(); break;
-                case Key.E when ctrl: EditAndPaste(Selected); break;
+                case Key.E when ctrl: Edit(Selected); break;
                 case Key.R when ctrl: OpenUrl(Selected); break;
                 case Key.S when ctrl: ReadScreen(); break;
                 case Key.Delete when ctrl: DeleteQuick(Selected); break;
@@ -1068,7 +1079,7 @@ namespace Koppe.UI
             else if (home) scroller.ScrollToTop();
             else if (now >= 0) ScrollToRow(now, at);
         }
-        private void OnEditButton(object sender, RoutedEventArgs e) => EditAndPaste(Selected);
+        private void OnEditButton(object sender, RoutedEventArgs e) => Edit(Selected);
         private void OnOpenButton(object sender, RoutedEventArgs e) => OpenUrl(Selected);
 
         private void OnRegisterButton(object sender, RoutedEventArgs e) => Register(Selected);
@@ -1113,7 +1124,7 @@ namespace Koppe.UI
 
             Add(CopyOnly ? "コピー" : "貼り付け", PasteSelected);
             if (HasBlanks(clip)) Add(CopyOnly ? "穴埋めせずにコピー" : "穴埋めせずに貼り付け", () => Paste(clip));
-            if (CanEdit(clip)) Add(CopyOnly ? "編集してコピー" : "編集して貼り付け", () => EditAndPaste(clip));
+            if (CanEdit(clip)) Add("編集", () => Edit(clip));
             if (clip.Kind == ClipKind.Url) Add("ブラウザで開く", () => OpenUrl(clip));
             if (clip.Kind == ClipKind.Image && !string.IsNullOrWhiteSpace(clip.Text))
                 Add("画像の中の文字を" + (CopyOnly ? "コピー" : "貼り付け"), () => Paste(_store.AddText(ClipText.IsUrl(clip.Text) ? ClipKind.Url : ClipKind.Text, clip.Text, DateTime.UtcNow)));
@@ -1301,10 +1312,12 @@ namespace Koppe.UI
 
         // ---- 編集 ----
 
-        private void EditAndPaste(Clip clip)
+        private void Edit(Clip clip)
         {
             if (clip == null || !CanEdit(clip)) return;
-            StartEdit(clip, false, CopyOnly ? "編集してコピー" : "編集して貼り付け", CopyOnly ? "コピー" : "貼り付け");
+            bool read = clip == _readClip;
+            StartEdit(clip, false, read ? "読み取った文字を直す" : "編集", CopyOnly ? "コピー" : "貼り付け");
+            EditNote.Text = read ? "一覧の文字も、直した内容に変わります。" : clip.IsSnippet ? "登録した内容は、変わりません。" : "元のコピーも、一覧に残ります。";
         }
 
         private void OnAddSnippet(object sender, RoutedEventArgs e)
@@ -1320,7 +1333,6 @@ namespace Koppe.UI
         private void StartEdit(Clip clip, bool snippet, string title, string ok)
         {
             _keys.Stop();
-            _editFromList = snippet || _mode == Mode.Open;
             _mode = Mode.Edit;
             _viewTick = Environment.TickCount;
             _editing = clip;
@@ -1330,6 +1342,10 @@ namespace Koppe.UI
             BlankButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
             EditTitle.Text = title;
             EditOk.Content = ok;
+            EditNote.Visibility = snippet ? Visibility.Collapsed : Visibility.Visible;
+            // 登録したものは、「保存」だと登録した内容が変わるように見えるので出さない
+            EditSave.Visibility = snippet || clip.IsSnippet ? Visibility.Collapsed : Visibility.Visible;
+            EditKeys.Text = (snippet || !clip.IsSnippet ? "Ctrl+S で保存" : "") + (snippet ? "" : (clip.IsSnippet ? "" : "　 ") + "Ctrl+Enter で" + ok);
             SnippetFields.Visibility = snippet ? Visibility.Visible : Visibility.Collapsed;
             SetText(TitleBox, clip.Title);
             FolderBox.ItemsSource = _store.Folders.ToList();
@@ -1338,6 +1354,7 @@ namespace Koppe.UI
             BodyImage.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
             BodyImage.Source = image ? new ClipRow(clip, _store).Thumb : null;
             SetText(BodyBox, image ? "" : clip.Text);
+            CheckChanged();
             EditView.Visibility = Visibility.Visible;
 
             ActivatePanel();
@@ -1383,9 +1400,7 @@ namespace Koppe.UI
             }
             if (!_editingSnippet)
             {
-                // 元の履歴は残し、直したものを新しい1件として入れる
-                Clip edited = text == _editing.Text ? _editing
-                    : _store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow);
+                Clip edited = KeepEdited(text);
                 _editing = null;
                 Paste(edited);
                 return;
@@ -1409,11 +1424,53 @@ namespace Koppe.UI
             Reload(ClipFilter.Snippets, saved);
         }
 
-        private void CancelEdit()
+        /// <summary>直したものを新しい1件として入れ、元の履歴は残す。読み取ったばかりの文字だけは、入れ替える。</summary>
+        private Clip KeepEdited(string text)
         {
-            if (_editFromList) BackToList();
-            else CloseAndReturn();
+            if (text == _editing.Text) return _editing;
+            ClipKind kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text;
+            if (_editing != _readClip) return _store.AddText(kind, text, DateTime.UtcNow);
+            bool had = _store.HasText(kind, text);
+            Clip edited = _store.ReplaceText(_editing, kind, text, DateTime.UtcNow);
+            _readClip = had ? null : edited;
+            return edited;
         }
+
+        /// <summary>貼り付けずに、一覧の一番上に入れて戻る。閉じた後の Ctrl+V でも貼れるよう、コピーもしておく。</summary>
+        private void SaveEdit()
+        {
+            if (!EditSave.IsEnabled || EditSave.Visibility != Visibility.Visible) return;
+            Clip edited = KeepEdited(BodyBox.Text);
+            BackToList();
+            _loading = true;
+            SearchBox.Text = "";
+            TabAll.IsChecked = true;
+            _loading = false;
+            Reload(ClipFilter.All, edited);
+            _afterRead = true;
+            _pasting = PutOnClipboard(_pasting, edited);
+        }
+
+        private async Task PutOnClipboard(Task before, Clip clip)
+        {
+            await before;
+            try
+            {
+                for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
+                await ClipboardWriter.SetAsync(_hwnd, clip, _store);
+            }
+            catch (Exception e) { Log.Write(e); }      // 一覧には入っているので、選べば貼れる
+        }
+
+        /// <summary>何も直していない間は、保存するものがない。</summary>
+        private void CheckChanged()
+        {
+            EditSave.IsEnabled = _editing != null && BodyBox.Text != _editing.Text && !string.IsNullOrWhiteSpace(BodyBox.Text);
+        }
+
+        private void OnEditSave(object sender, RoutedEventArgs e) => SaveEdit();
+
+        private void CancelEdit() => BackToList();
 
         /// <summary>編集をやめて、元の一覧（検索の途中ならその続き）に戻る。</summary>
         private void BackToList()
@@ -1455,7 +1512,6 @@ namespace Koppe.UI
         private void StartFill(string text, string title)
         {
             _keys.Stop();
-            if (_mode != Mode.Edit) _editFromList = _mode == Mode.Open;
             _mode = Mode.Fill;
             _viewTick = Environment.TickCount;
             ClearFill();
@@ -1555,11 +1611,7 @@ namespace Koppe.UI
         private void OnFillOk(object sender, RoutedEventArgs e) => FinishFill();
         private void OnFillCancel(object sender, RoutedEventArgs e) => CancelFill();
 
-        private void CancelFill()
-        {
-            if (_editFromList) BackToList();
-            else CloseAndReturn();
-        }
+        private void CancelFill() => BackToList();
 
         private void ClearFill()
         {

@@ -58,7 +58,6 @@
                 </StackPanel>
                 <TextBlock x:Name="Folder" Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}" Margin="10,3,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                 <StackPanel x:Name="End" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Visibility="Collapsed">
-                    <ui:KeyHint x:Name="OpenHere" Cap="{Binding OpenKey}" Label="開く" Click="OnOpenButton" Margin="8,0,-4,0" Foreground="#3B3208" Visibility="Collapsed"/>
                     <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,3,0,0"/>
                     <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="12,5" Margin="10,0,-2,0"
                             ToolTip="Enterキーか、行のダブルクリックでもできます" Visibility="Collapsed"/>
@@ -72,9 +71,6 @@
                 <DataTrigger Binding="{Binding IsButton}" Value="True">
                     <Setter TargetName="Says" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="Do" Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsUrl}" Value="True">
-                    <Setter TargetName="OpenHere" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Clip.Title}" Value="">
                     <Setter TargetName="Name" Property="Visibility" Value="Collapsed"/>
@@ -310,7 +306,6 @@
                             <TextBlock x:Name="Folder" Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}"
                                        VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                             <StackPanel x:Name="End" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-                                <ui:KeyHint x:Name="OpenHere" Cap="{Binding OpenKey}" Label="開く" Click="OnOpenButton" Margin="8,0,-4,0" Foreground="#3B3208" Visibility="Collapsed"/>
                                 <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                 <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="12,5" Margin="10,0,-2,0"
                                         ToolTip="Enterキーか、行のダブルクリックでもできます" Visibility="Collapsed"/>
@@ -324,9 +319,6 @@
                             <DataTrigger Binding="{Binding IsButton}" Value="True">
                                 <Setter TargetName="Says" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="Do" Property="Visibility" Value="Visible"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsUrl}" Value="True">
-                                <Setter TargetName="OpenHere" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsImage}" Value="True">
                                 <Setter TargetName="Thumb" Property="Visibility" Value="Visible"/>
@@ -360,13 +352,15 @@
                         <ui:KeyHint x:Name="MoreButton" Cap="C" Margin="0,0,4,0" Click="OnMoreButton"/>
                         <ui:KeyHint x:Name="PinKey" Margin="0,0,4,0" Click="OnPinButton"/>
                         <ui:KeyHint x:Name="EditKey" Label="編集" Click="OnEditButton"/>
+                        <ui:KeyHint x:Name="OpenKey" Label="開く" Click="OnOpenButton"/>
                     </DockPanel>
                     <!-- 開いたままのときは、選んだものにできること -->
                     <DockPanel x:Name="Actions" LastChildFill="False">
                         <Button DockPanel.Dock="Right" Style="{StaticResource Act}" Click="OnCloseButton" ToolTip="Escキーでも閉じます">やめる</Button>
-                        <Button x:Name="EditButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnEditButton" ToolTip="直してから貼り付けます">編集</Button>
+                        <Button x:Name="EditButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnEditButton" ToolTip="直してから、貼り付けや保存ができます">編集</Button>
                         <Button x:Name="RegisterButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnRegisterButton"/>
-                        <Button x:Name="MenuButton" Style="{StaticResource Act}" Click="OnMenuButton">その他</Button>
+                        <Button x:Name="MenuButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnMenuButton">その他</Button>
+                        <Button x:Name="OpenButton" Style="{StaticResource Act}" Click="OnOpenButton" ToolTip="ブラウザで開きます。貼り付けはしません">開く</Button>
                     </DockPanel>
                 </Grid>
             </Border>
@@ -391,7 +385,7 @@
             <DockPanel Grid.Row="2" Margin="18,14,18,18" LastChildFill="False">
                 <TextBlock x:Name="FillHint" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
                 <Button x:Name="FillOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnFillOk"/>
-                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">やめる</Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">もどる</Button>
             </DockPanel>
         </Grid>
 
@@ -404,7 +398,10 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Border Background="White" Padding="18,18,18,12" MouseLeftButtonDown="OnDragBar">
-                <TextBlock x:Name="EditTitle" FontSize="16" FontWeight="Bold"/>
+                <StackPanel>
+                    <TextBlock x:Name="EditTitle" FontSize="16" FontWeight="Bold"/>
+                    <TextBlock x:Name="EditNote" FontSize="13" Foreground="#3D4856" Margin="0,4,0,0"/>
+                </StackPanel>
             </Border>
             <Grid x:Name="SnippetFields" Grid.Row="1" Margin="18,0,18,12">
                 <Grid.ColumnDefinitions>
@@ -430,13 +427,21 @@
             <TextBox x:Name="BodyBox" Grid.Row="2" Style="{StaticResource Field}" Margin="18,0" AcceptsReturn="True" AcceptsTab="True"
                      TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="内容"/>
             <Image x:Name="BodyImage" Grid.Row="2" Margin="18,0" Stretch="Uniform" StretchDirection="DownOnly" Visibility="Collapsed"/>
-            <DockPanel Grid.Row="3" Margin="18,14,18,18" LastChildFill="False">
-                <TextBlock Text="Ctrl+Enterで確定" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
-                <Button x:Name="BlankButton" Style="{StaticResource Quiet}" Margin="6,0,0,0" Foreground="{StaticResource Link}" Click="OnInsertBlank"
-                        ToolTip="宛名など、貼り付けるときに入力する場所を作ります">穴を入れる</Button>
-                <Button x:Name="EditOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnEditOk"/>
-                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditCancel">やめる</Button>
-            </DockPanel>
+            <StackPanel Grid.Row="3" Margin="18,6,18,18">
+                <DockPanel LastChildFill="False" MinHeight="30">
+                    <Button x:Name="BlankButton" Style="{StaticResource Quiet}" Margin="-8,0,0,0" Foreground="{StaticResource Link}" Click="OnInsertBlank"
+                            ToolTip="宛名など、貼り付けるときに入力する場所を作ります">穴を入れる</Button>
+                    <TextBlock x:Name="EditKeys" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <DockPanel LastChildFill="False" Margin="0,6,0,0">
+                    <Button Style="{StaticResource Plain}" Click="OnEditCancel" ToolTip="Escキーでも戻ります。直した内容は残りません">もどる</Button>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="EditSave" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditSave"
+                                ToolTip="貼り付けずに、一覧の一番上に入れます">保存</Button>
+                        <Button x:Name="EditOk" Style="{StaticResource Main}" Click="OnEditOk"/>
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
         </Grid>
 
         <!-- かんたんモード: 登録する、直す -->

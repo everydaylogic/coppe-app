@@ -78,6 +78,25 @@ internal static class Tests
         using (var s = new ClipStore(dir, Key)) Equal("a,b", Texts(s));
     }
 
+    public static void 直した文字に入れ替えると元は消えてピンは引き継ぐ(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "正しい", T0);
+            Clip wrong = s.AddText(ClipKind.Text, "まちがい", T0.AddMinutes(1));
+            True(s.HasText(ClipKind.Text, "まちがい") && !s.HasText(ClipKind.Text, "ない") && !s.HasText(ClipKind.Url, "まちがい"), "あるものだけ見つかる");
+            s.SetPinned(wrong, true);
+            Clip right = s.ReplaceText(wrong, ClipKind.Text, "なおした", T0.AddMinutes(2));
+            True(right.Pinned, "ピンを引き継ぐ");
+            Equal("なおした,正しい", Texts(s));
+            // 前からあったものと同じになったら、それを先頭へ移すだけ
+            s.ReplaceText(right, ClipKind.Text, "正しい", T0.AddMinutes(3));
+            Equal("正しい", Texts(s));
+            True(ReferenceEquals(s.Clips[0], s.ReplaceText(s.Clips[0], ClipKind.Text, "正しい", T0.AddMinutes(4))), "同じ内容なら消さない");
+        }
+        using (var s = new ClipStore(dir, Key)) Equal("正しい", Texts(s));
+    }
+
     public static void ピン留めは先頭に出て期限が来ても消えない(string dir)
     {
         using (var s = new ClipStore(dir, Key))

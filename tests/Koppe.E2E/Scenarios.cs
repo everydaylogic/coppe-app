@@ -1721,10 +1721,26 @@ internal static partial class Program
             ReadAgain();
             Click(box.Right - 30, box.Top + 60); Sleep(700);
             Report("ほかの所を押せば閉じて、コピーしたものは残る", "False " + got, PanelVisible() + " " + Ui(() => Clipboard.GetText()));
+            // 前からあるものと同じ文字を読んだときは、直しても前のものは消さない
+            ReadAgain(); Invoke("編集"); Sleep(500); Type("~"); Invoke("保存"); Sleep(500);
+            Report("前からあったものは、直しても消えない", got + "~ / " + got, string.Join(" / ", Stored().Take(2).Select(c => c.Text)));
+            Down(CTRL); Tap(0x2E); Sleep(300); Tap(0x2E); Up(CTRL); Sleep(300); CloseAll();
+            Report("2つとも消した", false, Stored().Any(c => c.Text.StartsWith(got)));
             ReadAgain();
             Invoke("編集"); Sleep(500);
             Report("読み間違いを、その場で直せる", got, ((ValuePattern)Find("内容", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).Current.Value);
-            Tap(ESC); Sleep(300); CloseAll();
+            Shot("read-edit");
+            Type("!"); Invoke("保存"); Sleep(500);
+            var after = Stored().Select(c => c.Text).ToList();
+            Report("読み取った直後に直すと、読み間違いの方は残らない", "True False", (after[0] == got + "!") + " " + after.Contains(got));
+            Invoke("編集"); Sleep(500); Type("?"); Down(CTRL); Tap('S'); Up(CTRL); Sleep(500);
+            after = Stored().Select(c => c.Text).ToList();
+            Report("もう一度直しても、1件のまま", "True False", (after[0] == got + "!?") + " " + after.Contains(got + "!"));
+            CloseAll();
+            OpenTap(); Sleep(300); Invoke("編集"); Sleep(400); Type("."); Invoke("保存"); Sleep(500);
+            after = Stored().Select(c => c.Text).ToList();
+            Report("開き直した後の編集では、元のコピーも残る", got + "!?. / " + got + "!?", after[0] + " / " + after[1]);
+            CloseAll();
             Ui(() => { _box.Text = words + "\r\n\r\n\r\n"; _box.Select(_box.TextLength, 0); });
 
             // koppe が一瞬もたついている間に、囲み終わってしまった場合
@@ -2119,6 +2135,82 @@ internal static partial class Program
             Report("選んで、登録できる", true, Stored().Any(c => c.IsSnippet && c.Text == "一番新しい"));
             Shot("mouse-snippet"); CloseAll();
             OpenTap(); Sleep(300); ClickRow("買い物メモ"); Shot("mouse-lines"); CloseAll();
+        });
+        Try("開いた直後の案内", () =>
+        {
+            string early = null;
+            for (int i = 0; i < 8 && early == null; i++)
+            {
+                Down(ALT); Tap('V'); Stopwatch time = Stopwatch.StartNew(); WaitPanel(true);
+                string now = PanelButtons();
+                if (time.ElapsedMilliseconds < 380) { early = now; if (i < 4) Shot("first"); }
+                Up(ALT); Sleep(500); CloseAll();
+            }
+            Console.WriteLine("      開いた直後のボタン: " + early);
+            Report("短く押したのか決まるまでは、ボタンもキーも出さない", "False False False",
+                early?.Contains("貼り付け") + " " + early?.Contains("編集") + " " + early?.Contains("やめる"));
+            OpenTap();
+            Report("短く押して離したら、ボタンが出る", "True True", PanelButtons().Contains("貼り付け") + " " + PanelButtons().Contains("編集")); CloseAll();
+        });
+        Try("編集と保存", () =>
+        {
+            bool CanSave() => Find("保存", ControlType.Button).Current.IsEnabled;
+            string Texts(int count) => string.Join(" / ", Stored().Where(c => !c.IsSnippet).Take(count).Select(c => c.Text));
+            double Left(string name) => Find(name, ControlType.Button).Current.BoundingRectangle.Left;
+
+            Copy("https://example.com/map"); Copy("会議は10時から");
+            OpenTap(); Sleep(300);
+            double edit = Left("編集"), more = Left("その他");
+            Report("ふつうの文には「開く」を出さない", false, PanelButtons().Contains("開く"));
+            ClickRow("https://example.com/map"); Shot("edit-url");
+            Report("URLには「開く」が出て、ほかのボタンは動かない", "True True True",
+                PanelButtons().Contains("開く") + " " + (edit == Left("編集") && more == Left("その他")) + " " + (Left("開く") > more));
+            CloseAll();
+            HoldOpen(); Tap('V'); Sleep(300); Shot("edit-url-hold");
+            Report("Altを押している間も、URLには「開く」が出る", "True False", PanelButtons().Contains("開く") + " " + PanelButtons().Contains("編集"));
+            Tap('X'); Up(ALT); Sleep(300);
+
+            Check("「もどる」で一覧に戻り、直した内容は残さない", "", () =>
+            {
+                HoldOpen(); Tap('E'); Sleep(400); Up(ALT); Sleep(300);
+                Report("何も直していない間は、保存できない", false, CanSave()); Shot("edit-same");
+                Type("です"); Sleep(200); Report("直したら、保存できる", true, CanSave()); Shot("edit-changed");
+                ClickButton("もどる");
+                Report("一覧に戻り、元の文が選ばれている", "True 会議は10時から 会議は10時から", PanelVisible() + " " + Selected() + " " + Top());
+                Tap('E'); Sleep(100); CloseAll();
+            });
+            Check("Altを押したまま開いた編集をEscでやめて、そのまま選び直して貼れる", "https://example.com/map", () =>
+            {
+                HoldOpen(); Tap('E'); Sleep(400); Up(ALT); Sleep(300); Type("です"); Tap(ESC); Sleep(400); Tap(DOWN); Tap(ENTER);
+            });
+            Copy("会議は10時から");
+            Check("保存だけすると、貼り付かない", "", () =>
+            {
+                OpenTap(); Sleep(300); Type("会議"); Sleep(400); Down(CTRL); Tap('E'); Up(CTRL); Sleep(400);
+                Type("です"); ClickButton("保存"); Sleep(500); Shot("edit-saved");
+                Report("保存したものが一番上で選ばれる", "True 会議は10時からです", PanelVisible() + " " + Selected());
+                Report("元のコピーも残る", "会議は10時からです / 会議は10時から", Texts(2));
+                CloseAll(); Sleep(300);
+                Report("閉じた後も、Ctrl+Vで貼れる", "会議は10時からです", Ui(() => Clipboard.GetText()));
+            });
+            Check("Ctrl+Sで保存して、そのままEnterで貼れる", "会議は10時からですよ", () =>
+            {
+                OpenTap(); Sleep(300); Down(CTRL); Tap('E'); Up(CTRL); Sleep(400); Type("よ"); Down(CTRL); Tap('S'); Up(CTRL); Sleep(100); Tap(ENTER);
+            });
+            Check("何も直さずに貼り付けたら、増えない", "会議は10時からですよ", () =>
+            {
+                OpenTap(); Sleep(300); Down(CTRL); Tap('E'); Up(CTRL); Sleep(400); Down(CTRL); Tap('S'); Up(CTRL); Sleep(300);
+                Report("直していなければ、Ctrl+Sを押しても編集のまま", true, Find("内容", ControlType.Edit) != null);
+                Down(CTRL); Tap(ENTER); Up(CTRL);
+            });
+            Report("増えていない", "会議は10時からですよ / 会議は10時からです / 会議は10時から", Texts(3));
+            Check("登録したものの編集は、貼り付けだけで、登録した内容は変わらない", "一番新しい。", () =>
+            {
+                OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300); ClickButton("編集"); Sleep(300); Shot("edit-registered");
+                Report("「保存」を出さない", false, PanelButtons().Contains("保存"));
+                Type("。"); Down(CTRL); Tap(ENTER); Up(CTRL);
+            });
+            Report("登録したものは元のまま", true, Stored().Any(c => c.IsSnippet && c.Text == "一番新しい"));
         });
     }
 

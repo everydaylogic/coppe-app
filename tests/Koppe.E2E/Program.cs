@@ -136,7 +136,7 @@ internal static partial class Program
         {
             Down(ALT); Tap('V'); Up(ALT);
             WaitPanel(true); Sleep(600);
-            Type("リンゴ"); Sleep(300);     // カタカナでも見つかる
+            TypeSearch("リンゴ");     // カタカナでも見つかる
             Shot("search");
             Tap(ENTER);
         });
@@ -288,7 +288,7 @@ internal static partial class Program
         Check("見えていない行に当たったら、その行を見せる", true, () =>
         {
             Down(ALT); Tap('V'); Up(ALT); WaitPanel(true); Sleep(500);
-            Type("筆記"); Sleep(400);
+            TypeSearch("筆記");
             Shot("search-deep");
             Tap(ESC); Tap(ESC); Sleep(300);
             return !PanelVisible();
@@ -735,6 +735,15 @@ internal static partial class Program
         for (int i = 0; i < 20; i++, Thread.Sleep(100))
             if (panel.FindFirst(TreeScope.Descendants, condition) is AutomationElement found) return found;
         throw new Exception("見つからない: " + name);
+    }
+
+    /// <summary>検索欄に打って、出るまで待つ。検証用のマシンは、ときどき1文字に1秒近くかかる。</summary>
+    private static void TypeSearch(string text)
+    {
+        var box = (ValuePattern)Find("検索", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern);
+        Type(text);
+        for (int i = 0; i < 100 && box.Current.Value != text; i++) Sleep(50);
+        Sleep(300);
     }
 
     private static void Invoke(string name)

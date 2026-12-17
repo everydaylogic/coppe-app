@@ -67,6 +67,23 @@ namespace Koppe.Core
             return AddOrRaise(new Clip { Kind = kind, Text = text, Hash = HashText(kind, text), CopiedUtc = utcNow }, null, null);
         }
 
+        /// <summary>同じ文字が、もう履歴にあるか。</summary>
+        public bool HasText(ClipKind kind, string text)
+        {
+            string hash = HashText(kind, text);
+            return _clips.Any(c => c.Kind == kind && c.Hash == hash);
+        }
+
+        /// <summary>直した文字を先頭に入れて、元のものは消す。ピン留めは引き継ぐ。</summary>
+        public Clip ReplaceText(Clip old, ClipKind kind, string text, DateTime utcNow)
+        {
+            Clip clip = AddText(kind, text, utcNow);
+            if (clip == old) return clip;
+            if (old.Pinned) SetPinned(clip, true);
+            Delete(old);
+            return clip;
+        }
+
         /// <summary>画像を履歴の先頭に入れる。png と thumb は EncryptImage の結果を渡す。</summary>
         public Clip AddImage(string hash, int width, int height, byte[] encryptedPng, byte[] encryptedThumb, DateTime utcNow)
         {

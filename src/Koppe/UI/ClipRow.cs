@@ -27,26 +27,22 @@ namespace Koppe.UI
         public event PropertyChangedEventHandler PropertyChanged;
 
         public Clip Clip { get; }
-        public bool IsUrl => Clip.Kind == ClipKind.Url;
         public bool CanPin => !Clip.IsSnippet;
 
         // ---- 選んでいる行にだけ出す案内 ----
 
         public string Hint { get; private set; } = "";
-        public string OpenKey { get; private set; } = "";
         public bool HasHint => Hint.Length > 0;
 
         /// <summary>案内を、押せるボタンにする。</summary>
         public bool IsButton { get; private set; }
 
-        public void SetHint(string hint, string openKey, bool button)
+        public void SetHint(string hint, bool button)
         {
-            if (Hint == hint && OpenKey == openKey && IsButton == button) return;
+            if (Hint == hint && IsButton == button) return;
             Hint = hint;
-            OpenKey = openKey;
             IsButton = button;
             Changed(nameof(Hint));
-            Changed(nameof(OpenKey));
             Changed(nameof(HasHint));
             Changed(nameof(IsButton));
         }

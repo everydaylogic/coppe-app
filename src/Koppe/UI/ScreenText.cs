@@ -16,11 +16,11 @@ namespace Koppe.UI
         private readonly ClipStore _store;
         private readonly IntPtr _owner;
         private readonly Action<string, string> _notify;
-        private readonly Func<IntPtr, bool> _show;
+        private readonly Func<IntPtr, Clip, bool> _show;
         private bool _busy;
 
         /// <param name="show">読み取った後に、一覧をもう一度出す。出せなければ false を返す。</param>
-        public ScreenText(ClipStore store, IntPtr owner, Action<string, string> notify, Func<IntPtr, bool> show)
+        public ScreenText(ClipStore store, IntPtr owner, Action<string, string> notify, Func<IntPtr, Clip, bool> show)
         {
             _store = store;
             _owner = owner;
@@ -58,10 +58,12 @@ namespace Koppe.UI
                     _notify("文字が見つかりませんでした", "少し広めに囲むか、画面を拡大してからお試しください。");
                     return;
                 }
-                Clip clip = _store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow);
+                ClipKind kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text;
+                bool had = _store.HasText(kind, text);
+                Clip clip = _store.AddText(kind, text, DateTime.UtcNow);
                 await ClipboardWriter.SetAsync(_owner, clip, _store);
                 // 間違いに気付いて直せるよう、一覧をもう一度出す。時間がかかって、待つ間に別のことを始めていたら、邪魔をしない
-                if ((unchecked(Environment.TickCount - start) < 2500 || !UsedSince(start + 1000)) && _show(target)) return;
+                if ((unchecked(Environment.TickCount - start) < 2500 || !UsedSince(start + 1000)) && _show(target, had ? null : clip)) return;
                 _notify(text.Any(char.IsDigit) ? "読み取ってコピーしました（数字は見直してください）" : "読み取ってコピーしました", ClipText.Head(text, 200));
             }
             catch (NoReaderException)
