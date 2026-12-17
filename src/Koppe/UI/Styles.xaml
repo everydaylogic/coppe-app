@@ -10,6 +10,8 @@
     <SolidColorBrush x:Key="Outline" Color="#8694A3"/>
     <SolidColorBrush x:Key="Pick" Color="#FFD95A"/>
     <SolidColorBrush x:Key="Link" Color="#1F5FBF"/>
+    <SolidColorBrush x:Key="Down" Color="#CBD5DF"/>
+    <SolidColorBrush x:Key="Danger" Color="#A32018"/>
     <!-- BIZ UDPゴシックは、WPF だと p や g の下が欠けるので使わない -->
     <FontFamily x:Key="UiFont">Yu Gothic UI, Meiryo UI, Segoe UI</FontFamily>
 
@@ -28,6 +30,9 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource SoftHover}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{StaticResource Down}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource Ink}"/>
@@ -49,12 +54,15 @@
                 <ControlTemplate TargetType="RadioButton">
                     <Border x:Name="Box" Background="Transparent" Padding="8,0">
                         <Grid>
+                            <!-- 選ぶと太くなる。その幅を先に取っておき、隣のタブが動かないようにする -->
+                            <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" FontWeight="Bold" Visibility="Hidden"/>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             <Border x:Name="Under" Height="2" VerticalAlignment="Bottom" Background="Transparent"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Under" Property="Background" Value="#B4BFCA"/>
                             <Setter Property="Foreground" Value="{StaticResource Ink}"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
@@ -126,6 +134,9 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="#1A17202B"/>
                         </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="#3017202B"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -178,6 +189,9 @@
                             <Setter TargetName="Box" Property="Background" Value="#2417202B"/>
                             <Setter TargetName="Pin" Property="Stroke" Value="{StaticResource Ink}"/>
                         </MultiDataTrigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="#4017202B"/>
+                        </Trigger>
                         <!-- 登録したものには、ピンがない -->
                         <DataTrigger Binding="{Binding CanPin}" Value="False">
                             <Setter TargetName="Pin" Property="Visibility" Value="Collapsed"/>
@@ -206,6 +220,9 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource Soft}"/>
                         </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{StaticResource SoftHover}"/>
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource Ink}"/>
                             <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Ink}"/>
@@ -232,7 +249,21 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource SoftHover}"/>
                         </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{StaticResource Down}"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- キーで選んだときの枠。マウスで押したときには出ない -->
+    <Style x:Key="Ring">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Border Margin="-4" BorderBrush="{StaticResource Link}" BorderThickness="2" CornerRadius="9"/>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -240,27 +271,38 @@
 
     <Style x:Key="Plain" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
-        <Setter Property="Background" Value="White"/>
-        <Setter Property="BorderBrush" Value="{StaticResource Outline}"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Background" Value="{StaticResource Soft}"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="Padding" Value="16,9"/>
+        <Setter Property="Padding" Value="17,10"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+        <Setter Property="ui:Press.Hover" Value="#1117202B"/>
+        <Setter Property="ui:Press.Down" Value="#2917202B"/>
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <Grid x:Name="All">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"/>
+                        <Border x:Name="Shade" CornerRadius="6"/>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Box" Property="Opacity" Value="0.85"/>
+                            <Setter TargetName="Shade" Property="Background" Value="{Binding Path=(ui:Press.Hover), RelativeSource={RelativeSource TemplatedParent}}"/>
                         </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Link}"/>
+                        <!-- 押した瞬間に、色と大きさで返す。動きは付けない -->
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shade" Property="Background" Value="{Binding Path=(ui:Press.Down), RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <Setter Property="RenderTransform">
+                                <Setter.Value>
+                                    <ScaleTransform ScaleX="0.97" ScaleY="0.97"/>
+                                </Setter.Value>
+                            </Setter>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Box" Property="Opacity" Value="0.4"/>
+                            <Setter TargetName="All" Property="Opacity" Value="0.45"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -268,11 +310,20 @@
         </Setter>
     </Style>
 
+    <!-- 地が灰色の所に置く、白いボタン（かんたんモード） -->
+    <Style x:Key="Outlined" TargetType="Button" BasedOn="{StaticResource Plain}">
+        <Setter Property="Background" Value="White"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Outline}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!-- その画面で一番使うボタン -->
     <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource Plain}">
         <Setter Property="Background" Value="{StaticResource Ink}"/>
-        <Setter Property="BorderBrush" Value="{StaticResource Ink}"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="ui:Press.Hover" Value="#22FFFFFF"/>
+        <Setter Property="ui:Press.Down" Value="#99000000"/>
     </Style>
 
     <Style x:Key="Field" TargetType="TextBox">
@@ -283,13 +334,16 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{StaticResource Outline}"
-                            BorderThickness="1" CornerRadius="6">
-                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="{StaticResource Outline}"
+                                BorderThickness="1" CornerRadius="6">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                        </Border>
+                        <Border x:Name="Ring" BorderBrush="{StaticResource Link}" BorderThickness="2" CornerRadius="6" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Link}"/>
+                            <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -300,9 +354,9 @@
     <!-- 選んだものに対する、小さなボタン -->
     <Style x:Key="Act" TargetType="Button" BasedOn="{StaticResource Plain}">
         <Setter Property="Focusable" Value="False"/>
-        <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Padding" Value="12,5"/>
-        <Setter Property="BorderBrush" Value="#B4BFCA"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="Height" Value="32"/>
     </Style>
 
     <!-- 検索欄。ふだんは枠を見せない -->
@@ -313,12 +367,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="#F0F3F6" BorderThickness="1" CornerRadius="6">
-                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Box" Background="{TemplateBinding Background}" BorderBrush="#F0F3F6" BorderThickness="1" CornerRadius="6">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                        </Border>
+                        <Border x:Name="Ring" BorderBrush="{StaticResource Link}" BorderThickness="2" CornerRadius="6" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Link}"/>
+                            <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="Box" Property="Background" Value="White"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -418,6 +475,7 @@
                 <ControlTemplate TargetType="ComboBox">
                     <Grid>
                         <Border x:Name="Box" Background="White" BorderBrush="{StaticResource Outline}" BorderThickness="1" CornerRadius="6"/>
+                        <Border x:Name="Ring" BorderBrush="{StaticResource Link}" BorderThickness="2" CornerRadius="6" IsHitTestVisible="False" Visibility="Collapsed"/>
                         <ToggleButton Style="{StaticResource ComboArrow}" Focusable="False" ClickMode="Press"
                                       IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"/>
                         <ContentPresenter x:Name="Shown" IsHitTestVisible="False" Margin="11,0,28,0" VerticalAlignment="Center"
@@ -442,7 +500,7 @@
                             <Setter TargetName="Shown" Property="Visibility" Value="Collapsed"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Link}"/>
+                            <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -453,12 +511,21 @@
     <!-- 右クリックのメニュー -->
     <Style TargetType="ContextMenu">
         <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+        <Setter Property="HasDropShadow" Value="True"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Border Background="White" BorderBrush="{StaticResource Outline}" BorderThickness="1" CornerRadius="8" Padding="5">
-                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
-                    </Border>
+                    <Grid Margin="12,8,12,18">
+                        <!-- 影は別の板に付ける。文字に付けると、文字がぼやける -->
+                        <Border Background="White" CornerRadius="8">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.22" Color="#17202B"/>
+                            </Border.Effect>
+                        </Border>
+                        <Border Background="White" BorderBrush="#C9D1D9" BorderThickness="1" CornerRadius="8" Padding="5">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -475,6 +542,17 @@
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{StaticResource Soft}"/>
                         </Trigger>
+                        <!-- 消すもの。ほかと見分けが付くよう赤くする -->
+                        <Trigger Property="Tag" Value="danger">
+                            <Setter Property="Foreground" Value="{StaticResource Danger}"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Tag" Value="danger"/>
+                                <Condition Property="IsHighlighted" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="Box" Property="Background" Value="#FBEAE8"/>
+                        </MultiTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

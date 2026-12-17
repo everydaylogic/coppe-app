@@ -2136,6 +2136,83 @@ internal static partial class Program
             Shot("mouse-snippet"); CloseAll();
             OpenTap(); Sleep(300); ClickRow("買い物メモ"); Shot("mouse-lines"); CloseAll();
         });
+        Try("乗せた行にボタンを出す", () =>
+        {
+            void Hover(Point p) { SetCursorPos(p.X - 20, p.Y + 3); Sleep(60); SetCursorPos(p.X - 8, p.Y); Sleep(60); SetCursorPos(p.X, p.Y); Sleep(250); }
+            // 「貼り付け」が出ている行。2つ以上出ていたら全部並ぶ
+            string Where()
+            {
+                AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
+                var rows = VisibleRows();
+                return string.Join("+", panel.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+                    new PropertyCondition(AutomationElement.NameProperty, "貼り付け"))).Cast<AutomationElement>().Select(b => b.Current.BoundingRectangle).Where(b => !b.IsEmpty)
+                    .Select(b => rows.FirstOrDefault(r => r.Value.Contains((int)(b.Left + b.Width / 2), (int)(b.Top + b.Height / 2))).Key ?? "?"));
+            }
+            void Away() { GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r); SetCursorPos(r.Right + 60, r.Top + 10); Sleep(60); SetCursorPos(r.Right + 80, r.Top + 10); Sleep(300); }
+
+            const string wide = "来週の打ち合わせですが、会場の都合で時間が変わりました。詳しくは添付の資料をご確認ください。よろしくお願いします。";
+            foreach (string t in new[] { "五", "四", wide, "二", "一" }) Copy(t);
+            OpenTap(); Away();
+            Report("マウスが外なら、選んでいる行に1つだけ", "一 一", Where() + " " + Selected());
+            foreach (string name in new[] { "二", wide, "四", "一", "五" })
+            {
+                Hover(Of(name));
+                Report("乗せた行に1つだけ出て、選んだ行は変わらない（" + name.Substring(0, 1) + "）", name + " 一", Where() + " " + Selected());
+                if (name == wide) Shot("hover-wide");
+                if (name == "一") Shot("hover-selected");
+            }
+            Shot("hover");
+            Away(); Report("外に出すと、選んでいる行へ戻る", "一", Where()); CloseAll();
+
+            Check("乗せて、ボタンを1回押すだけで貼れる", "四", () => { OpenTap(); Sleep(300); Hover(Of("四")); ClickButton("貼り付け"); });
+            Check("選んでいる行に乗せても、そのまま貼れる", "四", () => { OpenTap(); Sleep(300); Hover(Of("四")); ClickButton("貼り付け"); });
+            Check("長い文も、全部貼れる", wide, () => { OpenTap(); Sleep(300); Hover(Of(wide)); ClickButton("貼り付け"); });
+            Check("キーを使ったら選んでいる行に戻り、Enterでもその行を貼る", "二", () =>
+            {
+                OpenTap(); Sleep(300); Hover(Of("五")); Report("乗せた行に出る", "五", Where());
+                Tap(DOWN); Sleep(300); Report("選んでいる行に戻る", Selected(), Where());
+                Tap(0x26); Sleep(200); Tap(DOWN); Sleep(200); Report("2件目を選んでいる", "二", Selected()); Tap(ENTER);
+            });
+            Check("キーの後でも、マウスを動かせばまた出る", "五", () => { OpenTap(); Sleep(300); Tap(DOWN); Sleep(200); Hover(Of("五")); ClickButton("貼り付け"); });
+            Check("Altを押している間は、乗せても「離すと貼り付け」のまま", "四", () =>
+            {
+                Copy("四"); HoldOpen(); Hover(Of("一")); Shot("hover-hold");
+                Report("ボタンを出さない", "", Where()); Up(ALT);
+            });
+            Check("スクロールしても、マウスの下の行に出て、その行を貼る", "", () =>
+            {
+                OpenTap(); Sleep(300); Hover(Of("一"));
+                for (int i = 0; i < 3; i++)
+                {
+                    mouse_event(0x0800, 0, 0, unchecked((uint)-120), UIntPtr.Zero); Sleep(700);
+                    Point at = Cursor.Position;
+                    Report("マウスの下の行と同じ（" + i + "）", VisibleRows().FirstOrDefault(r => r.Value.Contains(at.X, at.Y)).Key, Where());
+                }
+                Shot("hover-scrolled"); CloseAll();
+            });
+            Check("大きく表示しているときも、乗せた行を貼る", "二", () => { OpenTap(); Tap(0x20); Sleep(600); Hover(Of("二")); Report("乗せた行（大）", "二", Where()); Shot("hover-large"); ClickButton("貼り付け"); });
+
+            OpenTap(); Sleep(300);
+            double[] Tabs() => new[] { "すべて", "テキスト", "画像", "URL", "ファイル", "登録したもの" }.Select(n => Find(n, ControlType.RadioButton).Current.BoundingRectangle.Left).ToArray();
+            string before = string.Join(",", Tabs());
+            foreach (string n in new[] { "テキスト", "登録したもの", "すべて" })
+            {
+                System.Windows.Rect b = Find(n, ControlType.RadioButton).Current.BoundingRectangle;
+                Click((int)(b.Left + b.Width / 2), (int)(b.Top + b.Height / 2)); Sleep(400);
+                Report("切り替えても、タブの位置が動かない（" + n + "）", before, string.Join(",", Tabs()));
+            }
+            void Press(string name, string shot)
+            {
+                System.Windows.Rect b = Find(name, ControlType.Button).Current.BoundingRectangle;
+                Hover(new Point((int)(b.Left + b.Width / 2), (int)(b.Top + b.Height / 2))); Shot(shot + "-over");
+                mouse_event(2, 0, 0, 0, UIntPtr.Zero); Sleep(200); Shot(shot + "-down");
+                Away(); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Sleep(300);
+                Report("押したまま外で離したら、何もしない（" + name + "）", true, PanelVisible() && PanelButtons().Contains("編集"));
+            }
+            Press("編集", "press-edit"); Press("貼り付け", "press-paste");
+            ClickButton("その他"); Sleep(500); Shot("menu"); Tap(ESC); Sleep(300);
+            ClickButton("編集"); Sleep(400); Tap(TAB); Shot("edit-buttons"); CloseAll();
+        });
         Try("開いた直後の案内", () =>
         {
             string early = null;

@@ -716,13 +716,49 @@ namespace Koppe.UI
             RegisterButton.Content = clip != null && clip.IsSnippet ? "登録内容を変える" : "登録";
             MenuButton.Visibility = When(clip != null);
 
-            // 貼り付けるボタンや、離すとどうなるかは、選んでいる行の中に出す
-            var row = Items.SelectedItem as ClipRow;
+            ShowHint();
+        }
+
+        /// <summary>
+        /// 貼り付けるボタンや、離すとどうなるかを、行の中に1つだけ出す。
+        /// マウスを乗せた行があればそこに、なければ選んでいる行に。キーを押している間は、マウスでは動かさない。
+        /// </summary>
+        private void ShowHint()
+        {
+            if (_easy) return;
+            bool hold = _mode == Mode.Hold && (_heldLong || _usedKey);
+            bool waiting = _mode == Mode.Hold && !hold;
+            ClipRow row = (_mode == Mode.Open && Items.Tag != null ? RowUnderMouse() : null) ?? Items.SelectedItem as ClipRow;
             if (_hinted != row) _hinted?.SetHint("", false);
             _hinted = row;
-            row?.SetHint(waiting ? "" : hold && _justPasted ? "離すと閉じる"
-                : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
-                : CopyOnly ? "コピー" : "貼り付け", !hold);
+            if (row == null) return;
+            bool copy = CopyOnlyFor(row.Clip);
+            row.SetHint(waiting ? "" : hold && _justPasted ? "離すと閉じる"
+                : hold ? (copy ? "離すとコピー" : "離すと貼り付け")
+                : copy ? "コピー" : "貼り付け", !hold);
+        }
+
+        private ClipRow RowUnderMouse()
+        {
+            var row = ItemOf(Mouse.DirectlyOver)?.DataContext as ClipRow;
+            return row != null && _rows.Contains(row) ? row : null;
+        }
+
+        private void OnItemHover(object sender, MouseEventArgs e) => ShowHint();
+
+        /// <summary>止まっているマウスの下で、行の方が動いたとき。重なりが決まり直してから見る。</summary>
+        private void OnScrolled(object sender, ScrollChangedEventArgs e)
+        {
+            if (Items.Tag != null) Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(ShowHint));
+        }
+
+        /// <summary>キーで操作し始めたら、置いてあるだけのマウスは見ない。動かせば、また効く。</summary>
+        private void ForgetMouse()
+        {
+            if (Items.Tag == null) return;
+            Items.Tag = null;
+            _mouseAtOpen = null;
+            ShowHint();
         }
 
         private static bool IsText(Clip clip) => clip.Kind == ClipKind.Text || clip.Kind == ClipKind.Url;
@@ -730,8 +766,9 @@ namespace Koppe.UI
         private static bool CanEdit(Clip clip) => IsText(clip) && clip.Text.Length <= MaxEditLength;
 
         /// <summary>キーを送れる相手がいないので、クリップボードに入れるだけにする。</summary>
-        private bool CopyOnly => _target == IntPtr.Zero || _targetRefusesInput
-            || (_targetIsDesktop && Selected?.Kind != ClipKind.Files);
+        private bool CopyOnly => CopyOnlyFor(Selected);
+        private bool CopyOnlyFor(Clip clip) => _target == IntPtr.Zero || _targetRefusesInput
+            || (_targetIsDesktop && clip?.Kind != ClipKind.Files);
 
         // ---- Alt を押している間の操作 ----
 
@@ -815,6 +852,7 @@ namespace Koppe.UI
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (IsAltKey(e)) { e.Handled = true; return; }
+            if (_mode == Mode.Open && e.Key != Key.LeftCtrl && e.Key != Key.RightCtrl && e.Key != Key.LeftShift && e.Key != Key.RightShift) ForgetMouse();
             if (e.Key == Key.ImeProcessed) return;      // 日本語の変換中
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
 
@@ -943,7 +981,11 @@ namespace Koppe.UI
             if (Items.Tag != null) return;
             Point now = e.GetPosition(this);
             if (_mouseAtOpen == null) _mouseAtOpen = now;
-            else if ((now - _mouseAtOpen.Value).Length > 3) Items.Tag = "moved";
+            else if ((now - _mouseAtOpen.Value).Length > 3)
+            {
+                Items.Tag = "moved";
+                ShowHint();
+            }
         }
 
         /// <summary>押すと選ぶだけ。貼り付けるのは、行の中のボタンか、ダブルクリック。かんたんモードでは、押すと貼り付ける。</summary>
@@ -969,6 +1011,13 @@ namespace Koppe.UI
         }
 
         /// <summary>かんたんモードの、行の中の「直す」。</summary>
+        private static ListBoxItem ItemOf(object source)
+        {
+            for (var d = source as DependencyObject; d != null; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+                if (d is ListBoxItem item) return item;
+            return null;
+        }
+
         private static bool IsInButton(object source)
         {
             for (var d = source as DependencyObject; d != null && !(d is ListBoxItem); d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
@@ -1083,7 +1132,12 @@ namespace Koppe.UI
         private void OnOpenButton(object sender, RoutedEventArgs e) => OpenUrl(Selected);
 
         private void OnRegisterButton(object sender, RoutedEventArgs e) => Register(Selected);
-        private void OnPasteHere(object sender, RoutedEventArgs e) => PasteSelected();
+        private void OnPasteHere(object sender, RoutedEventArgs e)
+        {
+            // マウスを乗せただけの行は、まだ選ばれていない
+            Items.SelectedItem = ((FrameworkElement)sender).DataContext;
+            PasteSelected();
+        }
 
         private void Register(Clip clip)
         {
@@ -1115,6 +1169,9 @@ namespace Koppe.UI
             var menu = new ContextMenu { FontFamily = FontFamily, FontSize = 14 };
             menu.Placement = near == null ? PlacementMode.MousePoint : PlacementMode.Top;
             menu.PlacementTarget = near;
+            // 影の場所の分を戻す（Styles.xaml の ContextMenu の余白と合わせる）
+            menu.HorizontalOffset = -12;
+            menu.VerticalOffset = near == null ? -8 : 14;
             void Add(string label, Action action)
             {
                 var item = new MenuItem { Header = label };
@@ -1132,7 +1189,9 @@ namespace Koppe.UI
             if (!clip.IsSnippet) Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => PinByMouse(clip));
             if (CanRegister(clip)) Add(clip.IsSnippet ? "登録内容を変える" : "登録する", () => Register(clip));
             Add(_large ? "元の大きさに戻す" : "大きく表示", () => { ToggleLarge(); UpdateHints(); });
+            menu.Items.Add(new Separator());
             Add("削除", () => DeleteAsked(clip));
+            ((MenuItem)menu.Items[menu.Items.Count - 1]).Tag = "danger";
             _menu = menu;
             menu.Closed += (s, a) => { if (_menu == menu) _menu = null; };
             menu.IsOpen = true;
