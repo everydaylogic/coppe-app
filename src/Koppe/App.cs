@@ -219,20 +219,27 @@ namespace Koppe
             {
                 case 1: _panel.OpenAtMouse(); break;
                 case 2: _screenText.Start(IntPtr.Zero); break;
-                case 3: OpenSettings(); break;
+                case 3: OpenSettings(null); break;
                 case 5: Shutdown(); break;
             }
         }
 
-        private void OpenSettings()
+        /// <param name="back">koppe の画面から開いたときの、その画面に戻る方法。</param>
+        private void OpenSettings(Action back)
         {
-            if (_settingsWindow != null) { _settingsWindow.Activate(); return; }
+            if (_settingsWindow != null)
+            {
+                if (back != null) _settingsWindow.SetBack(back);
+                _settingsWindow.Activate();
+                return;
+            }
             _settingsWindow = new SettingsWindow(_settings, ChangeHotkey, () =>
             {
                 _settings.Save(SettingsPath);
                 UpdateTip();
                 Purge();
             }, _store);
+            _settingsWindow.SetBack(back);
             _settingsWindow.Closed += (s, e) => _settingsWindow = null;
             _settingsWindow.Show();
             _settingsWindow.Activate();

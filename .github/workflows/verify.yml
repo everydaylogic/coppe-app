@@ -67,6 +67,10 @@ jobs:
           foreach ($n in 'Language.Basic~~~ja-JP~0.0.1.0', 'Language.OCR~~~ja-JP~0.0.1.0') { Add-WindowsCapability -Online -Name $n | Out-Null }
           'KOPPE_OCR_JA=1' >> $env:GITHUB_ENV
 
+      - name: 日本語の文字を入れる（日本の Windows と同じ見た目にする）
+        if: matrix.name == 'easy-11'
+        run: Add-WindowsCapability -Online -Name 'Language.Fonts.Jpan~~~und-JPAN~0.0.1.0' | Out-Null
+
       - name: 相手のアプリを用意
         if: matrix.suite == 'apps'
         run: |

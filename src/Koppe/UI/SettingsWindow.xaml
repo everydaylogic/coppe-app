@@ -48,7 +48,7 @@
         <DockPanel Margin="0,20,0,0" LastChildFill="False">
             <Button Style="{StaticResource Plain}" Click="OnClear">履歴をすべて消す</Button>
             <Button DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnSave" IsDefault="True">保存</Button>
-            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" IsCancel="True" Click="OnCancel">やめる</Button>
+            <Button x:Name="LeaveButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" IsCancel="True" Click="OnLeave"/>
         </DockPanel>
     </StackPanel>
     </ScrollViewer>

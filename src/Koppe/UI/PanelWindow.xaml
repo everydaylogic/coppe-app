@@ -195,7 +195,7 @@
             <Border x:Name="EasyBottom" Grid.Row="4" Background="{StaticResource Soft}" Padding="20,16" Visibility="Collapsed">
                 <UniformGrid Rows="1" Margin="-6,0">
                     <Button x:Name="EasyAdd" Style="{StaticResource Main}" Height="56" FontSize="20" Focusable="False" Margin="6,0" Click="OnEasyAdd">＋ 登録する</Button>
-                    <Button Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Margin="6,0" Click="OnEasyClose">やめる</Button>
+                    <Button Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Margin="6,0" Click="OnEasyClose">閉じる</Button>
                 </UniformGrid>
             </Border>
 
@@ -369,7 +369,7 @@
                 <Grid>
                     <!-- キーを押している間は、使えるキー -->
                     <DockPanel x:Name="HoldKeys" LastChildFill="False" Margin="2,0">
-                        <ui:KeyHint x:Name="CloseKey" DockPanel.Dock="Right" Label="やめる" Click="OnCloseButton"/>
+                        <ui:KeyHint x:Name="CloseKey" DockPanel.Dock="Right" Label="閉じる" Click="OnCloseButton"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
                             <ui:KeyHint x:Name="NextButton" Padding="6,5,0,5" Click="OnNextButton" AutomationProperties.Name="次へ"/>
                             <ui:KeyHint x:Name="BackButton" Cap="B" Padding="3,5,0,5" Click="OnBackButton" AutomationProperties.Name="前へ"/>
@@ -382,7 +382,7 @@
                     </DockPanel>
                     <!-- 開いたままのときは、選んだものにできること -->
                     <DockPanel x:Name="Actions" LastChildFill="False">
-                        <Button DockPanel.Dock="Right" Style="{StaticResource Act}" Click="OnCloseButton" ToolTip="Escキーでも閉じます">やめる</Button>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Act}" Click="OnCloseButton" ToolTip="Escキーでも閉じます">閉じる</Button>
                         <Button x:Name="EditButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnEditButton" ToolTip="直してから、貼り付けや保存ができます">編集</Button>
                         <Button x:Name="RegisterButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnRegisterButton"/>
                         <Button x:Name="MenuButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnMenuButton">その他</Button>
@@ -411,7 +411,7 @@
             <DockPanel Grid.Row="2" Margin="18,14,18,18" LastChildFill="False">
                 <TextBlock x:Name="FillHint" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
                 <Button x:Name="FillOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnFillOk"/>
-                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">もどる</Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">戻る</Button>
             </DockPanel>
         </Grid>
 
@@ -456,11 +456,11 @@
             <StackPanel Grid.Row="3" Margin="18,6,18,18">
                 <DockPanel LastChildFill="False" MinHeight="30">
                     <Button x:Name="BlankButton" Style="{StaticResource Quiet}" Margin="-8,0,0,0" Foreground="{StaticResource Link}" Click="OnInsertBlank"
-                            ToolTip="宛名など、貼り付けるときに入力する場所を作ります">穴を入れる</Button>
+                            ToolTip="貼り付けるときに入力する場所を作ります（宛名や日付など）">入力欄を入れる</Button>
                     <TextBlock x:Name="EditKeys" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <DockPanel LastChildFill="False" Margin="0,6,0,0">
-                    <Button Style="{StaticResource Plain}" Click="OnEditCancel" ToolTip="Escキーでも戻ります。直した内容は残りません">もどる</Button>
+                    <Button Style="{StaticResource Plain}" Click="OnEditCancel" ToolTip="Escキーでも戻ります。直した内容は残りません">戻る</Button>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button x:Name="EditSave" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditSave"
                                 ToolTip="貼り付けずに、一覧の一番上に入れます">保存</Button>
@@ -480,7 +480,7 @@
                     <Button x:Name="EasyDelete" Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Padding="20,0" Margin="0,0,12,0"
                             Foreground="#A32018" Click="OnEasyDelete">消す</Button>
                     <UniformGrid Rows="1" Margin="-6,0">
-                        <Button Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyEditCancel">やめる</Button>
+                        <Button Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyEditCancel">戻る</Button>
                         <Button x:Name="EasyEditOk" Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Click="OnEasyEditOk"/>
                     </UniformGrid>
                 </DockPanel>
@@ -535,7 +535,7 @@
                 <TextBlock FontSize="22" FontWeight="Bold">設定</TextBlock>
             </Border>
             <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
-                <Button Style="{StaticResource Main}" Height="56" FontSize="20" Focusable="False" Click="OnEasySettingsClose">閉じる</Button>
+                <Button Style="{StaticResource Main}" Height="56" FontSize="20" Focusable="False" Click="OnEasySettingsClose">戻る</Button>
             </Border>
             <StackPanel Margin="20,16">
                 <TextBlock FontSize="18" FontWeight="Bold" Margin="0,0,0,8">文字の大きさ</TextBlock>

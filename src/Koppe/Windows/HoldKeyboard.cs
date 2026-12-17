@@ -80,6 +80,7 @@ namespace Koppe.Windows
             private volatile bool _finished;
             private volatile uint _threadId;
             private volatile int _lastEvent;
+            private volatile int _lastHeld;     // 修飾キーが押されているのを、最後に確かめた時刻
             private bool _firstPress;       // 呼び出しに使ったキーが、まだ押されたまま
             private volatile bool _paused, _released;
 
@@ -102,7 +103,7 @@ namespace Koppe.Windows
                 _owner = owner;
                 _modifiers = modifiers;
                 _mainKey = mainKey;
-                _startTick = startTick;
+                _startTick = _lastHeld = startTick;
                 _proc = OnKey;
 
                 // フックは専用スレッドで動かす。画面の描画中でもキー入力を待たせないため。
@@ -167,8 +168,11 @@ namespace Koppe.Windows
 
             private void CheckReleased()
             {
-                if (_finished || _paused || ModifiersDown(_modifiers)) return;
-                Finish(unchecked(Environment.TickCount - _startTick));
+                if (_finished || _paused) return;
+                if (ModifiersDown(_modifiers)) { _lastHeld = Environment.TickCount; return; }
+                // パソコンがとても重いと、離した知らせがフックに届かないことがある。気づいた時刻で数えると、
+                // 短く押しただけなのに「長く押した」と取り違えて、勝手に貼り付けてしまう。確かめられた所までで数える。
+                Finish(unchecked(_lastHeld - _startTick));
             }
 
             private void Finish(int held)
@@ -213,6 +217,7 @@ namespace Koppe.Windows
                 }
 
                 if (!pass && !down && IsRequired(vk)) _released = true;
+                if (!pass && down && IsRequired(vk)) _lastHeld = Environment.TickCount;     // 押しっぱなしの繰り返し
 
                 if (_finished)
                 {

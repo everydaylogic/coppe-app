@@ -377,6 +377,27 @@ internal static partial class Program
             Report("パネルが残らない", false, PanelVisible());
         });
 
+        Try("koppe が固まっている間に離す", () =>
+        {
+            Copy("勝手に貼られた");
+            // Windows は、フックがすぐに答えないと知らせを飛ばす。その状態を、koppe を一時停止して作る
+            string Freeze(int hold)
+            {
+                Focus(); Ui(() => _box.Text = "");
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(hold);
+                NtSuspendProcess(_koppe.Handle);
+                try { Up(ALT); Sleep(1300); } finally { NtResumeProcess(_koppe.Handle); }
+                Sleep(1200);
+                string result = Ui(() => _box.Text) + " " + PanelVisible();
+                CloseAll();
+                return result;
+            }
+            for (int i = 0; i < 5; i++) Report("短く押しただけなら、貼り付けずに開く（" + i + "）", " True", Freeze(i * 20));
+            for (int i = 0; i < 3; i++) Report("長く押していたなら、貼り付ける（" + i + "）", "勝手に貼られた False", Freeze(900));
+            Check("その後も、ふつうに使える", "勝手に貼られた", () => Pick(0));
+            Report("キーが残らない", "", StuckKeys());
+        });
+
         Try("デスクトップ", () =>
         {
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -560,7 +581,9 @@ internal static partial class Program
                 Sleep(200);
                 ((InvokePattern)settings.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, "保存"),
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))).GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-                Sleep(500);
+                Sleep(700);
+                Report("保存すると、一覧に戻る（" + choice[0] + "）", true, PanelVisible());
+                CloseAll();
                 Report("出す場所を変えられる: " + choice[0], choice[1], where());
             }
             SetCursorPos(500, 700);
@@ -1316,12 +1339,12 @@ internal static partial class Program
 
         Try("穴埋め", () =>
         {
-            Check("「穴を入れる」で作った登録したものに、名前を入れて貼れる", "田中さま　お世話になっております。", () =>
+            Check("「入力欄を入れる」で作った登録したものに、名前を入れて貼れる", "田中さま　お世話になっております。", () =>
             {
                 OpenTap();
                 Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
                 Invoke("追加"); Sleep(500);
-                Invoke("穴を入れる"); Sleep(300);
+                Invoke("入力欄を入れる"); Sleep(300);
                 Shot("fill-make");
                 Tap(0x23); Sleep(100);      // End
                 Type("さま　お世話になっております。"); Sleep(200);
@@ -1365,7 +1388,7 @@ internal static partial class Program
                 CloseAll();
             });
             Check("やめた後、元のアプリにそのまま打てる", "ok", () => Type("ok"));
-            Check("穴埋めせずに貼り付けることもできる", "{{宛名}}さま　お世話になっております。", () =>
+            Check("入力せずに貼り付けることもできる", "{{宛名}}さま　お世話になっております。", () =>
             {
                 OpenTap();
                 Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
@@ -1508,7 +1531,7 @@ internal static partial class Program
             Check("押すだけで貼れる", "000-0000-0000", () => { Open(); Row(1); });
             Check("Enterなら一番新しいもの", "来週の土曜日、10時に駅の改札で待っています。", () => { Open(); Tap(ENTER); });
             Check("矢印でも選べる", "000-0000-0000", () => { Open(); Tap(DOWN); Tap(ENTER); });
-            Check("「やめる」で、何も貼らずに元のアプリへ戻る", "x", () => { Open(); Invoke("やめる"); Sleep(500); Type("x"); });
+            Check("「閉じる」で、何も貼らずに元のアプリへ戻る", "x", () => { Open(); Invoke("閉じる"); Sleep(500); Type("x"); });
             Check("もう一度Alt+Vを押しても閉じる", "", () => { Open(); Down(ALT); Tap('V'); Up(ALT); Sleep(500); if (PanelVisible()) throw new Exception("閉じない"); });
             Check("ほかのキーを押しても、消えたり変わったりしない", "来週の土曜日、10時に駅の改札で待っています。", () =>
             {
@@ -1588,7 +1611,7 @@ internal static partial class Program
             Open(); Invoke("設定"); Sleep(500); Shot("easy-set");
             Select("もっと大きい"); Sleep(400); Shot("easy-set-large");
             Report("もっと大きくできる（低い画面では、高さは入る分だけ）", "675 True", PanelSize().Width + " " + (PanelSize().Height >= 560));
-            Invoke("閉じる"); Sleep(300); Shot("easy-large"); CloseAll();
+            Invoke("戻る"); Sleep(300); Shot("easy-large"); CloseAll();
             Check("大きくしたままでも貼れる", "090-0000-0000", () => { Open(); Row(0); });
             Open(); Tap(TAB); Sleep(400); Shot("easy-large-snippets"); CloseAll();
             Report("大きさが設定に残る", true, File.ReadAllText(Path.Combine(_data, "settings.ini")).Contains("EasyLarge=1"));
@@ -1601,9 +1624,17 @@ internal static partial class Program
             Invoke("くわしい設定");
             IntPtr more = WaitWindow("koppe の設定");
             Report("くわしい設定が開く", "True False", (more != IntPtr.Zero) + " " + PanelVisible());
-            Press(more, "やめる"); Sleep(500);
+            Press(more, "戻る"); Sleep(900); Shot("easy-set-back");
+            Report("くわしい設定から戻ると、かんたんモードの設定に戻る", "True True", PanelVisible() + " " + PanelTexts().Contains("文字の大きさ"));
+            Invoke("戻る"); Sleep(400);
+            Report("もう一度戻ると、一覧に戻る", "True True", PanelVisible() + " " + PanelTexts().Contains("貼りたいものを押してください"));
+            CloseAll();
+            Check("くわしい設定から戻った後も、押せば元のアプリに貼れる", "来週の土曜日、10時に駅の改札で待っています。", () =>
+            {
+                Open(); Invoke("設定"); Sleep(400); Invoke("くわしい設定"); Press(WaitWindow("koppe の設定"), "戻る"); Sleep(900); Invoke("戻る"); Sleep(500); Row(FirstNew());
+            });
 
-            // 低い画面でも「やめる」まで見える
+            // 低い画面でも「閉じる」まで見える
             Ui(() => { _form.Location = new Point(40, 300); });
             Open(); Shot("easy-low"); CloseAll();
             Ui(() => { _form.Location = new Point(40, 30); });
@@ -1875,8 +1906,9 @@ internal static partial class Program
             File.WriteAllBytes(junk, new byte[2000000]);
             void Choose(string file)
             {
-                Press(settings, "高精度の部品を追加"); Sleep(2000);
-                Down(CTRL); Tap('A'); Up(CTRL); Type(file); Sleep(300); Tap(ENTER);
+                Press(settings, "高精度の部品を追加"); WaitWindow("高精度の部品を選ぶ"); Sleep(2000);      // 遅いと、打った初めの文字が抜ける
+                for (int i = 0; i < 2; i++) { Down(CTRL); Tap('A'); Up(CTRL); Sleep(200); Type(file); Sleep(1200); }     // 読み込み中に打った分は抜けるので、打ち直す
+                Tap(ENTER);
             }
             Choose(junk);
             Report("関係のないファイルは断る", "True False", Message().Contains("koppe の部品ではない") + " " + File.Exists(inside));
@@ -1889,7 +1921,7 @@ internal static partial class Program
             for (int i = 0; i < 150 && !WindowTexts(settings).Contains("標準に戻す"); i++) Sleep(200);
             Shot("fine-after");
             Report("入れると高精度になる", "True True False", WindowTexts(settings).Contains("標準に戻す") + " " + File.Exists(inside) + " " + File.Exists(inside + ".tmp"));
-            Press(settings, "やめる");
+            Press(settings, "戻る"); Sleep(500); CloseAll();
         });
 
         Try("高精度で読む", () =>
@@ -1944,7 +1976,7 @@ internal static partial class Program
             IntPtr settings = OpenSettingsWindow();
             Press(settings, "標準に戻す"); Sleep(800); Tap(ENTER); Sleep(800);
             Report("部品が消えて、標準に戻る", "True False", WindowTexts(settings).Contains("高精度の部品を追加") + " " + File.Exists(inside));
-            Press(settings, "やめる");
+            Press(settings, "戻る"); Sleep(500); CloseAll();
         });
     }
 
@@ -2070,8 +2102,8 @@ internal static partial class Program
             Report("「大きく」のボタンで広がる", true, PanelSize().Width > 440);
             Invoke("元に戻す"); Sleep(400);
             Report("もう一度押すと戻る", 440, PanelSize().Width);
-            Invoke("やめる"); Sleep(400);
-            Report("「やめる」のボタンで閉じる", false, PanelVisible());
+            Invoke("閉じる"); Sleep(400);
+            Report("「閉じる」のボタンで閉じる", false, PanelVisible());
             HoldOpen(); Tap('V'); Tap('V'); Sleep(300); Shot("c-url");
             Report("URLを選ぶと「開く」が出る", true, PanelButtons().Contains("開く"));
             Invoke("次へ"); Sleep(200); Invoke("前へ"); Sleep(200);
@@ -2079,6 +2111,7 @@ internal static partial class Program
             HoldOpen(); Sleep(600); Shot("c-hold"); Tap(ESC); Up(ALT); Sleep(200);
         });
     }
+
 
     /// <summary>マウスだけで使う。押すと選ぶだけで、貼り付けはボタンかダブルクリック。</summary>
     private static void MouseOnly()
@@ -2213,6 +2246,55 @@ internal static partial class Program
             ClickButton("その他"); Sleep(500); Shot("menu"); Tap(ESC); Sleep(300);
             ClickButton("編集"); Sleep(400); Tap(TAB); Shot("edit-buttons"); CloseAll();
         });
+        Try("設定から戻る", () =>
+        {
+            AutomationElement EasyToggle(IntPtr window) => AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
+            void Toggle(IntPtr window) => ((TogglePattern)EasyToggle(window).GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+            bool IsEasy() => File.ReadAllText(Path.Combine(_data, "settings.ini")).Contains("Easy=1");
+            string Where2() { GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r); return r.Left + "," + r.Top; }
+
+            Copy("設定の前のコピー");
+            foreach (string way in new[] { "戻る", "Esc", "保存" })
+                Check("設定を「" + way + "」で出ると一覧に戻り、そのまま貼れる", "設定の前のコピー", () =>
+                {
+                    OpenTap(); Sleep(300); string at = Where2(); Invoke("設定");
+                    IntPtr window = WaitWindow("koppe の設定"); if (way == "戻る") Shot("settings-back");
+                    if (way == "Esc") { SetForegroundWindow(window); Sleep(200); Tap(ESC); } else Press(window, way);
+                    Sleep(900);
+                    Report("設定が閉じて、同じ場所に一覧が出る（" + way + "）", "False True " + at, IsWindow(window) + " " + PanelVisible() + " " + Where2());
+                    Tap(ENTER);
+                });
+            OpenTap(); Sleep(300); Invoke("設定"); IntPtr w = WaitWindow("koppe の設定");
+            Toggle(w); Press(w, "戻る"); Sleep(800);
+            Report("変えてから戻っても、保存しない", "True False", PanelVisible() + " " + IsEasy()); CloseAll();
+
+            OpenTap(); Sleep(300); Invoke("設定"); w = WaitWindow("koppe の設定");
+            PostMessage(w, 0x0112, (IntPtr)0xF060, IntPtr.Zero); Sleep(900);
+            Report("右上の×では、全部閉じる", "False False", IsWindow(w) + " " + PanelVisible());
+
+            w = SettingsFromTray(); string buttons = WindowTexts(w); Shot("settings-tray");
+            Press(w, "閉じる"); Sleep(800);
+            Report("常駐アイコンから開いた設定は、閉じるだけ", "False False", IsWindow(w) + " " + PanelVisible());
+            w = SettingsFromTray(); Press(w, "保存"); Sleep(800);
+            Report("常駐アイコンから開いて保存しても、一覧は出ない", "False False", IsWindow(w) + " " + PanelVisible());
+
+            OpenTap(); Sleep(300); Invoke("設定"); w = WaitWindow("koppe の設定");
+            OpenTap(); Sleep(400); Report("設定を開いたままでも、キーで開ける", true, PanelVisible());
+            SetForegroundWindow(w); Sleep(400); Press(w, "戻る"); Sleep(900);
+            Report("その後に戻っても、一覧は1つ", "False True", IsWindow(w) + " " + PanelVisible()); CloseAll();
+
+            Check("かんたんモードに切り替えて保存すると、その一覧が出て貼れる", "設定の前のコピー", () =>
+            {
+                OpenTap(); Sleep(300); Invoke("設定"); w = WaitWindow("koppe の設定"); Toggle(w); Press(w, "保存"); Sleep(1000); Shot("settings-to-easy");
+                Report("かんたんモードの一覧", "True True", IsEasy() + " " + PanelTexts().Contains("貼りたいものを押してください")); Tap(ENTER);
+            });
+            Check("元に戻して保存すると、ふつうの一覧に戻る", "設定の前のコピー", () =>
+            {
+                OpenTap(); Sleep(400); Invoke("設定"); Sleep(400); Invoke("くわしい設定"); w = WaitWindow("koppe の設定"); Toggle(w); Press(w, "保存"); Sleep(1000); Shot("settings-from-easy");
+                Report("ふつうの一覧", "False True", IsEasy() + " " + PanelButtons().Contains("編集")); Tap(ENTER);
+            });
+        });
         Try("開いた直後の案内", () =>
         {
             string early = null;
@@ -2225,7 +2307,7 @@ internal static partial class Program
             }
             Console.WriteLine("      開いた直後のボタン: " + early);
             Report("短く押したのか決まるまでは、ボタンもキーも出さない", "False False False",
-                early?.Contains("貼り付け") + " " + early?.Contains("編集") + " " + early?.Contains("やめる"));
+                early?.Contains("貼り付け") + " " + early?.Contains("編集") + " " + early?.Contains("閉じる"));
             OpenTap();
             Report("短く押して離したら、ボタンが出る", "True True", PanelButtons().Contains("貼り付け") + " " + PanelButtons().Contains("編集")); CloseAll();
         });
@@ -2247,12 +2329,12 @@ internal static partial class Program
             Report("Altを押している間も、URLには「開く」が出る", "True False", PanelButtons().Contains("開く") + " " + PanelButtons().Contains("編集"));
             Tap('X'); Up(ALT); Sleep(300);
 
-            Check("「もどる」で一覧に戻り、直した内容は残さない", "", () =>
+            Check("「戻る」で一覧に戻り、直した内容は残さない", "", () =>
             {
                 HoldOpen(); Tap('E'); Sleep(400); Up(ALT); Sleep(300);
                 Report("何も直していない間は、保存できない", false, CanSave()); Shot("edit-same");
                 Type("です"); Sleep(200); Report("直したら、保存できる", true, CanSave()); Shot("edit-changed");
-                ClickButton("もどる");
+                ClickButton("戻る");
                 Report("一覧に戻り、元の文が選ばれている", "True 会議は10時から 会議は10時から", PanelVisible() + " " + Selected() + " " + Top());
                 Tap('E'); Sleep(100); CloseAll();
             });
@@ -2410,7 +2492,7 @@ internal static partial class Program
             int expect = before.Count(c => c.IsSnippet || c.Pinned);
             Report("書き出せる", "True True", message.Contains(expect + "件を書き出しました") + " " + File.Exists(file));
             Console.WriteLine("      " + message + " " + (File.Exists(file) ? new FileInfo(file).Length : 0) + "バイト");
-            Press(settings, "やめる");
+            Press(settings, "戻る"); Sleep(500); CloseAll();
         });
 
         Try("読み込み", () =>
@@ -2432,7 +2514,7 @@ internal static partial class Program
             Shot("import");
             SetPassword(window, "パスワード", "ひみつの言葉12"); Press(window, "読み込む");
             Console.WriteLine("      " + Message());
-            Press(settings, "やめる");
+            Press(settings, "戻る"); Sleep(500); CloseAll();
             string Show(IEnumerable<Clip> clips) => string.Join(" / ", clips.Select(c => c.Kind + ":" + c.Title + ":" + c.Folder + ":" + c.Pinned + ":" + c.Text));
             Report("別のPCに、登録したものとピン留めがそろう", Show(before.Where(c => c.IsSnippet || c.Pinned)), Show(Stored().Where(c => c.IsSnippet || c.Pinned)));
             Report("もとからある履歴は残る", true, Stored().Any(c => c.Text == "新しいPCのコピー"));
@@ -2585,6 +2667,7 @@ internal static partial class Program
             Tap(0x16); Sleep(600);
             Word("kaigi"); Sleep(900);
             Pick(1); Sleep(1500);
+            for (int i = 0; i < 40 && !Title().Contains("予約"); i++) Sleep(150);     // 検証機が遅いことがある
             Shot("ime-edge");
             Report("ブラウザで変換の途中に貼っても、書きかけを確定してから貼る", "koppe-ime[かいぎ会議室の予約]", Title());
             OpenTap();

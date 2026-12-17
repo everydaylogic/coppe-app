@@ -43,6 +43,7 @@ namespace Koppe.UI
         private readonly Func<int, char, bool> _changeHotkey;
         private readonly Action _saved;
         private readonly ClipStore _store;
+        private Action _back;
 
         /// <param name="changeHotkey">キーを切り替える。使えなければ元に戻して false を返す。</param>
         public SettingsWindow(Settings settings, Func<int, char, bool> changeHotkey, Action saved, ClipStore store)
@@ -53,6 +54,7 @@ namespace Koppe.UI
             _changeHotkey = changeHotkey;
             _saved = saved;
             _store = store;
+            SetBack(null);
 
             Fill(ModifierBox, Modifiers, settings.Modifiers, "");
             KeyBox.ItemsSource = Enumerable.Range('A', 26).Select(c => (char)c).ToList();
@@ -66,6 +68,20 @@ namespace Koppe.UI
             StartupBox.IsChecked = AutoStart.IsEnabled;
             ShowFine();
             VersionText.Text = "v" + GetType().Assembly.GetName().Version.ToString(3);
+        }
+
+        /// <summary>前の画面に戻る方法。常駐アイコンから開いたときは、戻る先がないので null。</summary>
+        public void SetBack(Action back)
+        {
+            _back = back;
+            LeaveButton.Content = back == null ? "閉じる" : "戻る";
+        }
+
+        /// <summary>前の画面を先に出す。こちらを先に閉じると、別のアプリが前に出てしまう。</summary>
+        private void Leave()
+        {
+            _back?.Invoke();
+            Close();
         }
 
         private static void Fill(ComboBox box, KeyValuePair<int, string>[] choices, int current, string unit)
@@ -123,7 +139,7 @@ namespace Koppe.UI
             _settings.ExcludedApps = Settings.ParseApps(Lines(AppsBox.Text));
             AutoStart.Set(StartupBox.IsChecked == true);
             _saved();
-            Close();
+            Leave();
         }
 
         private void OnExport(object sender, RoutedEventArgs e) => BackupWindow.Export(this, _store);
@@ -166,7 +182,7 @@ namespace Koppe.UI
             ShowFine();
         }
 
-        private void OnCancel(object sender, RoutedEventArgs e) => Close();
+        private void OnLeave(object sender, RoutedEventArgs e) => Leave();
 
         private void OnClear(object sender, RoutedEventArgs e)
         {

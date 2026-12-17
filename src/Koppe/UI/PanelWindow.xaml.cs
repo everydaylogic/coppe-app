@@ -43,7 +43,8 @@ namespace Koppe.UI
         private readonly Settings _settings;
         private readonly ClipboardWatcher _watcher;
         private readonly Action<string, string> _notify;
-        private readonly Action _openSettings, _saveSettings;
+        private readonly Action<Action> _openSettings;
+        private readonly Action _saveSettings;
         private readonly Action<IntPtr> _readScreen;
         private readonly HoldKeyboard _keys;
         private readonly DispatcherTimer _frontWatch, _searchTimer, _uncloak, _holdTimer;
@@ -85,7 +86,7 @@ namespace Koppe.UI
         private string _fillText;
 
         public PanelWindow(ClipStore store, Settings settings, ClipboardWatcher watcher,
-            Action<string, string> notify, Action openSettings, Action saveSettings, Action<IntPtr> readScreen)
+            Action<string, string> notify, Action<Action> openSettings, Action saveSettings, Action<IntPtr> readScreen)
         {
             InitializeComponent();
             _store = store;
@@ -262,7 +263,21 @@ namespace Koppe.UI
         public bool ShowRead(IntPtr target, Clip read)
         {
             if (_mode != Mode.Hidden || _dialogOpen) return false;
-            bool back = target != IntPtr.Zero && Native.IsWindow(target);
+            Box at = _at;
+            Anchor kind = _atKind;
+            if (!IsAlive(target)) at = ForegroundWindow.GetAnchor(IntPtr.Zero, _settings.Position, out kind);
+            Reopen(target, at, kind);
+            _afterRead = true;
+            _readClip = read;
+            return true;
+        }
+
+        private static bool IsAlive(IntPtr target) => target != IntPtr.Zero && Native.IsWindow(target);
+
+        /// <summary>一度閉じた一覧を、開いたままの状態でもう一度出す。貼り付け先も元のまま。</summary>
+        private void Reopen(IntPtr target, Box at, Anchor kind)
+        {
+            bool back = IsAlive(target);
             _usedKey = _heldLong = _justPasted = false;
             _target = back ? target : IntPtr.Zero;
             _targetRefusesInput = back && ForegroundWindow.RefusesInput(target);
@@ -270,14 +285,8 @@ namespace Koppe.UI
             _targetImeOn = back ? ImeState.IsOn(target) : null;
             _mode = Mode.Hold;
             _watcher.Flush();
-            Box at = _at;
-            Anchor kind = _atKind;
-            if (!back) at = ForegroundWindow.GetAnchor(IntPtr.Zero, _settings.Position, out kind);
             ShowList(at, kind);
             KeepOpen();
-            _afterRead = true;
-            _readClip = read;
-            return true;
         }
 
         private void ShowList(Box at, Anchor kind)
@@ -315,10 +324,11 @@ namespace Koppe.UI
             {
                 _easyBig = big;
                 Root.LayoutTransform = big ? new ScaleTransform(Placement.EasyLargeScale, Placement.EasyLargeScale) : Transform.Identity;
-                TextOptions.SetTextFormattingMode(this, big ? TextFormattingMode.Ideal : TextFormattingMode.Display);
             }
             if (_easy == _settings.Easy) return;
             _easy = _settings.Easy;
+            FontFamily = (FontFamily)FindResource(_easy ? "EasyFont" : "UiFont");
+            TextOptions.SetTextFormattingMode(this, _easy ? TextFormattingMode.Ideal : TextFormattingMode.Display);
             Visibility easy = _easy ? Visibility.Visible : Visibility.Collapsed, normal = _easy ? Visibility.Collapsed : Visibility.Visible;
             EasyTop.Visibility = EasyBottom.Visibility = easy;
             TabRow.Visibility = SearchRow.Visibility = HintRow.Visibility = normal;
@@ -1046,8 +1056,17 @@ namespace Koppe.UI
 
         private void OnSettingsButton(object sender, RoutedEventArgs e)
         {
+            IntPtr target = _target;
+            Box at = _at;
+            Anchor kind = _atKind;
+            bool easySettings = EasySettingsView.IsVisible;
             HidePanel();
-            _openSettings();
+            _openSettings(() =>
+            {
+                if (_mode != Mode.Hidden) return;       // 設定を開いている間に、キーで開いていた
+                Reopen(target, at, kind);
+                if (easySettings && _easy) OnEasySettings(null, null);
+            });
         }
 
         private void OnScreenButton(object sender, RoutedEventArgs e) => ReadScreen();
@@ -1180,7 +1199,7 @@ namespace Koppe.UI
             }
 
             Add(CopyOnly ? "コピー" : "貼り付け", PasteSelected);
-            if (HasBlanks(clip)) Add(CopyOnly ? "穴埋めせずにコピー" : "穴埋めせずに貼り付け", () => Paste(clip));
+            if (HasBlanks(clip)) Add(CopyOnly ? "入力せずにコピー" : "入力せずに貼り付け", () => Paste(clip));
             if (CanEdit(clip)) Add("編集", () => Edit(clip));
             if (clip.Kind == ClipKind.Url) Add("ブラウザで開く", () => OpenUrl(clip));
             if (clip.Kind == ClipKind.Image && !string.IsNullOrWhiteSpace(clip.Text))
@@ -1575,7 +1594,7 @@ namespace Koppe.UI
             _viewTick = Environment.TickCount;
             ClearFill();
             _fillText = text;
-            FillTitle.Text = title.Length > 0 ? title : "穴埋めして" + (CopyOnly ? "コピー" : "貼り付け");
+            FillTitle.Text = title.Length > 0 ? title : "入力して" + (CopyOnly ? "コピー" : "貼り付け");
             FillOk.Content = CopyOnly ? "コピー" : "貼り付け";
             WriteFill();
             FillView.Visibility = Visibility.Visible;

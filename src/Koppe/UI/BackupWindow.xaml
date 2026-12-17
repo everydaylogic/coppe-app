@@ -27,7 +27,7 @@
 
         <DockPanel Margin="0,24,0,0" LastChildFill="False">
             <Button x:Name="OkButton" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnOk" IsDefault="True"/>
-            <Button x:Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" IsCancel="True">やめる</Button>
+            <Button x:Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" IsCancel="True">戻る</Button>
         </DockPanel>
     </StackPanel>
 </Window>

@@ -14,6 +14,8 @@
     <SolidColorBrush x:Key="Danger" Color="#A32018"/>
     <!-- BIZ UDPゴシックは、WPF だと p や g の下が欠けるので使わない -->
     <FontFamily x:Key="UiFont">Yu Gothic UI, Meiryo UI, Segoe UI</FontFamily>
+    <!-- かんたんモードの大きな文字。UI 用の文字はひらがなが細長く、大きくするとつぶれて見える。Noto は古い Windows にはない -->
+    <FontFamily x:Key="EasyFont">Noto Sans JP, Meiryo, Yu Gothic UI, Segoe UI</FontFamily>
 
     <!-- 上に並ぶ切り替えボタン -->
     <Style x:Key="Chip" TargetType="RadioButton">
