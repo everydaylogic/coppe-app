@@ -40,9 +40,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Number}" FontSize="12" Foreground="{StaticResource Sub}" Margin="0,3,0,0"/>
-                <Path x:Name="PinMark" Data="M5,2 L11,2 10,7 12.5,9.5 3.5,9.5 6,7 Z M8,9.5 L8,14" Stroke="{StaticResource Sub}"
-                      StrokeThickness="1.5" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="0,3,0,0" Visibility="Collapsed"/>
+                <Button Style="{StaticResource PinCell}" Height="30" VerticalAlignment="Top" Margin="-8,-4,0,0" Click="OnPinHere"/>
                 <StackPanel Grid.Column="1">
                     <TextBlock x:Name="Name" ui:Highlight.Text="{Binding Clip.Title}" ui:Highlight.Terms="{Binding Terms}" FontWeight="Bold"
                                TextTrimming="CharacterEllipsis" Margin="0,0,0,3"/>
@@ -58,11 +56,25 @@
                         </StackPanel>
                     </DockPanel>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}" Margin="10,3,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Folder" Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}" Margin="10,3,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                <StackPanel x:Name="End" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Visibility="Collapsed">
+                    <ui:KeyHint x:Name="OpenHere" Cap="{Binding OpenKey}" Label="開く" Click="OnOpenButton" Margin="8,0,-4,0" Foreground="#3B3208" Visibility="Collapsed"/>
+                    <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,3,0,0"/>
+                    <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="12,5" Margin="10,0,-2,0"
+                            ToolTip="Enterキーか、行のダブルクリックでもできます" Visibility="Collapsed"/>
+                </StackPanel>
             </Grid>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                    <Setter TargetName="PinMark" Property="Visibility" Value="Visible"/>
+                <DataTrigger Binding="{Binding HasHint}" Value="True">
+                    <Setter TargetName="End" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="Folder" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsButton}" Value="True">
+                    <Setter TargetName="Says" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="Do" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsUrl}" Value="True">
+                    <Setter TargetName="OpenHere" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Clip.Title}" Value="">
                     <Setter TargetName="Name" Property="Visibility" Value="Collapsed"/>
@@ -96,6 +108,59 @@
                 </MultiDataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <!-- かんたんモードの、行の入れ物 -->
+        <Style x:Key="EasyItem" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="AutomationProperties.Name" Value="{Binding Primary}"/>
+            <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnItemPress"/>
+            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnItemClick"/>
+            <EventSetter Event="PreviewMouseRightButtonUp" Handler="OnItemMenu"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Box" Background="White" BorderBrush="#EEF1F5" BorderThickness="0,0,0,1" Padding="14,0">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <!-- 開いたときにたまたまマウスの下にある行は、マウスを動かすまで色を変えない -->
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                    <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource Soft}"/>
+                            </MultiDataTrigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource Pick}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ピン留めと、それ以外の境目。押すと、上にあるピン留めが出る -->
+        <Style x:Key="PinLine" TargetType="Button">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTip" Value="上にスクロールすると、ピン留めしたものが出ます"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <DockPanel Height="24" Background="Transparent" Margin="18,0">
+                            <Path DockPanel.Dock="Left" Data="M0,4 L4,0 L8,4" Stroke="{StaticResource Sub}" StrokeThickness="1.5" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Words" DockPanel.Dock="Left" Text="{TemplateBinding Content}" FontSize="11" Foreground="{StaticResource Sub}" Margin="6,0,10,0" VerticalAlignment="Center"/>
+                            <Border Height="1" Background="#CBD3DC" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Words" Property="Foreground" Value="{StaticResource Link}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- 空の欄に薄く出す例 -->
         <Style x:Key="Example" TargetType="TextBlock">
@@ -138,35 +203,38 @@
                 </UniformGrid>
             </Border>
 
-            <Border x:Name="TabRow" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="12,10,6,10"
+            <Border x:Name="TabRow" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="10,0,6,0" Height="42"
                     Background="White" MouseLeftButtonDown="OnDragBar">
                 <DockPanel LastChildFill="False">
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OnSettingsButton" ToolTip="設定" AutomationProperties.Name="設定">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" VerticalAlignment="Center" Click="OnSettingsButton" ToolTip="設定" AutomationProperties.Name="設定">
                         <Path Data="M2,4 L14,4 M2,8 L14,8 M2,12 L14,12 M5,2.5 L5,5.5 M11,6.5 L11,9.5 M6,10.5 L6,13.5" Width="16" Height="16"
                               Stroke="{StaticResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Button>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OnScreenButton" ToolTip="画面の文字をコピー" AutomationProperties.Name="画面の文字をコピー">
-                        <Path Data="M1,4.5 L1,1 L4.5,1 M11.5,1 L15,1 L15,4.5 M15,11.5 L15,15 L11.5,15 M4.5,15 L1,15 L1,11.5 M5,5 L11,5 M8,5 L8,11.5" Width="16" Height="16"
-                              Stroke="{StaticResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                    </Button>
-                    <RadioButton x:Name="TabAll" Style="{StaticResource Chip}" GroupName="Filter" Tag="All" Checked="OnTab">すべて</RadioButton>
-                    <RadioButton x:Name="TabImage" Style="{StaticResource Chip}" GroupName="Filter" Tag="Image" Checked="OnTab">画像</RadioButton>
-                    <RadioButton x:Name="TabUrl" Style="{StaticResource Chip}" GroupName="Filter" Tag="Url" Checked="OnTab">URL</RadioButton>
-                    <RadioButton x:Name="TabFiles" Style="{StaticResource Chip}" GroupName="Filter" Tag="Files" Checked="OnTab">ファイル</RadioButton>
-                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Chip}" GroupName="Filter" Tag="Snippets" Checked="OnTab">登録したもの</RadioButton>
+                    <RadioButton x:Name="TabAll" Style="{StaticResource Tab}" GroupName="Filter" Tag="All" Checked="OnTab">すべて</RadioButton>
+                    <RadioButton x:Name="TabText" Style="{StaticResource Tab}" GroupName="Filter" Tag="Text" Checked="OnTab">テキスト</RadioButton>
+                    <RadioButton x:Name="TabImage" Style="{StaticResource Tab}" GroupName="Filter" Tag="Image" Checked="OnTab">画像</RadioButton>
+                    <RadioButton x:Name="TabUrl" Style="{StaticResource Tab}" GroupName="Filter" Tag="Url" Checked="OnTab">URL</RadioButton>
+                    <RadioButton x:Name="TabFiles" Style="{StaticResource Tab}" GroupName="Filter" Tag="Files" Checked="OnTab">ファイル</RadioButton>
+                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Tab}" GroupName="Filter" Tag="Snippets" Checked="OnTab">登録したもの</RadioButton>
                 </DockPanel>
             </Border>
 
-            <Border x:Name="SearchRow" Grid.Row="1" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
-                    PreviewMouseLeftButtonDown="OnSearchPress">
-                <Grid>
-                    <TextBox x:Name="SearchBox" InputMethod.IsInputMethodEnabled="True" Style="{StaticResource Field}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
-                    <TextBlock x:Name="SearchHint" Text="検索" Foreground="{StaticResource Sub}" IsHitTestVisible="False"
-                               Margin="12,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="CloseHint" Foreground="{StaticResource Sub}" IsHitTestVisible="False"
-                               Margin="12,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <DockPanel x:Name="SearchRow" Grid.Row="1" Margin="8,8,8,6">
+                <!-- 文字を打っている間は隠して、検索欄を広く使う -->
+                <StackPanel x:Name="SideButtons" DockPanel.Dock="Right" Orientation="Horizontal">
+                    <ui:KeyHint x:Name="LargeButton" Cap="Space" Background="#F0F3F6" Padding="7,0,9,0" Margin="6,0,0,0" Click="OnLargeButton"/>
+                    <ui:KeyHint x:Name="ScreenButton" Label="画面の文字" Background="#F0F3F6" Padding="7,0,9,0" Margin="6,0,0,0" Click="OnScreenButton"
+                                ToolTip="画面の文字を囲んでコピー" AutomationProperties.Name="画面の文字をコピー"
+                                Icon="M1,4.5 L1,1 L4.5,1 M11.5,1 L15,1 L15,4.5 M15,11.5 L15,15 L11.5,15 M4.5,15 L1,15 L1,11.5 M5,5 L11,5 M8,5 L8,11.5"/>
+                </StackPanel>
+                <Grid PreviewMouseLeftButtonDown="OnSearchPress">
+                    <TextBox x:Name="SearchBox" Height="34" InputMethod.IsInputMethodEnabled="True" Style="{StaticResource SearchField}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
+                    <Path x:Name="SearchIcon" Data="M6.5,1.5 A5,5 0 1 1 6.49,1.5 M10.2,10.2 L14.5,14.5" Width="16" Height="16" Margin="10,0,0,0" IsHitTestVisible="False"
+                          HorizontalAlignment="Left" VerticalAlignment="Center" Stroke="{StaticResource Sub}" StrokeThickness="1.5" StrokeEndLineCap="Round"/>
+                    <ContentControl x:Name="SearchCap" Style="{StaticResource Cap}" Content="F" Margin="8,0,0,0" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                    <TextBlock x:Name="SearchHint" Text="検索" FontSize="13" Foreground="{StaticResource Sub}" IsHitTestVisible="False" Margin="36,0,0,0" VerticalAlignment="Center"/>
                 </Grid>
-            </Border>
+            </DockPanel>
 
             <Border x:Name="FolderRow" Grid.Row="2" Padding="12,8,12,2" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Visibility="Collapsed">
                 <DockPanel>
@@ -182,7 +250,7 @@
                      HorizontalContentAlignment="Stretch" SelectionMode="Single" PreviewMouseMove="OnItemsMouseMove"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                     VirtualizingPanel.ScrollUnit="Item">
+                     VirtualizingPanel.ScrollUnit="Pixel" PreviewMouseWheel="OnWheel">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Focusable" Value="False"/>
@@ -190,13 +258,21 @@
                         <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnItemPress"/>
                         <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnItemClick"/>
                         <EventSetter Event="PreviewMouseRightButtonUp" Handler="OnItemMenu"/>
+                        <Setter Property="Margin" Value="{Binding Gap}"/>
                         <Setter Property="Template">
                             <Setter.Value>
                                 <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Box" Background="White" BorderBrush="#EEF1F5" BorderThickness="0,0,0,1" Padding="14,0">
-                                        <ContentPresenter/>
-                                    </Border>
+                                    <StackPanel>
+                                        <!-- ピン留めと、それ以外の境目 -->
+                                        <Button x:Name="Border" Style="{StaticResource PinLine}" Content="{Binding Boundary}" Click="OnPinLine" Visibility="Collapsed"/>
+                                        <Border x:Name="Box" Background="Transparent" CornerRadius="7" Margin="8,0" Padding="10,0">
+                                            <ContentPresenter/>
+                                        </Border>
+                                    </StackPanel>
                                     <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding HasBoundary}" Value="True">
+                                            <Setter TargetName="Border" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                         <!-- 開いたときにたまたまマウスの下にある行は、マウスを動かすまで色を変えない -->
                                         <MultiDataTrigger>
                                             <MultiDataTrigger.Conditions>
@@ -216,16 +292,14 @@
                 </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Grid MinHeight="52">
+                        <Grid MinHeight="50">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="26"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{Binding Number}" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
-                            <Path x:Name="PinMark" Data="M5,2 L11,2 10,7 12.5,9.5 3.5,9.5 6,7 Z M8,9.5 L8,14" Stroke="{StaticResource Sub}"
-                                  StrokeThickness="1.5" VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="Collapsed"/>
+                            <Button Style="{StaticResource PinCell}" Click="OnPinHere"/>
                             <Image x:Name="Thumb" Grid.Column="1" Source="{Binding Thumb, IsAsync=True}" Width="84" Height="48"
                                    Stretch="Uniform" Margin="0,5,12,5" Visibility="Collapsed"/>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,7">
@@ -233,15 +307,34 @@
                                 <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,3,0,0"
                                            Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}"
+                            <TextBlock x:Name="Folder" Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}"
                                        VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                            <StackPanel x:Name="End" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                                <ui:KeyHint x:Name="OpenHere" Cap="{Binding OpenKey}" Label="開く" Click="OnOpenButton" Margin="8,0,-4,0" Foreground="#3B3208" Visibility="Collapsed"/>
+                                <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="12,5" Margin="10,0,-2,0"
+                                        ToolTip="Enterキーか、行のダブルクリックでもできます" Visibility="Collapsed"/>
+                            </StackPanel>
                         </Grid>
                         <DataTemplate.Triggers>
-                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                                <Setter TargetName="PinMark" Property="Visibility" Value="Visible"/>
+                            <DataTrigger Binding="{Binding HasHint}" Value="True">
+                                <Setter TargetName="End" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Folder" Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsButton}" Value="True">
+                                <Setter TargetName="Says" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="Do" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsUrl}" Value="True">
+                                <Setter TargetName="OpenHere" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsImage}" Value="True">
                                 <Setter TargetName="Thumb" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsBody}" Value="True">
+                                <Setter TargetName="Second" Property="FontSize" Value="15"/>
+                                <Setter TargetName="Second" Property="Foreground" Value="{StaticResource Ink}"/>
+                                <Setter TargetName="Second" Property="Margin" Value="0,1,0,0"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Secondary}" Value="">
                                 <Setter TargetName="Second" Property="Visibility" Value="Collapsed"/>
@@ -254,16 +347,28 @@
             <TextBlock x:Name="EmptyText" Grid.Row="3" Foreground="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap"
                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30" LineHeight="24" IsHitTestVisible="False"/>
 
-            <Border x:Name="HintRow" Grid.Row="4" Background="{StaticResource Soft}" Padding="8,4" MinHeight="36">
-                <DockPanel LastChildFill="False">
-                    <Button x:Name="PinButton" Style="{StaticResource Quiet}" Click="OnPinButton"/>
-                    <Button x:Name="EditButton" Style="{StaticResource Quiet}" Click="OnEditButton"/>
-                    <Button x:Name="OpenButton" Style="{StaticResource Quiet}" Click="OnOpenButton"/>
-                    <Button x:Name="MenuButton" Style="{StaticResource Quiet}" Click="OnMenuButton"/>
-                    <TextBlock x:Name="PasteHint" DockPanel.Dock="Right" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="8,0"/>
-                    <TextBlock x:Name="MoreHint" DockPanel.Dock="Right" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="6,0"/>
-                    <TextBlock x:Name="NextHint" DockPanel.Dock="Right" FontSize="12" Foreground="#3D4856" VerticalAlignment="Center" Margin="6,0"/>
-                </DockPanel>
+            <Border x:Name="HintRow" Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="10,5" Height="41">
+                <Grid>
+                    <!-- キーを押している間は、使えるキー -->
+                    <DockPanel x:Name="HoldKeys" LastChildFill="False">
+                        <ui:KeyHint x:Name="CloseKey" DockPanel.Dock="Right" Label="やめる" Click="OnCloseButton"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
+                            <ui:KeyHint x:Name="NextButton" Padding="6,5,0,5" Click="OnNextButton" AutomationProperties.Name="次へ"/>
+                            <ui:KeyHint x:Name="BackButton" Cap="B" Padding="3,5,0,5" Click="OnBackButton" AutomationProperties.Name="前へ"/>
+                            <TextBlock x:Name="MoveText" Text="次・前へ" FontSize="12" Foreground="#3D4856" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ui:KeyHint x:Name="MoreButton" Cap="C" Margin="0,0,4,0" Click="OnMoreButton"/>
+                        <ui:KeyHint x:Name="PinKey" Margin="0,0,4,0" Click="OnPinButton"/>
+                        <ui:KeyHint x:Name="EditKey" Label="編集" Click="OnEditButton"/>
+                    </DockPanel>
+                    <!-- 開いたままのときは、選んだものにできること -->
+                    <DockPanel x:Name="Actions" LastChildFill="False">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Act}" Click="OnCloseButton" ToolTip="Escキーでも閉じます">やめる</Button>
+                        <Button x:Name="EditButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnEditButton" ToolTip="直してから貼り付けます">編集</Button>
+                        <Button x:Name="RegisterButton" Style="{StaticResource Act}" Margin="0,0,6,0" Click="OnRegisterButton"/>
+                        <Button x:Name="MenuButton" Style="{StaticResource Act}" Click="OnMenuButton">その他</Button>
+                    </DockPanel>
+                </Grid>
             </Border>
         </Grid>
 

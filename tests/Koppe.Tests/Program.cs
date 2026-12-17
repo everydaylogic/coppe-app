@@ -218,6 +218,7 @@ internal static class Tests
             s.SaveSnippet(new Clip { Text = "定型文", Folder = "メール" });
             Equal(4, s.Find(ClipFilter.All, "").Count);
             Equal("https://example.com", Texts(s, ClipFilter.Url));
+            Equal("t", Texts(s, ClipFilter.Text));
             Equal(@"C:\a.txt", Texts(s, ClipFilter.Files));
             Equal(ClipKind.Image, s.Find(ClipFilter.Image, "").Single().Kind);
             Equal("定型文", Texts(s, ClipFilter.Snippets));

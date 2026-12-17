@@ -124,11 +124,6 @@ internal static partial class Program
             Tap('V'); Tap('V'); Down(SHIFT); Tap('V'); Tap('V'); Up(SHIFT); Sleep(100); Up(ALT);
         });
 
-        Check("数字で選べる", "みかん", () =>
-        {
-            Down(ALT); Tap('V'); WaitPanel(true); Sleep(300); Tap('3'); Sleep(100); Up(ALT);
-        });
-
         Check("Escで何も貼らずに閉じる", "", () =>
         {
             Down(ALT); Tap('V'); WaitPanel(true); Sleep(300); Tap(ESC); Sleep(200); Up(ALT);

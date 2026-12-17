@@ -10,6 +10,7 @@ namespace Koppe.Core
     public enum ClipFilter
     {
         All,
+        Text,
         Image,
         Url,
         Files,
@@ -274,6 +275,7 @@ namespace Koppe.Core
         {
             switch (filter)
             {
+                case ClipFilter.Text: if (c.Kind != ClipKind.Text) return false; break;
                 case ClipFilter.Image: if (c.Kind != ClipKind.Image) return false; break;
                 case ClipFilter.Url: if (c.Kind != ClipKind.Url) return false; break;
                 case ClipFilter.Files: if (c.Kind != ClipKind.Files) return false; break;

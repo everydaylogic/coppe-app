@@ -65,7 +65,7 @@ namespace Koppe.UI
             EasyBodyExample.Opacity = image ? 0 : 1;
             EasyPaste.Visibility = !image && Copied() != null ? Visibility.Visible : Visibility.Collapsed;
             EasyBodyImage.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
-            EasyBodyImage.Source = image ? new ClipRow(clip, _store, 0).Thumb : null;
+            EasyBodyImage.Source = image ? new ClipRow(clip, _store).Thumb : null;
             EasyEditView.Visibility = Visibility.Visible;
             ActivatePanel();
             FocusField(EasyNameBox);
@@ -109,7 +109,7 @@ namespace Koppe.UI
 
         private void OnEasyDelete(object sender, RoutedEventArgs e)
         {
-            var row = new ClipRow(_editing, _store, 0);
+            var row = new ClipRow(_editing, _store);
             EasyAskName.Text = row.EasyPrimary;
             EasyAskBody.Text = row.EasySecondary;
             EasyAskBody.Visibility = row.EasySecondary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

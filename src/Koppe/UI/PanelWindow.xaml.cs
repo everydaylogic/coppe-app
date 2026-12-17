@@ -62,11 +62,16 @@ namespace Koppe.UI
         private Anchor _atKind;
         private bool _large, _dragged, _easy, _easyBig;
         private DataTemplate _normalRow;
+        private Style _normalItem;
+        private ClipRow _hinted;
+        private bool _homeLater;
         private int _frontTries;
         private int _openedTick, _lostFocusTick, _viewTick;
         private bool _dialogOpen, _wasFront;
         private ContextMenu _menu;
-        private object _pressedRow;
+        private object _pressedRow, _clickedRow;
+        private int _clickedTick;
+        private bool _afterRead;
         private Point? _mouseAtOpen;
         private bool _loading;
         private ClipFilter _filter;
@@ -251,6 +256,27 @@ namespace Koppe.UI
             KeepOpen();
         }
 
+        /// <summary>画面の文字を読み取った後に、もう一度出す。読み取ったものが一番上で選ばれている。出せなければ false。</summary>
+        public bool ShowRead(IntPtr target)
+        {
+            if (_mode != Mode.Hidden || _dialogOpen) return false;
+            bool back = target != IntPtr.Zero && Native.IsWindow(target);
+            _usedKey = _heldLong = _justPasted = false;
+            _target = back ? target : IntPtr.Zero;
+            _targetRefusesInput = back && ForegroundWindow.RefusesInput(target);
+            _targetIsDesktop = back && ForegroundWindow.IsDesktop(target);
+            _targetImeOn = back ? ImeState.IsOn(target) : null;
+            _mode = Mode.Hold;
+            _watcher.Flush();
+            Box at = _at;
+            Anchor kind = _atKind;
+            if (!back) at = ForegroundWindow.GetAnchor(IntPtr.Zero, _settings.Position, out kind);
+            ShowList(at, kind);
+            KeepOpen();
+            _afterRead = true;
+            return true;
+        }
+
         private void ShowList(Box at, Anchor kind)
         {
             SetActivatable(false);
@@ -270,6 +296,8 @@ namespace Koppe.UI
             _openedTick = _viewTick = Environment.TickCount;
             _mouseAtOpen = null;
             Items.Tag = null;
+            _clickedRow = null;
+            _afterRead = false;
             Reload(ClipFilter.All);
             UpdateHints();
             ShowAt(at, kind);
@@ -299,7 +327,13 @@ namespace Koppe.UI
 
         private void ApplyRow()
         {
-            if (_normalRow == null) _normalRow = Items.ItemTemplate;
+            if (_normalRow == null)
+            {
+                _normalRow = Items.ItemTemplate;
+                _normalItem = Items.ItemContainerStyle;
+            }
+            Style item = _easy ? (Style)FindResource("EasyItem") : _normalItem;
+            if (Items.ItemContainerStyle != item) Items.ItemContainerStyle = item;
             Items.ItemTemplate = _easy ? (DataTemplate)FindResource("EasyRow") : _large ? (DataTemplate)FindResource("LargeRow") : _normalRow;
         }
 
@@ -317,6 +351,7 @@ namespace Koppe.UI
             Cloak(true);
             Show();
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
+            if (_homeLater) GoHome();
             _framesDrawn = 0;
             CompositionTarget.Rendering -= OnRendering;
             CompositionTarget.Rendering += OnRendering;
@@ -444,13 +479,15 @@ namespace Koppe.UI
             if (_composing) query = query.TrimEnd(HalfTyped);
             string[] terms = ClipText.Terms(query);
             _rows = new List<ClipRow>();
-            int number = 0, pins = 0;
+            int pins = 0;
             foreach (Clip clip in _store.Find(filter, query, snippets ? _folder : null))
             {
                 if (clip.Pinned) pins++;
-                _rows.Add(new ClipRow(clip, _store, clip.Pinned ? 0 : ++number, terms));
+                _rows.Add(new ClipRow(clip, _store, terms));
             }
+            if (pins > 0 && pins < _rows.Count && !_easy) _rows[pins].Boundary = "ピン留め " + pins + "件";
             Items.ItemsSource = _rows;
+            _homeLater = false;
 
             if (_rows.Count == 0)
             {
@@ -469,8 +506,68 @@ namespace Koppe.UI
             // 最初は、ピン留めの次にある一番新しいコピーを選ぶ
             if (index < 0) index = query.Length == 0 && pins < _rows.Count ? pins : 0;
             Items.UpdateLayout();
-            if (keep == null) ScrollTo(Math.Max(0, index - 2));     // ピン留めは2件だけ見せ、残りは上に隠す
+            if (keep == null && _easy) ScrollToRow(Math.Max(0, index - 2), 0);      // ピン留めは2件だけ見せ、残りは上に隠す
+            else if (keep == null && index > 0)
+            {
+                // 部品の高さは、パネルが出てからでないと分からない
+                _homeLater = !IsVisible;
+                if (IsVisible) GoHome();
+            }
+            else if (keep == null) Scroller?.ScrollToTop();
             Select(index);
+        }
+
+        private ScrollViewer Scroller => VisualTreeHelper.GetChildrenCount(Items) > 0 && Items.Template.FindName("Bd", Items) is Border b ? b.Child as ScrollViewer : null;
+
+        /// <summary>一番新しいコピーを一番上に出す。ピン留めは、その上に隠れる。</summary>
+        private void GoHome()
+        {
+            _homeLater = false;
+            int first = _rows.FindIndex(r => r.HasBoundary);
+            if (first < 0) return;
+            ClipRow last = _rows[_rows.Count - 1];
+            last.SetGapBelow(0);
+            double rest = ScrollToRow(first, 0);
+            if (rest < 0.5) return;
+            // 件数が少なくて、そこまでスクロールできない。足りない分だけ下を空ける
+            ScrollViewer scroller = Scroller;
+            last.SetGapBelow(Math.Ceiling(rest + Math.Max(0, scroller.ViewportHeight - scroller.ExtentHeight)));
+            ScrollToRow(first, 0);
+        }
+
+        /// <summary>行を、一覧の上から top の高さに出す。届かなかった分の高さを返す。</summary>
+        private double ScrollToRow(int index, double top)
+        {
+            Items.UpdateLayout();
+            ScrollViewer scroller = Scroller;
+            if (scroller == null || index >= _rows.Count) return 0;
+            double rest = 0;
+            // 画面の外の行の高さは見積もりなので、近づくたびに測り直す
+            for (int i = 0; i < 6; i++)
+            {
+                if (!(Items.ItemContainerGenerator.ContainerFromIndex(index) is ListBoxItem item))
+                {
+                    Items.ScrollIntoView(_rows[index]);
+                    Items.UpdateLayout();
+                    continue;
+                }
+                rest = item.TranslatePoint(new Point(), scroller).Y - top;
+                if (Math.Abs(rest) < 0.5) return 0;
+                scroller.ScrollToVerticalOffset(scroller.VerticalOffset + rest);
+                Items.UpdateLayout();
+            }
+            return rest;
+        }
+
+        /// <summary>ホイールの1目盛りで、だいたい1件分動かす。Windows の「一度にスクロールする行数」にも合わせる。</summary>
+        private void OnWheel(object sender, MouseWheelEventArgs e)
+        {
+            ScrollViewer scroller = Scroller;
+            if (scroller == null) return;
+            e.Handled = true;
+            int lines = SystemParameters.WheelScrollLines;
+            double notch = lines < 0 ? scroller.ViewportHeight : lines * (_easy ? 28 : _large ? 30 : 17);
+            scroller.ScrollToVerticalOffset(scroller.VerticalOffset - notch * e.Delta / 120);
         }
 
         // ---- 大きく表示 ----
@@ -509,12 +606,6 @@ namespace Koppe.UI
 
         private static readonly char[] HalfTyped = Enumerable.Range(0, 26)
             .SelectMany(i => new[] { (char)('a' + i), (char)('ａ' + i), (char)('A' + i), (char)('Ａ' + i) }).ToArray();
-
-        private void ScrollTo(int row)
-        {
-            if (VisualTreeHelper.GetChildrenCount(Items) > 0 && Items.Template.FindName("Bd", Items) is Border b && b.Child is ScrollViewer sv)
-                sv.ScrollToVerticalOffset(row);
-        }
 
         private void Select(int index)
         {
@@ -587,53 +678,45 @@ namespace Koppe.UI
             }
             bool hold = _mode == Mode.Hold && (_heldLong || _usedKey);
             Clip clip = Selected;
-            NextHint.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
-            SetHint(NextHint, _settings.Key.ToString(), "次へ");
-            if (_settings.Key != 'B')
-            {
-                NextHint.Inlines.Add(new Run("　B ") { FontWeight = FontWeights.Bold });
-                NextHint.Inlines.Add(new Run("前へ"));
-            }
-            MoreHint.Visibility = hold && clip != null && !CopyOnly && _settings.Key != 'C' ? Visibility.Visible : Visibility.Collapsed;
-            SetHint(MoreHint, "C", clip != null && IsText(clip) ? "貼って改行" : "貼って続ける");
-            CloseHint.Visibility = hold && _settings.Key != 'X' ? Visibility.Visible : Visibility.Collapsed;
-            SetHint(CloseHint, "X", "やめる");
-            // 検索欄は押している間も出しておく。離したときに現れると、一覧が下にずれて見える
-            SetHint(SearchHint, hold ? "F" : null, "検索");
-            SearchHint.Inlines.Add(new Run("　　"));
-            SearchHint.Inlines.Add(new Run("Space ") { FontWeight = hold ? FontWeights.Bold : FontWeights.Normal });
-            SearchHint.Inlines.Add(new Run(_large ? "元の大きさ" : "大きく表示"));
-            if (hold && _settings.Key != 'S')
-            {
-                SearchHint.Inlines.Add(new Run("　　S ") { FontWeight = FontWeights.Bold });
-                SearchHint.Inlines.Add(new Run("画面の文字"));
-            }
-            SetHint(PinButton, hold ? "P" : null, clip != null && clip.Pinned ? (hold ? "外す" : "ピンを外す") : "ピン");
-            SetHint(EditButton, hold ? "E" : null, "編集");
-            SetHint(OpenButton, hold ? "R" : null, "開く");
-            PinButton.Visibility = clip != null && !clip.IsSnippet ? Visibility.Visible : Visibility.Collapsed;
-            EditButton.Visibility = clip != null && CanEdit(clip) ? Visibility.Visible : Visibility.Collapsed;
-            SetHint(MenuButton, null, "その他");
-            MenuButton.Visibility = !hold && clip != null ? Visibility.Visible : Visibility.Collapsed;
-            OpenButton.Visibility = clip != null && clip.Kind == ClipKind.Url ? Visibility.Visible : Visibility.Collapsed;
-            PasteHint.Text = clip == null ? ""
-                : hold && _justPasted ? "離すと閉じる"
-                : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
-                : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
-        }
+            char key = (char)_settings.Key;     // 開くキーと重なる操作は使えない
+            string Cap(char c) => hold && key != c ? c.ToString() : "";
+            Visibility When(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
 
-        private static void SetHint(FrameworkElement element, string key, string label)
-        {
-            TextBlock text = element as TextBlock ?? new TextBlock();
-            text.Inlines.Clear();
-            if (key != null) text.Inlines.Add(new Run(key + " ") { FontWeight = FontWeights.Bold });
-            text.Inlines.Add(new Run(label));
-            if (!(element is Button button)) return;
-            button.Content = text;
-            AutomationProperties.SetName(button, label);
+            // 上は、探すことと見ること
+            SearchIcon.Visibility = When(!hold);
+            SearchCap.Visibility = When(hold);
+            LargeButton.Label = _large ? "元に戻す" : "大きく";
+            ScreenButton.Cap = Cap('S');
+
+            // 下は、選んだものを使うこと
+            HoldKeys.Visibility = When(hold);
+            Actions.Visibility = When(!hold);
+            NextButton.Cap = _settings.Key.ToString();
+            BackButton.Visibility = When(key != 'B');
+            MoveText.Text = key != 'B' ? "次・前へ" : "次へ";
+            MoreButton.Visibility = When(clip != null && !CopyOnly && key != 'C');
+            MoreButton.Label = clip != null && IsText(clip) ? "貼って改行" : "貼って続ける";
+            PinKey.Visibility = When(clip != null && !clip.IsSnippet);
+            PinKey.Cap = Cap('P');
+            PinKey.Label = clip != null && clip.Pinned ? "外す" : "ピン";
+            EditButton.Visibility = EditKey.Visibility = When(clip != null && CanEdit(clip));
+            EditKey.Cap = Cap('E');
+            CloseKey.Cap = key != 'X' ? "X" : "Esc";
+            RegisterButton.Visibility = When(clip != null && CanRegister(clip));
+            RegisterButton.Content = clip != null && clip.IsSnippet ? "登録内容を変える" : "登録";
+            MenuButton.Visibility = When(clip != null);
+
+            // 貼り付けるボタンや、離すとどうなるかは、選んでいる行の中に出す
+            var row = Items.SelectedItem as ClipRow;
+            if (_hinted != row) _hinted?.SetHint("", "", false);
+            _hinted = row;
+            row?.SetHint(hold && _justPasted ? "離すと閉じる"
+                : hold ? (CopyOnly ? "離すとコピー" : "離すと貼り付け")
+                : CopyOnly ? "コピー" : "貼り付け", Cap('R'), !hold);
         }
 
         private static bool IsText(Clip clip) => clip.Kind == ClipKind.Text || clip.Kind == ClipKind.Url;
+        private static bool CanRegister(Clip clip) => clip.IsSnippet ? clip.Text.Length <= MaxEditLength : clip.Kind == ClipKind.Image || CanEdit(clip);
         private static bool CanEdit(Clip clip) => IsText(clip) && clip.Text.Length <= MaxEditLength;
 
         /// <summary>キーを送れる相手がいないので、クリップボードに入れるだけにする。</summary>
@@ -664,7 +747,6 @@ namespace Koppe.UI
             }
             if (repeat || vk == _settings.Key) return;
             _usedKey = true;
-            if (vk >= 0x61 && vk <= 0x69) vk = vk - 0x61 + '1';     // テンキーの 1〜9
 
             switch ((Key2)vk)
             {
@@ -680,13 +762,6 @@ namespace Koppe.UI
                 case Key2.E: EditAndPaste(Selected); break;
                 case Key2.R: OpenUrl(Selected); break;
                 case Key2.Delete: DeleteQuick(Selected); break;
-                default:
-                    if (vk >= '1' && vk <= '9')
-                    {
-                        int index = _rows.FindIndex(r => r.Number == ((char)vk).ToString());
-                        if (index >= 0) Select(index);
-                    }
-                    break;
             }
             if (_mode == Mode.Hold) UpdateHints();
         }
@@ -715,7 +790,7 @@ namespace Koppe.UI
 
         private void CycleTab(int step)
         {
-            RadioButton[] tabs = _easy ? new[] { EasyCopied, EasySnippets } : new[] { TabAll, TabImage, TabUrl, TabFiles, TabSnippets };
+            RadioButton[] tabs = _easy ? new[] { EasyCopied, EasySnippets } : new[] { TabAll, TabText, TabImage, TabUrl, TabFiles, TabSnippets };
             int index = Array.FindIndex(tabs, t => t.IsChecked == true);
             tabs[(index + step + tabs.Length) % tabs.Length].IsChecked = true;
         }
@@ -780,6 +855,8 @@ namespace Koppe.UI
                 // 空の検索欄に空白を入れても意味がないので、代わりに大きく表示する
                 case Key.Space when !ctrl && SearchBox.Text.Length == 0: ToggleLarge(); UpdateHints(); break;
                 case Key.P when ctrl: TogglePin(Selected); break;
+                // 読み取ってすぐの Ctrl+V は、検索欄ではなく、元のアプリに貼るつもり
+                case Key.V when ctrl && _afterRead && SearchBox.Text.Length == 0: PasteSelected(); break;
                 case Key.E when ctrl: EditAndPaste(Selected); break;
                 case Key.R when ctrl: OpenUrl(Selected); break;
                 case Key.S when ctrl: ReadScreen(); break;
@@ -806,6 +883,8 @@ namespace Koppe.UI
         private void UpdateSearchHint()
         {
             SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            // 日本語の変換中も含めて、打っている間は検索欄を広く使う
+            SideButtons.Visibility = SearchHint.Visibility;
         }
 
         private void OnSearchChanged(object sender, TextChangedEventArgs e)
@@ -856,12 +935,26 @@ namespace Koppe.UI
             else if ((now - _mouseAtOpen.Value).Length > 3) Items.Tag = "moved";
         }
 
+        /// <summary>押すと選ぶだけ。貼り付けるのは、行の中のボタンか、ダブルクリック。かんたんモードでは、押すと貼り付ける。</summary>
         private void OnItemPress(object sender, MouseButtonEventArgs e)
         {
             if (IsInButton(e.OriginalSource)) return;
             e.Handled = true;
-            // ボタンをダブルクリックしたとき、2回目が切り替わった後の一覧に当たって貼り付くのを防ぐ
-            _pressedRow = unchecked(Environment.TickCount - _viewTick) < 300 ? null : ((ListBoxItem)sender).DataContext;
+            int now = Environment.TickCount;
+            // ボタンをダブルクリックしたとき、2回目が切り替わった後の一覧に当たるのを防ぐ
+            bool fresh = unchecked(now - _viewTick) >= 300;
+            object row = ((ListBoxItem)sender).DataContext;
+            if (_easy) { _pressedRow = fresh ? row : null; return; }
+
+            // 1回目で行の高さが変わり、2回目が隣の行に当たることがあるので、1回目の行を使う
+            bool twice = e.ClickCount == 2 && _clickedRow != null && unchecked(now - _clickedTick) <= Native.GetDoubleClickTime();
+            _pressedRow = twice ? _clickedRow : null;
+            if (twice || !fresh) return;
+            _clickedRow = row;
+            _clickedTick = now;
+            // Alt を押しながらでも、マウスを使ったら開いたままにする。離したときに貼り付くと驚くため
+            if (_mode == Mode.Hold) KeepOpen();
+            Select(_rows.IndexOf((ClipRow)row));
         }
 
         /// <summary>かんたんモードの、行の中の「直す」。</summary>
@@ -876,10 +969,9 @@ namespace Koppe.UI
         {
             if (IsInButton(e.OriginalSource)) return;
             e.Handled = true;
-            object row = ((ListBoxItem)sender).DataContext;
-            bool pressed = row == _pressedRow;
+            object row = _pressedRow;
             _pressedRow = null;
-            if (!pressed) return;
+            if (row == null || !_rows.Contains(row) || (_easy && row != ((ListBoxItem)sender).DataContext)) return;
             Items.SelectedItem = row;
             PasteSelected();
         }
@@ -915,9 +1007,78 @@ namespace Koppe.UI
             e.Handled = true;
         }
         private void OnEasyClose(object sender, RoutedEventArgs e) => CloseAndReturn();
-        private void OnPinButton(object sender, RoutedEventArgs e) => TogglePin(Selected);
+        private void OnCloseButton(object sender, RoutedEventArgs e)
+        {
+            if (_mode == Mode.Hold) HidePanel();
+            else CloseAndReturn();
+        }
+
+        private void OnLargeButton(object sender, RoutedEventArgs e)
+        {
+            _usedKey = true;
+            ToggleLarge();
+            UpdateHints();
+        }
+
+        private void OnNextButton(object sender, RoutedEventArgs e) => MoveByButton(1);
+        private void OnBackButton(object sender, RoutedEventArgs e) => MoveByButton(-1);
+
+        private void MoveByButton(int step)
+        {
+            _usedKey = true;
+            Move(step);
+        }
+
+        private void OnMoreButton(object sender, RoutedEventArgs e)
+        {
+            _usedKey = true;
+            PasteAndStay();
+        }
+
+        private void OnPinButton(object sender, RoutedEventArgs e) => PinByMouse(Selected);
+        private void OnPinHere(object sender, RoutedEventArgs e) => PinByMouse(((ClipRow)((FrameworkElement)sender).DataContext).Clip);
+
+        /// <summary>境目の線を押したら、すぐ上のピン留めを見せる。</summary>
+        private void OnPinLine(object sender, RoutedEventArgs e)
+        {
+            int first = _rows.FindIndex(r => r.HasBoundary);
+            if (first >= 0 && Scroller != null) ScrollToRow(first, Math.Max(0, Scroller.ViewportHeight - 80));
+        }
+
+        /// <summary>マウスでのピン留め。貼り付けず、見ている所も動かさない。</summary>
+        private void PinByMouse(Clip clip)
+        {
+            if (clip == null || clip.IsSnippet) return;
+            // Alt を押しながらのときも、離して貼り付かないように、開いたままにする
+            if (_mode == Mode.Hold) KeepOpen();
+            ScrollViewer scroller = Scroller;
+            double Top(ClipRow r) => Items.ItemContainerGenerator.ContainerFromItem(r) is ListBoxItem item ? item.TranslatePoint(new Point(), scroller).Y : double.NaN;
+            int first = _rows.FindIndex(r => r.HasBoundary);
+            bool home = first < 0 ? scroller.VerticalOffset < 1 : Math.Abs(Top(_rows[first])) < 1;
+            // 動かさない目印。見えている中で一番上の、消えない行
+            ClipRow mark = _rows.FirstOrDefault(r => r.Clip != clip && Top(r) > -1);
+            double at = mark == null ? 0 : Top(mark);
+
+            int index = _rows.FindIndex(r => r.Clip == clip);
+            Clip keep = Selected != clip ? Selected : index + 1 < _rows.Count ? _rows[index + 1].Clip : index > 0 ? _rows[index - 1].Clip : clip;
+            _store.SetPinned(clip, !clip.Pinned);
+            Reload(_filter, keep);
+            int now = mark == null ? -1 : _rows.FindIndex(r => r.Clip == mark.Clip);
+            if (home && _rows.Any(r => r.HasBoundary)) GoHome();
+            else if (home) scroller.ScrollToTop();
+            else if (now >= 0) ScrollToRow(now, at);
+        }
         private void OnEditButton(object sender, RoutedEventArgs e) => EditAndPaste(Selected);
         private void OnOpenButton(object sender, RoutedEventArgs e) => OpenUrl(Selected);
+
+        private void OnRegisterButton(object sender, RoutedEventArgs e) => Register(Selected);
+        private void OnPasteHere(object sender, RoutedEventArgs e) => PasteSelected();
+
+        private void Register(Clip clip)
+        {
+            if (clip.IsSnippet) EditSnippet(clip, "登録したものを直す");
+            else EditSnippet(_store.ToSnippet(clip), "登録する");
+        }
 
         private void OnItemMenu(object sender, MouseButtonEventArgs e)
         {
@@ -957,15 +1118,8 @@ namespace Koppe.UI
             if (clip.Kind == ClipKind.Image && !string.IsNullOrWhiteSpace(clip.Text))
                 Add("画像の中の文字を" + (CopyOnly ? "コピー" : "貼り付け"), () => Paste(_store.AddText(ClipText.IsUrl(clip.Text) ? ClipKind.Url : ClipKind.Text, clip.Text, DateTime.UtcNow)));
             menu.Items.Add(new Separator());
-            if (clip.IsSnippet)
-            {
-                if (clip.Text.Length <= MaxEditLength) Add("登録内容を変える", () => EditSnippet(clip, "登録したものを直す"));
-            }
-            else
-            {
-                Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => TogglePin(clip));
-                if (clip.Kind == ClipKind.Image || CanEdit(clip)) Add("登録する", () => EditSnippet(_store.ToSnippet(clip), "登録する"));
-            }
+            if (!clip.IsSnippet) Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => PinByMouse(clip));
+            if (CanRegister(clip)) Add(clip.IsSnippet ? "登録内容を変える" : "登録する", () => Register(clip));
             Add(_large ? "元の大きさに戻す" : "大きく表示", () => { ToggleLarge(); UpdateHints(); });
             Add("削除", () => DeleteAsked(clip));
             _menu = menu;
@@ -1182,7 +1336,7 @@ namespace Koppe.UI
             FolderBox.Text = clip.Folder;
             BodyBox.Visibility = image ? Visibility.Collapsed : Visibility.Visible;
             BodyImage.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
-            BodyImage.Source = image ? new ClipRow(clip, _store, 0).Thumb : null;
+            BodyImage.Source = image ? new ClipRow(clip, _store).Thumb : null;
             SetText(BodyBox, image ? "" : clip.Text);
             EditView.Visibility = Visibility.Visible;
 

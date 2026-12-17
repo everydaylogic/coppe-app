@@ -32,6 +32,8 @@ internal static partial class Program
             case "read": Read(); break;
             case "fine": Fine(); break;
             case "easy": Easy(); break;
+            case "pins": Pins(); break;
+            case "mouse": MouseOnly(); break;
             case "copies": StartKoppe(); Copies(200); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
@@ -1161,7 +1163,7 @@ internal static partial class Program
         Report("離しても、一覧と検索欄の位置が動かない", held, layout());
         Tap(ESC); Sleep(400);
         Down(ALT); Tap('V'); WaitPanel(true); Sleep(700);
-        Click(r.Left + 200, r.Top + 72); Up(ALT); Sleep(400);
+        Click(r.Left + 120, r.Top + 68); Up(ALT); Sleep(400);
         Type("みかん"); Sleep(500);
         Report("押している間に検索欄をクリックしても、検索できる", "みかん", SearchText());
         for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
@@ -1173,7 +1175,7 @@ internal static partial class Program
             string slow = "遅いコピー" + i;
             Ui(() => Clipboard.SetDataObject(new SlowData(slow), false));
             Sleep(90);
-            Click(r.Left + 200, r.Top + 72); Up(ALT); Sleep(2500);
+            Click(r.Left + 120, r.Top + 68); Up(ALT); Sleep(2500);
             if (PanelVisible()) opened++;
             if (Ui(() => _box.TextLength) > 0) pasted++;
             for (int j = 0; j < 5 && PanelVisible(); j++) { Tap(ESC); Sleep(250); }
@@ -1306,8 +1308,8 @@ internal static partial class Program
             Shot("hint-late");
             Tap(ESC); Up(ALT); Sleep(300);
             Console.WriteLine("      すぐ: " + early + "\r\n      長く: " + late);
-            Report("開いてすぐは、キーの案内も「離すと貼り付け」も出さない", "False False", early.Contains("F 検索") + " " + early.Contains("離すと"));
-            Report("長く押すと、キーの案内と「離すと貼り付け」が出る", "True True", late.Contains("F 検索") + " " + late.Contains("離すと貼り付け"));
+            Report("開いてすぐは、キーの案内も「離すと貼り付け」も出さない", "False False", early.Contains("次・前へ") + " " + early.Contains("離すと"));
+            Report("長く押すと、キーの案内と「離すと貼り付け」が出る", "True True", late.Contains("次・前へ") + " " + late.Contains("離すと貼り付け"));
             Check("案内が出る前に離せば、何も貼り付けない", "", () => { Down(ALT); Tap('V'); Sleep(200); Up(ALT); Sleep(600); CloseAll(); });
             Check("案内が出た後に離せば、貼り付ける", "一番新しい", () => { Down(ALT); Tap('V'); Sleep(800); Up(ALT); });
         });
@@ -1683,6 +1685,7 @@ internal static partial class Program
         {
             void OpenRegion()
             {
+                CloseAll();
                 HoldOpen(); Tap('S'); Sleep(100); Up(ALT);
                 if (WaitWindow(RegionTitle) == IntPtr.Zero) throw new Exception("囲む画面が出ない");
                 Sleep(500);
@@ -1701,10 +1704,28 @@ internal static partial class Program
             string want = Squeeze(words), have = Squeeze(got);
             Report("囲んだ所の文字がクリップボードに入る", true, have.Length == want.Length && have.Zip(want, (a, b) => a == b ? 0 : 1).Sum() <= 1);
             Sleep(700); Shot("read-done");
-            Report("囲んだ後は、元のアプリに戻る", "貼り付け先", Title());
+            Report("囲んだ後は、一覧がもう一度出て、読み取ったものが選ばれている", "True True koppe パネル", PanelVisible() + " " + (VisibleRows().Count > 0 && PanelButtons().Contains("貼り付け")) + " " + Title());
             Report("読み取った文字が履歴の先頭に入る", got, Top());
             Report("読み取り用のプロセスが残らない", 0, Readers());
-            Check("読み取ったものを、そのまま貼り付けられる", got, () => { HoldOpen(); Up(ALT); });
+            void ReadAgain()
+            {
+                Ui(() => { _box.Text = words + "\r\n\r\n\r\n"; _box.Select(_box.TextLength, 0); }); Ui(() => Clipboard.SetDataObject("もう一度", true, 10, 50)); Sleep(400);
+                OpenRegion(); Drag(from, to); Drop(); WaitText("もう一度"); WaitPanel(true); Sleep(600);
+                Ui(() => _box.Text = "");
+            }
+            // Check は最初に元のアプリを前面に戻す（一覧は閉じる）ので、読み取りも中でやる
+            Check("そのままEnterで、元のアプリに貼り付けられる", got, () => { ReadAgain(); Tap(ENTER); });
+            Report("貼り付けた後は、元のアプリに戻る", "貼り付け先", Title());
+            Check("すぐにCtrl+Vでも、元のアプリに貼り付けられる", got, () => { ReadAgain(); Down(CTRL); Tap('V'); Up(CTRL); });
+            Check("ボタンでも、元のアプリに貼り付けられる", got, () => { ReadAgain(); Invoke("貼り付け"); });
+            ReadAgain();
+            Click(box.Right - 30, box.Top + 60); Sleep(700);
+            Report("ほかの所を押せば閉じて、コピーしたものは残る", "False " + got, PanelVisible() + " " + Ui(() => Clipboard.GetText()));
+            ReadAgain();
+            Invoke("編集"); Sleep(500);
+            Report("読み間違いを、その場で直せる", got, ((ValuePattern)Find("内容", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).Current.Value);
+            Tap(ESC); Sleep(300); CloseAll();
+            Ui(() => { _box.Text = words + "\r\n\r\n\r\n"; _box.Select(_box.TextLength, 0); });
 
             // koppe が一瞬もたついている間に、囲み終わってしまった場合
             foreach (int _ in new[] { 1, 2, 3 })
@@ -1876,7 +1897,7 @@ internal static partial class Program
             string got = WaitText(before, 40000);
             Console.WriteLine("      囲んでから " + time.ElapsedMilliseconds + "ms: " + got);
             Report("囲んだ所を高精度で読む", Squeeze(lines[0]), Squeeze(got));
-            Sleep(800); Shot("fine-region");
+            Sleep(800); Shot("fine-region"); CloseAll();
 
             string[] many = Enumerable.Range(0, 40).Select(i => lines[i % lines.Length]).ToArray();
             time.Restart();
@@ -1909,6 +1930,211 @@ internal static partial class Program
             Report("部品が消えて、標準に戻る", "True False", WindowTexts(settings).Contains("高精度の部品を追加") + " " + File.Exists(inside));
             Press(settings, "やめる");
         });
+    }
+
+    /// <summary>一覧に見えている行を、上から順に。</summary>
+    private static List<KeyValuePair<string, Rectangle>> VisibleRows()
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
+        var list = panel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.List));
+        System.Windows.Rect frame = list.Current.BoundingRectangle;
+        return list.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()
+            .Select(e => new { e.Current.Name, Box = e.Current.BoundingRectangle })
+            .Where(e => !e.Box.IsEmpty && e.Box.Bottom > frame.Top + 8 && e.Box.Top < frame.Bottom - 8)
+            .OrderBy(e => e.Box.Top)
+            .Select(e => new KeyValuePair<string, Rectangle>(e.Name, new Rectangle((int)e.Box.Left, (int)e.Box.Top, (int)e.Box.Width, (int)e.Box.Height))).ToList();
+    }
+
+    /// <summary>ピン留めの境目と、マウスでの付け外し、スクロールの量。</summary>
+    private static void Pins()
+    {
+        string First() => VisibleRows()[0].Key;
+        void Hover(Point p) { SetCursorPos(p.X - 20, p.Y + 3); Sleep(60); SetCursorPos(p.X - 8, p.Y); Sleep(60); SetCursorPos(p.X, p.Y); Sleep(250); }
+        Point PinOf(string name) { Rectangle b = VisibleRows().First(r => r.Key == name).Value; return new Point(b.Left + 22, b.Bottom - 25); }
+        void ClickPin(string name) { Point p = PinOf(name); Hover(p); Click(p.X, p.Y); Sleep(500); }
+        void Wheel(int notches) { mouse_event(0x0800, 0, 0, unchecked((uint)(notches * 120)), UIntPtr.Zero); Sleep(350); }
+        string Pinned() => string.Join(" ", Stored().Where(c => c.Pinned).Select(c => c.Text));
+
+        StartKoppe();
+        CloseAll();
+        foreach (string t in new[] { "いち", "に", "さん", "よん", "ご" }) Copy(t);
+        Try("少ない件数", () =>
+        {
+            Focus(); Ui(() => _box.Text = "");
+            OpenTap(); Sleep(300);
+            Report("ピン留めがなければ、境目の線もない", false, PanelButtons().Contains("件"));
+            Hover(PinOf("さん")); Shot("pin-hover");
+            ClickPin("さん");
+            Report("左端を押すと、貼り付けずにピン留めする", "さん  True", Pinned() + " " + Ui(() => _box.Text) + " " + PanelVisible());
+            Report("ピン留めしても、新しいコピーが一番上のまま", "ご よん に いち", string.Join(" ", VisibleRows().Select(r => r.Key)));
+            Shot("pin-few");
+            ClickPin("いち");
+            CloseAll();
+            OpenTap(); Sleep(400);
+            Report("件数が少なくても、開いたときは新しいコピーが一番上", "ご", First());
+            Report("境目に件数を出す", true, PanelButtons().Contains("ピン留め 2件"));
+            Hover(PinOf("よん")); Wheel(3);
+            Report("上にスクロールすると、ピン留めが出る", "さん いち", string.Join(" ", VisibleRows().Take(2).Select(r => r.Key)));
+            Shot("pin-up");
+            ClickPin("いち");
+            Report("ピン留めの所を押すと、外れる", "さん", Pinned());
+            CloseAll();
+            Check("一番上の新しいコピーを、そのまま貼れる", "ご", () => { HoldOpen(); Shot("pin-hold"); Up(ALT); });
+            Check("Bで、ピン留めしたものへ戻れる", "さん", () => { HoldOpen(); Tap('B'); Sleep(150); Up(ALT); });
+        });
+
+        Try("押しながらマウス", () =>
+        {
+            Focus(); Ui(() => _box.Text = "");
+            HoldOpen();
+            ClickPin("よん");
+            Up(ALT); Sleep(700);
+            Report("Altを押しながらピン留めしても、離して貼り付かない", "True  True", Pinned().Contains("よん") + " " + Ui(() => _box.Text) + " " + PanelVisible());
+            ClickPin("ご");
+            Report("一番新しいものも、その場でピン留めできる", true, Pinned().Contains("ご"));
+            Shot("pin-newest");
+            CloseAll();
+        });
+
+        for (int i = 1; i <= 40; i++) Copy("控え" + i.ToString("00"));
+        Copy("https://example.com/access"); CopyImage(); Copy("最後の文");
+        Try("多い件数とスクロール", () =>
+        {
+            Focus();
+            OpenTap(); Sleep(400);
+            Report("ピン留めが3件あっても、新しいコピーが一番上", "最後の文", First());
+            Shot("pin-many");
+            Rectangle a = VisibleRows().First(r => r.Key == "控え38").Value;
+            Hover(new Point(a.Left + 200, a.Top + 20));
+            Wheel(-1);
+            int moved = a.Top - VisibleRows().First(r => r.Key == "控え38").Value.Top;
+            Console.WriteLine("      ホイール1目盛りで " + moved + "ドット");
+            Report("ホイール1目盛りで、1件分ぐらい動く", true, moved >= 35 && moved <= 70);
+            Wheel(-6);
+            string seen = string.Join(" ", VisibleRows().Select(r => r.Key + r.Value.Top));
+            string name = VisibleRows()[3].Key;
+            ClickPin(name);
+            string[] now = VisibleRows().Select(r => r.Key + r.Value.Top).ToArray();
+            Report("途中の行をピン留めしても、見ている所は動かない", true, Pinned().Contains(name) && now.Take(3).All(n => seen.Contains(n)) && !now.Any(n => n.StartsWith(name)));
+            Shot("pin-middle");
+            Wheel(60);
+            Report("一番上までスクロールすると、ピン留めが並ぶ", 4, VisibleRows().Count(r => Pinned().Split(' ').Contains(r.Key)));
+            Report("ピン留めとの境目が見える", true, PanelButtons().Contains("ピン留め 4件"));
+            Shot("pin-top");
+            CloseAll();
+            OpenTap(); Sleep(300);
+            Invoke("ピン留め 4件"); Sleep(400);
+            Report("境目の線を押しても、ピン留めが出る", true, VisibleRows().Count(r => Pinned().Split(' ').Contains(r.Key)) >= 3);
+            CloseAll();
+            OpenTap(); Sleep(200); for (int i = 0; i < 12; i++) Tap(DOWN); Sleep(200); for (int i = 0; i < 12; i++) Tap(0x26); Sleep(300);
+            Report("下へ選んで戻ると、新しいコピーが見える", true, VisibleRows().Any(r => r.Key == "最後の文"));
+            CloseAll();
+            OpenTap(); Tap(0x20); Sleep(700);
+            Rectangle big = VisibleRows()[2].Value; string third = VisibleRows()[2].Key;
+            Hover(new Point(big.Left + 200, big.Top + 20)); Wheel(-1);
+            Console.WriteLine("      大きくしているとき " + (big.Top - VisibleRows().First(r => r.Key == third).Value.Top) + "ドット");
+            Shot("pin-large");
+            CloseAll();
+        });
+
+        Try("新しい配置", () =>
+        {
+            OpenTap(); Tap(TAB); Sleep(400);
+            List<string> rows = VisibleRows().Select(r => r.Key).ToList();
+            Report("「テキスト」には、文章だけが並ぶ", "最後の文 控え40", rows[0] + " " + rows[1]);
+            Shot("tab-text"); CloseAll();
+            OpenTap(); Sleep(300);
+            double narrow = Find("検索", ControlType.Edit).Current.BoundingRectangle.Width;
+            Type("控え3"); Sleep(500);
+            double wide = Find("検索", ControlType.Edit).Current.BoundingRectangle.Width;
+            Console.WriteLine("      検索欄の幅 " + narrow + " → " + wide);
+            Report("打っている間は、検索欄が広がる", true, narrow < 230 && wide > 410);
+            Shot("search-wide"); CloseAll();
+            OpenTap(); Sleep(300); Invoke("大きく"); Sleep(500);
+            Report("「大きく」のボタンで広がる", true, PanelSize().Width > 440);
+            Invoke("元に戻す"); Sleep(400);
+            Report("もう一度押すと戻る", 440, PanelSize().Width);
+            Invoke("やめる"); Sleep(400);
+            Report("「やめる」のボタンで閉じる", false, PanelVisible());
+            HoldOpen(); Tap('V'); Tap('V'); Sleep(300); Shot("c-url");
+            Report("URLを選ぶと「開く」が出る", true, PanelButtons().Contains("開く"));
+            Invoke("次へ"); Sleep(200); Invoke("前へ"); Sleep(200);
+            Tap('X'); Up(ALT); Sleep(300);
+            HoldOpen(); Sleep(600); Shot("c-hold"); Tap(ESC); Up(ALT); Sleep(200);
+        });
+    }
+
+    /// <summary>マウスだけで使う。押すと選ぶだけで、貼り付けはボタンかダブルクリック。</summary>
+    private static void MouseOnly()
+    {
+        const string two = "〒000-0000 ○○県○○市\r\n○○ビル 5階", many = "買い物メモ\r\n牛乳、卵\r\n電池";
+        Point Of(string name) { Rectangle b = VisibleRows().First(r => r.Key == name).Value; return new Point(b.Left + 130, b.Bottom - 25); }
+        void ClickRow(string name) { Point p = Of(name); Click(p.X, p.Y); Sleep(350); }
+        void Twice(string name) { Point p = Of(name); Click(p.X, p.Y); Click(p.X, p.Y); }
+        string Selected() => VisibleRowsSelected();
+        void ClickButton(string name)
+        {
+            System.Windows.Rect b = Find(name, ControlType.Button).Current.BoundingRectangle;
+            Click((int)(b.Left + b.Width / 2), (int)(b.Top + b.Height / 2)); Sleep(350);
+        }
+
+        StartKoppe();
+        CloseAll();
+        foreach (string t in new[] { "一番古い", two, many, "https://example.com/access", "一番新しい" }) Copy(t);
+        CopyImage(); Copy("最後");
+        Try("選んでから使う", () =>
+        {
+            Check("開いてすぐボタンを押せば、一番新しいコピーを貼れる", "最後", () => { OpenTap(); Sleep(300); Shot("mouse-open"); ClickButton("貼り付け"); });
+            Check("行を押しただけでは、貼り付かない", "", () =>
+            {
+                OpenTap(); Sleep(300); ClickRow("一番新しい"); Sleep(500);
+                Report("押した行が選ばれて、開いたまま", "一番新しい True", Selected() + " " + PanelVisible());
+                ClickRow("https://example.com/access"); Shot("mouse-url");
+                Report("別の行を押すと、選び直す", "https://example.com/access", Selected());
+                CloseAll();
+            });
+            Check("選んで、ボタンで貼り付け", "一番新しい", () => { OpenTap(); Sleep(300); ClickRow("一番新しい"); ClickButton("貼り付け"); });
+            Check("ダブルクリックで貼り付け", "一番新しい", () => { OpenTap(); Sleep(300); Twice("一番新しい"); });
+            Check("複数行の文も、全部貼れる", many, () => { OpenTap(); Sleep(300); Twice("買い物メモ"); });
+            Check("大きく表示しているときのダブルクリックも、押した行を貼る", "一番新しい", () => { OpenTap(); Tap(0x20); Sleep(600); Twice("一番新しい"); });
+            Check("ゆっくり2回押すのは、ダブルクリックではない", "", () => { OpenTap(); Sleep(300); ClickRow("一番新しい"); Sleep(700); ClickRow("一番新しい"); Sleep(400); Report("開いたまま", true, PanelVisible()); CloseAll(); });
+            Check("切り替えを押してすぐ行を押しても、貼り付かない", "", () =>
+            {
+                OpenTap(); Sleep(300);
+                System.Windows.Rect b = Find("テキスト", ControlType.RadioButton).Current.BoundingRectangle;
+                Click((int)(b.Left + 20), (int)(b.Top + 20)); Point p = Of("最後"); Click(p.X, p.Y); Sleep(500);
+                Report("開いたまま（切り替え）", true, PanelVisible()); CloseAll();
+            });
+            Check("Altを押しながら行を押したら、離しても貼り付かない", "", () =>
+            {
+                HoldOpen(); ClickRow("一番新しい"); Up(ALT); Sleep(700);
+                Report("選んだまま、開いている", "一番新しい True", Selected() + " " + PanelVisible());
+                Shot("mouse-hold"); CloseAll();
+            });
+            Check("選んで、編集してから貼れる", "一番新しい！", () =>
+            {
+                OpenTap(); Sleep(300); ClickRow("一番新しい"); ClickButton("編集"); Sleep(400); Type("！"); Down(CTRL); Tap(ENTER); Up(CTRL);
+            });
+            OpenTap(); Sleep(300); ClickRow("一番新しい"); ClickButton("登録"); Sleep(400); Shot("mouse-register"); Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(600);
+            Report("選んで、登録できる", true, Stored().Any(c => c.IsSnippet && c.Text == "一番新しい"));
+            Shot("mouse-snippet"); CloseAll();
+            OpenTap(); Sleep(300); ClickRow("買い物メモ"); Shot("mouse-lines"); CloseAll();
+        });
+    }
+
+    private static string VisibleRowsSelected()
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
+        var row = panel.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+            new PropertyCondition(SelectionItemPattern.IsSelectedProperty, true)));
+        return row == null ? "" : row.Current.Name;
+    }
+
+    private static string PanelButtons()
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "koppe パネル"));
+        return string.Join("|", panel.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)).Cast<AutomationElement>()
+            .Where(b => !b.Current.IsOffscreen).Select(b => b.Current.Name));
     }
 
     private static void SetSearch(string text)
@@ -2043,7 +2269,7 @@ internal static partial class Program
             Report("もとからある履歴は残る", true, Stored().Any(c => c.Text == "新しいPCのコピー"));
             Check("読み込んだ画像も貼り付けに使える", "320x200", () =>
             {
-                OpenTap(); Tap(TAB); Sleep(500); Tap(ENTER); Sleep(900);
+                OpenTap(); Tap(TAB); Tap(TAB); Sleep(500); Tap(ENTER); Sleep(900);
                 return Ui(() => Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height : "なし");
             });
             Check("読み込んだ登録したものを、すぐ使える", "高橋さま　お世話になっております。", () =>
@@ -2116,7 +2342,7 @@ internal static partial class Program
                 OpenTap();
                 Word("k"); Sleep(300); Tap(0x08); Sleep(300);
                 GetWindowRect(FindWindow(null, "koppe パネル"), out RECT r);
-                Click(r.Left + 120, r.Top + 130 + 53); 
+                Click(r.Left + 120, r.Top + 130 + 53); Click(r.Left + 120, r.Top + 130 + 53);
             });
             Check("変換の途中で貼ると、書きかけを確定してから貼る", "かいぎ会議室の予約", () =>
             {

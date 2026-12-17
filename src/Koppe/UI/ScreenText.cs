@@ -16,13 +16,16 @@ namespace Koppe.UI
         private readonly ClipStore _store;
         private readonly IntPtr _owner;
         private readonly Action<string, string> _notify;
+        private readonly Func<IntPtr, bool> _show;
         private bool _busy;
 
-        public ScreenText(ClipStore store, IntPtr owner, Action<string, string> notify)
+        /// <param name="show">読み取った後に、一覧をもう一度出す。出せなければ false を返す。</param>
+        public ScreenText(ClipStore store, IntPtr owner, Action<string, string> notify, Func<IntPtr, bool> show)
         {
             _store = store;
             _owner = owner;
             _notify = notify;
+            _show = show;
         }
 
         /// <param name="target">囲み終わったら戻る先。なければ IntPtr.Zero。</param>
@@ -46,6 +49,7 @@ namespace Koppe.UI
                 reader = await starting;
                 if (region == null) return;
 
+                int start = Environment.TickCount;
                 Task<string> reading = Task.Run(() => reader.Read(ImageTools.ToPng(region)));
                 if (await Task.WhenAny(reading, Task.Delay(2500)) != reading) _notify("読み取っています…", "終わったらお知らせします。");
                 string text = await reading;
@@ -56,7 +60,8 @@ namespace Koppe.UI
                 }
                 Clip clip = _store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow);
                 await ClipboardWriter.SetAsync(_owner, clip, _store);
-                // 間違いに気付けるよう、読み取った文字を見せる
+                // 間違いに気付いて直せるよう、一覧をもう一度出す。時間がかかって、待つ間に別のことを始めていたら、邪魔をしない
+                if ((unchecked(Environment.TickCount - start) < 2500 || !UsedSince(start + 1000)) && _show(target)) return;
                 _notify(text.Any(char.IsDigit) ? "読み取ってコピーしました（数字は見直してください）" : "読み取ってコピーしました", ClipText.Head(text, 200));
             }
             catch (NoReaderException)
@@ -74,6 +79,13 @@ namespace Koppe.UI
                 _busy = false;
                 ImageTools.ReleaseMemoryLater();
             }
+        }
+
+        /// <summary>その時刻より後に、キーかマウスを使ったか。</summary>
+        private static bool UsedSince(int tick)
+        {
+            var last = new Native.LASTINPUTINFO { Size = 8 };
+            return Native.GetLastInputInfo(ref last) && unchecked(last.Tick - tick) > 0;
         }
 
         /// <summary>今の画面全体。画面が複数あるときは、全部をまとめた1枚。</summary>

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Windows;
 using System.Windows.Media;
 using Koppe.Core;
 using Koppe.Windows;
@@ -10,27 +12,70 @@ using Koppe.Windows;
 namespace Koppe.UI
 {
     /// <summary>一覧の1行に出す内容。画面に出る行の分だけ計算する。</summary>
-    public sealed class ClipRow
+    public sealed class ClipRow : INotifyPropertyChanged
     {
         private readonly ClipStore _store;
         private string _primary, _secondary;
 
-        public ClipRow(Clip clip, ClipStore store, int number, string[] terms = null)
+        public ClipRow(Clip clip, ClipStore store, string[] terms = null)
         {
             Terms = terms ?? new string[0];
             Clip = clip;
             _store = store;
-            Number = number > 0 && number <= 9 ? number.ToString() : "";
         }
 
+        public event PropertyChangedEventHandler PropertyChanged;
+
         public Clip Clip { get; }
-        public string Number { get; }
+        public bool IsUrl => Clip.Kind == ClipKind.Url;
+        public bool CanPin => !Clip.IsSnippet;
+
+        // ---- 選んでいる行にだけ出す案内 ----
+
+        public string Hint { get; private set; } = "";
+        public string OpenKey { get; private set; } = "";
+        public bool HasHint => Hint.Length > 0;
+
+        /// <summary>案内を、押せるボタンにする。</summary>
+        public bool IsButton { get; private set; }
+
+        public void SetHint(string hint, string openKey, bool button)
+        {
+            if (Hint == hint && OpenKey == openKey && IsButton == button) return;
+            Hint = hint;
+            OpenKey = openKey;
+            IsButton = button;
+            Changed(nameof(Hint));
+            Changed(nameof(OpenKey));
+            Changed(nameof(HasHint));
+            Changed(nameof(IsButton));
+        }
+
+        // ---- ピン留めとの境目 ----
+
+        /// <summary>ピン留めのすぐ次の行の上に出す言葉。</summary>
+        public string Boundary { get; set; } = "";
+        public bool HasBoundary => Boundary.Length > 0;
+
+        /// <summary>行の外側の空き。件数が少なくても、ピン留めを上に隠せるようにする。</summary>
+        public Thickness Gap { get; private set; }
+
+        public void SetGapBelow(double height)
+        {
+            Gap = new Thickness(0, 0, 0, height);
+            Changed(nameof(Gap));
+        }
+
+        private void Changed(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
         /// <summary>検索語。一覧で当たった所に線を引く。</summary>
         public string[] Terms { get; }
         public bool IsPinned => Clip.Pinned;
         public bool IsImage => Clip.Kind == ClipKind.Image;
         public string Label => Clip.IsSnippet ? Clip.Folder : "";
+
+        /// <summary>2行目も本文の続き。名前を付けたものの「名前と中身」と見分けられるよう、1行目と同じ見た目にする。</summary>
+        public bool IsBody => Clip.Title.Length == 0 && (Clip.Kind == ClipKind.Text || Clip.Kind == ClipKind.Url);
 
         public string Primary
         {
@@ -115,9 +160,9 @@ namespace Koppe.UI
                     break;
 
                 default:
-                    List<string> lines = ClipText.PreviewLines(Clip.Text, 2);
+                    List<string> lines = ClipText.PreviewLines(Clip.Text, 3);
                     _primary = lines.Count > 0 && lines[0].Any(IsVisible) ? lines[0] : "（目に見えない文字）";
-                    if (lines.Count > 1) _secondary = lines[1];
+                    if (lines.Count > 1) _secondary = lines[1] + (lines.Count > 2 ? " …" : "");
                     break;
             }
             if (Clip.Title.Length > 0)
