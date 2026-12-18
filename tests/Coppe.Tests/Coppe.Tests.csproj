@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Windows 以外で中身だけ試すとき: dotnet run -p:CrossPlatform=true -->
+    <TargetFramework Condition="'$(CrossPlatform)' != 'true'">net48</TargetFramework>
+    <TargetFramework Condition="'$(CrossPlatform)' == 'true'">net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Coppe/Core/**/*.cs" LinkBase="Core" />
+  </ItemGroup>
+</Project>

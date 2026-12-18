@@ -19,7 +19,7 @@ class Box(QPlainTextEdit):
 
 a = QApplication([])
 t = Box()
-t.setWindowTitle("koppe-qt")
+t.setWindowTitle("coppe-qt")
 t.setGeometry(80, 80, 600, 300)
 a.clipboard().dataChanged.connect(lambda: t.log("changed"))
 t.show()
