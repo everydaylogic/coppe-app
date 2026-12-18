@@ -18,6 +18,7 @@ namespace Coppe.UI
         private readonly ClipStore _store;
         private readonly string _importFrom;    // 読み込むファイル。書き出しなら null
         private bool _working;
+        private string _done;
 
         private BackupWindow(Window owner, ClipStore store, string importFrom)
         {
@@ -28,23 +29,31 @@ namespace Coppe.UI
             bool export = importFrom == null;
             Title = export ? "書き出す" : "読み込む";
             OkButton.Content = Title;
-            ExportFields.Visibility = export ? Visibility.Visible : Visibility.Collapsed;
+            ExportFields.Visibility = WarnBox.Visibility = export ? Visibility.Visible : Visibility.Collapsed;
+            // 日本語は文字の途中で折り返されるので、言葉の切れ目で改行しておく
             IntroText.Text = export
-                ? "登録したものとピン留めを、1つのファイルにまとめます。別のパソコンに移すときや、控えに使えます。\n読み込むときに使うパスワードを決めてください。忘れると、このファイルは開けません。"
-                : Path.GetFileName(importFrom) + " を読み込みます。今ある履歴や登録したものは、消えずに残ります。";
+                ? "登録したものとピン留めを、1つのファイルに\nまとめます。別のパソコンへの引っ越しや、\n控えに使えます。"
+                : Path.GetFileName(importFrom) + " を読み込みます。\n今ある履歴や登録したものは、消えずに残ります。";
             PasswordLabel.Text = export ? "パスワード（" + Backup.MinPasswordLength + "文字以上）" : "書き出したときのパスワード";
             Loaded += (s, e) => PasswordField.Focus();
         }
 
-        public static void Export(Window owner, ClipStore store)
+        /// <returns>終わったことの知らせ。やめたときは null。</returns>
+        public static string Export(Window owner, ClipStore store)
         {
-            new BackupWindow(owner, store, null).ShowDialog();
+            var window = new BackupWindow(owner, store, null);
+            window.ShowDialog();
+            return window._done;
         }
 
-        public static void Import(Window owner, ClipStore store)
+        /// <returns>終わったことの知らせ。やめたときは null。</returns>
+        public static string Import(Window owner, ClipStore store)
         {
             var dialog = new OpenFileDialog { Filter = FileTypes, Title = "読み込むファイルを選ぶ" };
-            if (dialog.ShowDialog(owner) == true) new BackupWindow(owner, store, dialog.FileName).ShowDialog();
+            if (dialog.ShowDialog(owner) != true) return null;
+            var window = new BackupWindow(owner, store, dialog.FileName);
+            window.ShowDialog();
+            return window._done;
         }
 
         protected override void OnClosing(CancelEventArgs e)
@@ -88,7 +97,7 @@ namespace Coppe.UI
             }
             finally { SetWorking(false); }
             if (done == null) return;
-            MessageBox.Show(this, done, "coppe");
+            _done = done;       // 設定の画面に、その場で出す
             Close();
         }
 

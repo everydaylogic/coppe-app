@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Coppe.Core;
 using Coppe.Windows;
 
@@ -46,11 +47,13 @@ namespace Coppe.UI
         private readonly Action _saved;
         private readonly ClipStore _store;
         private Action _back;
+        private readonly AskOverlay _ask = new AskOverlay();
 
         /// <param name="changeHotkey">キーを切り替える。使えなければ元に戻して false を返す。</param>
         public SettingsWindow(Settings settings, Func<int, char, bool> changeHotkey, Action saved, ClipStore store)
         {
             InitializeComponent();
+            Root.Children.Add(_ask);
             MaxHeight = SystemParameters.WorkArea.Height;      // 低い画面でも「保存」を押せるように
             _settings = settings;
             _changeHotkey = changeHotkey;
@@ -166,56 +169,72 @@ namespace Coppe.UI
             Leave();
         }
 
-        private void OnExport(object sender, RoutedEventArgs e) => BackupWindow.Export(this, _store);
-        private void OnImport(object sender, RoutedEventArgs e) => BackupWindow.Import(this, _store);
+        /// <summary>確かめの枠が出ている間の Esc は、枠だけを閉じる。</summary>
+        private void OnKey(object sender, KeyEventArgs e)
+        {
+            if (!_ask.IsOpen || e.Key != Key.Escape) return;
+            _ask.Keep();
+            e.Handled = true;
+        }
+
+        private void OnExport(object sender, RoutedEventArgs e) => Said(BackupDone, BackupWindow.Export(this, _store));
+        private void OnImport(object sender, RoutedEventArgs e) => Said(BackupDone, BackupWindow.Import(this, _store));
+
+        private static void Said(DoneNote note, string done)
+        {
+            if (done != null) note.Say(done);
+        }
 
         private void ShowFine()
         {
             bool fine = FinePart.Find() != null;
-            FineText.Text = fine ? "高精度" : "標準";
+            FineText.Text = fine ? "いまは高精度の読み取りです（NDLOCR-Lite）" : "いまは標準の読み取りです";
             FineText.ToolTip = fine ? "国立国会図書館の NDLOCR-Lite を使っています（CC BY 4.0）" : "Windows に付いている機能を使っています";
             FineButton.Content = fine ? "標準に戻す" : "高精度の部品を追加";
             FineButton.IsEnabled = true;
         }
 
-        private async void OnFine(object sender, RoutedEventArgs e)
+        private void OnFine(object sender, RoutedEventArgs e)
         {
+            if (FinePart.Find() != null)
+                _ask.Show("標準の読み取りに戻しますか？", "高精度の部品を消します。部品のファイルがあれば、また追加できます。", null, "戻る", "標準に戻す", false, RemoveFine);
+            else AddFine();
+        }
+
+        private void RemoveFine()
+        {
+            try { FinePart.Remove(); }
+            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException) { Busy(error); }
+            ShowFine();
+        }
+
+        private async void AddFine()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "高精度の部品を選ぶ", FileName = FinePart.FileName, Filter = "coppe の部品|*.onnx" };
+            if (dialog.ShowDialog(this) != true) return;
+            FineButton.IsEnabled = false;
+            FineText.Text = "確かめています…";
             try
             {
-                if (FinePart.Find() != null)
-                {
-                    MessageBoxResult answer = MessageBox.Show(this, "高精度の部品を消して、標準の読み取りに戻します。\n部品のファイルがあれば、また追加できます。",
-                        "標準に戻す", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-                    if (answer == MessageBoxResult.OK) FinePart.Remove();
-                }
-                else
-                {
-                    var dialog = new Microsoft.Win32.OpenFileDialog { Title = "高精度の部品を選ぶ", FileName = FinePart.FileName, Filter = "coppe の部品|*.onnx" };
-                    if (dialog.ShowDialog(this) != true) return;
-                    FineButton.IsEnabled = false;
-                    FineText.Text = "確かめています…";
-                    string problem = await Task.Run(() => FinePart.Add(dialog.FileName));
-                    if (problem != null) MessageBox.Show(this, problem, "coppe", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
+                string problem = await Task.Run(() => FinePart.Add(dialog.FileName));
+                if (problem != null) _ask.Tell("部品を追加できませんでした", problem);
             }
-            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
-            {
-                Log.Write(error);
-                MessageBox.Show(this, "うまくいきませんでした。読み取りの最中かもしれないので、少し待ってからもう一度お試しください。", "coppe", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException) { Busy(error); }
             ShowFine();
+        }
+
+        private void Busy(Exception error)
+        {
+            Log.Write(error);
+            _ask.Tell("うまくいきませんでした", "読み取りの最中かもしれないので、少し待ってからもう一度お試しください。");
         }
 
         private void OnLeave(object sender, RoutedEventArgs e) => Leave();
 
         private void OnClear(object sender, RoutedEventArgs e)
         {
-            MessageBoxResult answer = MessageBox.Show(this,
-                "コピーの履歴をすべて消します。元には戻せません。\nピン留めと、登録したものは残ります。",
-                "履歴をすべて消す", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel);
-            if (answer != MessageBoxResult.OK) return;
-            int count = _store.ClearHistory();
-            MessageBox.Show(this, count + "件を消しました。", "coppe");
+            _ask.Show("コピーの履歴をすべて消しますか？", "ピン留めと、登録したものは残ります。\n消すと、元には戻せません。", null, "戻る", "すべて消す", true,
+                () => ClearDone.Say(_store.ClearHistory() + "件を消しました"));
         }
     }
 }

@@ -68,7 +68,12 @@ namespace Coppe.UI
         private bool _homeLater;
         private int _frontTries;
         private int _openedTick, _lostFocusTick, _viewTick;
-        private bool _dialogOpen, _wasFront;
+        private bool _wasFront;
+        private readonly AskOverlay _ask = new AskOverlay();
+        /// <summary>登録したものを編集している。保存（登録を書き換える）と、貼り付け（今回だけ）のどちらもできる。</summary>
+        private bool _both;
+        /// <summary>編集を始めたときの中身。変えたかどうかを見るため。</summary>
+        private string _startTitle = "", _startFolder = "", _startBody = "";
         private ContextMenu _menu;
         private object _pressedRow, _clickedRow;
         private int _clickedTick;
@@ -127,7 +132,7 @@ namespace Coppe.UI
             };
             Deactivated += (s, e) =>
             {
-                if (_mode != Mode.Open || _dialogOpen) return;
+                if (_mode != Mode.Open) return;
                 _lostFocusTick = Environment.TickCount;
                 HidePanel();
             };
@@ -155,6 +160,9 @@ namespace Coppe.UI
             ShowExample(EasyNameBox, EasyNameExample);
             ShowExample(EasyBodyBox, EasyBodyExample);
             BodyBox.TextChanged += (s, e) => CheckChanged();
+            TitleBox.TextChanged += (s, e) => CheckChanged();
+            FolderBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((s, e) => CheckChanged()));
+            Root.Children.Add(_ask);
             PreviewKeyUp += (s, e) => { if (IsAltKey(e)) e.Handled = true; };
         }
 
@@ -212,7 +220,6 @@ namespace Coppe.UI
         public void OnHotkey()
         {
             int tick = Environment.TickCount;
-            if (_dialogOpen) return;
             if (_mode == Mode.Open) { CloseAndReturn(); return; }
             if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
             if (_mode == Mode.Hold) return;
@@ -262,7 +269,7 @@ namespace Coppe.UI
         /// <summary>画面の文字を読み取った後に、もう一度出す。読み取ったものが一番上で選ばれている。出せなければ false。</summary>
         public bool ShowRead(IntPtr target, Clip read)
         {
-            if (_mode != Mode.Hidden || _dialogOpen) return false;
+            if (_mode != Mode.Hidden) return false;
             Box at = _at;
             Anchor kind = _atKind;
             if (!IsAlive(target)) at = ForegroundWindow.GetAnchor(IntPtr.Zero, _settings.Position, out kind);
@@ -421,7 +428,7 @@ namespace Coppe.UI
         /// </summary>
         private void CheckFront()
         {
-            if ((_mode != Mode.Open && !Writing) || _dialogOpen) { _frontWatch.Stop(); return; }
+            if (_mode != Mode.Open && !Writing) { _frontWatch.Stop(); return; }
             if (Native.GetForegroundWindow() == _hwnd) { _wasFront = true; return; }
             if (!_wasFront && ++_frontTries <= 5) { ForegroundWindow.Activate(_hwnd); return; }
             _frontWatch.Stop();
@@ -453,6 +460,7 @@ namespace Coppe.UI
             _holdTimer.Stop();
             _mode = Mode.Hidden;
             if (_menu != null) _menu.IsOpen = false;
+            _ask.Hide();
             Hide();
             if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
             _editing = null;
@@ -507,14 +515,15 @@ namespace Coppe.UI
             {
                 EmptyText.Text = _easy ? (snippets ? "まだ何もありません。\n住所やあいさつなど、よく使うものを登録できます。" : "まだ何もありません。\nコピーすると、ここに並びます。")
                     : query.Trim().Length > 0 ? "見つかりませんでした"
-                    : snippets ? "住所やあいさつなど、よく使うものを登録できます。\n右上の「追加」から始めます。"
+                    : snippets ? "住所やあいさつなど、\nよく使うものを登録しておけます。"
                     : filter == ClipFilter.All ? "まだ何もありません。\nコピーすると、ここに並びます。\n\n" + _settings.HoldText + " で、いつでも開けます。"
                     : "まだありません";
-                EmptyText.Visibility = Visibility.Visible;
+                EmptyBox.Visibility = Visibility.Visible;
+                EmptyAdd.Visibility = snippets && !_easy && query.Trim().Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 UpdateHints();
                 return;
             }
-            EmptyText.Visibility = Visibility.Collapsed;
+            EmptyBox.Visibility = Visibility.Collapsed;
 
             int index = keep == null ? -1 : _rows.FindIndex(r => r.Clip == keep);
             // 最初は、ピン留めの次にある一番新しいコピーを選ぶ
@@ -716,14 +725,15 @@ namespace Coppe.UI
             PinKey.Cap = Cap('P');
             PinKey.Label = clip != null && clip.Pinned ? "外す" : "ピン";
             bool url = clip != null && clip.Kind == ClipKind.Url;
-            EditButton.Visibility = When(clip != null && CanEdit(clip));
-            EditKey.Visibility = When(clip != null && CanEdit(clip) && !url);      // 1行に並びきらないので、URLは「開く」を出す
+            EditButton.Visibility = When(clip != null && CanEditItem(clip));
+            EditKey.Visibility = When(clip != null && CanEditItem(clip) && !url);      // 1行に並びきらないので、URLは「開く」を出す
             OpenButton.Visibility = OpenKey.Visibility = When(url);
             OpenKey.Cap = Cap('R');
             EditKey.Cap = Cap('E');
             CloseKey.Cap = key != 'X' ? "X" : "Esc";
-            RegisterButton.Visibility = When(clip != null && CanRegister(clip));
-            RegisterButton.Content = clip != null && clip.IsSnippet ? "登録内容を変える" : "登録";
+            // 登録したものは「編集」で直す。同じことをするボタンを2つ並べない
+            RegisterButton.Visibility = When(clip != null && !clip.IsSnippet && CanRegister(clip));
+            RegisterButton.Content = "登録";
             MenuButton.Visibility = When(clip != null);
 
             ShowHint();
@@ -774,6 +784,8 @@ namespace Coppe.UI
         private static bool IsText(Clip clip) => clip.Kind == ClipKind.Text || clip.Kind == ClipKind.Url;
         private static bool CanRegister(Clip clip) => clip.IsSnippet ? clip.Text.Length <= MaxEditLength : clip.Kind == ClipKind.Image || CanEdit(clip);
         private static bool CanEdit(Clip clip) => IsText(clip) && clip.Text.Length <= MaxEditLength;
+        /// <summary>「編集」を出すか。登録したものは画像でも、名前とカテゴリを直せる。</summary>
+        private static bool CanEditItem(Clip clip) => clip.IsSnippet ? CanRegister(clip) : CanEdit(clip);
 
         /// <summary>キーを送れる相手がいないので、クリップボードに入れるだけにする。</summary>
         private bool CopyOnly => CopyOnlyFor(Selected);
@@ -862,6 +874,12 @@ namespace Coppe.UI
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (IsAltKey(e)) { e.Handled = true; return; }
+            if (_ask.IsOpen)
+            {
+                // Tab や Enter は、確かめの枠のボタンに使う
+                if (e.Key == Key.Escape) { _ask.Keep(); e.Handled = true; }
+                return;
+            }
             if (_mode == Mode.Open && e.Key != Key.LeftCtrl && e.Key != Key.RightCtrl && e.Key != Key.LeftShift && e.Key != Key.RightShift) ForgetMouse();
             if (e.Key == Key.ImeProcessed) return;      // 日本語の変換中
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
@@ -871,7 +889,7 @@ namespace Coppe.UI
             {
                 if (e.Key == Key.Escape) CancelEdit();
                 else if (e.Key == Key.Enter && ctrl) FinishEdit();
-                else if (e.Key == Key.S && ctrl) { if (_editingSnippet) FinishEdit(); else SaveEdit(); }
+                else if (e.Key == Key.S && ctrl) { if (_both) SaveRegistered(); else if (_editingSnippet) FinishEdit(); else SaveEdit(); }
                 else return;
                 e.Handled = true;
                 return;
@@ -1161,7 +1179,7 @@ namespace Coppe.UI
 
         private void Register(Clip clip)
         {
-            if (clip.IsSnippet) EditSnippet(clip, "登録したものを直す");
+            if (clip.IsSnippet) Edit(clip);
             else EditSnippet(_store.ToSnippet(clip), "登録する");
         }
 
@@ -1201,13 +1219,13 @@ namespace Coppe.UI
 
             Add(CopyOnly ? "コピー" : "貼り付け", PasteSelected);
             if (HasBlanks(clip)) Add(CopyOnly ? "入力せずにコピー" : "入力せずに貼り付け", () => Paste(clip));
-            if (CanEdit(clip)) Add("編集", () => Edit(clip));
+            if (CanEditItem(clip)) Add("編集", () => Edit(clip));
             if (clip.Kind == ClipKind.Url) Add("ブラウザで開く", () => OpenUrl(clip));
             if (clip.Kind == ClipKind.Image && !string.IsNullOrWhiteSpace(clip.Text))
                 Add("画像の中の文字を" + (CopyOnly ? "コピー" : "貼り付け"), () => Paste(_store.AddText(ClipText.IsUrl(clip.Text) ? ClipKind.Url : ClipKind.Text, clip.Text, DateTime.UtcNow)));
             menu.Items.Add(new Separator());
             if (!clip.IsSnippet) Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => PinByMouse(clip));
-            if (CanRegister(clip)) Add(clip.IsSnippet ? "登録内容を変える" : "登録する", () => Register(clip));
+            if (!clip.IsSnippet && CanRegister(clip)) Add("登録する", () => Register(clip));
             Add(_large ? "元の大きさに戻す" : "大きく表示", () => { ToggleLarge(); UpdateHints(); });
             menu.Items.Add(new Separator());
             Add("削除", () => DeleteAsked(clip));
@@ -1349,17 +1367,11 @@ namespace Coppe.UI
         {
             if (clip.Pinned || clip.IsSnippet)
             {
-                _dialogOpen = true;
-                MessageBoxResult answer;
-                try
-                {
-                    answer = MessageBox.Show(this, (clip.IsSnippet ? "登録したこの1件" : "ピン留めしたこの1件") + "を削除しますか？\n元には戻せません。",
-                        "削除", MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.Cancel);
-                }
-                finally { _dialogOpen = false; }
                 ActivatePanel();
-                FocusField(SearchBox);
-                if (answer != MessageBoxResult.OK) return;
+                var row = new ClipRow(clip, _store);
+                _ask.Show((clip.IsSnippet ? "登録したこの1件" : "ピン留めしたこの1件") + "を削除しますか？", "削除すると、元には戻せません。",
+                    row.Primary, "戻る", "削除", true, () => { Delete(clip); FocusField(SearchBox); }, () => FocusField(SearchBox));
+                return;
             }
             Delete(clip);
         }
@@ -1393,10 +1405,19 @@ namespace Coppe.UI
 
         private void Edit(Clip clip)
         {
-            if (clip == null || !CanEdit(clip)) return;
+            if (clip == null || !CanEditItem(clip)) return;
+            string ok = CopyOnly ? "コピー" : "貼り付け";
+            if (clip.IsSnippet)
+            {
+                // 直して保存すると登録が変わり、貼り付けなら今回だけ。画像は直す中身がないので、保存だけ
+                bool image = clip.Kind == ClipKind.Image;
+                StartEdit(clip, true, "登録したものを編集", image ? "保存" : ok, !image);
+                EditNote.Text = ok + "だけなら、登録は変わりません。";
+                return;
+            }
             bool read = clip == _readClip;
-            StartEdit(clip, false, read ? "読み取った文字を直す" : "編集", CopyOnly ? "コピー" : "貼り付け");
-            EditNote.Text = read ? "一覧の文字も、直した内容に変わります。" : clip.IsSnippet ? "登録した内容は、変わりません。" : "元のコピーも、一覧に残ります。";
+            StartEdit(clip, false, read ? "読み取った文字を直す" : "編集", ok);
+            EditNote.Text = read ? "一覧の文字も、直した内容に変わります。" : "元のコピーも、一覧に残ります。";
         }
 
         private void OnAddSnippet(object sender, RoutedEventArgs e)
@@ -1409,22 +1430,24 @@ namespace Coppe.UI
             StartEdit(clip, true, title, "保存");
         }
 
-        private void StartEdit(Clip clip, bool snippet, string title, string ok)
+        private void StartEdit(Clip clip, bool snippet, string title, string ok, bool both = false)
         {
             _keys.Stop();
             _mode = Mode.Edit;
             _viewTick = Environment.TickCount;
             _editing = clip;
             _editingSnippet = snippet;
+            _both = both;
             bool image = clip.Kind == ClipKind.Image;
 
             BlankButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
             EditTitle.Text = title;
             EditOk.Content = ok;
-            EditNote.Visibility = snippet ? Visibility.Collapsed : Visibility.Visible;
-            // 登録したものは、「保存」だと登録した内容が変わるように見えるので出さない
-            EditSave.Visibility = snippet || clip.IsSnippet ? Visibility.Collapsed : Visibility.Visible;
-            EditKeys.Text = (snippet || !clip.IsSnippet ? "Ctrl+S で保存" : "") + (snippet ? "" : (clip.IsSnippet ? "" : "　 ") + "Ctrl+Enter で" + ok);
+            EditNote.Visibility = !snippet || both ? Visibility.Visible : Visibility.Collapsed;
+            // 新しく登録するときは「保存」だけ。それ以外は、保存と貼り付けを並べる
+            EditSave.Visibility = !snippet || both ? Visibility.Visible : Visibility.Collapsed;
+            EditSave.ToolTip = both ? "登録した内容を書き換えます" : "貼り付けずに、一覧の一番上に入れます";
+            EditKeys.Text = "Ctrl+S で保存" + (!snippet || both ? "　 Ctrl+Enter で" + ok : "");
             SnippetFields.Visibility = snippet ? Visibility.Visible : Visibility.Collapsed;
             SetText(TitleBox, clip.Title);
             FolderBox.ItemsSource = _store.Folders.ToList();
@@ -1433,6 +1456,9 @@ namespace Coppe.UI
             BodyImage.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
             BodyImage.Source = image ? new ClipRow(clip, _store).Thumb : null;
             SetText(BodyBox, image ? "" : clip.Text);
+            _startTitle = TitleBox.Text;
+            _startFolder = FolderBox.Text;
+            _startBody = BodyBox.Text;
             CheckChanged();
             EditView.Visibility = Visibility.Visible;
 
@@ -1469,7 +1495,7 @@ namespace Coppe.UI
             bool image = _editing.Kind == ClipKind.Image;
             if (!image && string.IsNullOrWhiteSpace(text)) { FocusField(BodyBox); return; }
 
-            if (!_editingSnippet && _editing.IsSnippet && HasBlanks(text))
+            if (_both && HasBlanks(text))
             {
                 string name = _editing.Title;
                 _editing = null;
@@ -1477,7 +1503,7 @@ namespace Coppe.UI
                 StartFill(text, name);
                 return;
             }
-            if (!_editingSnippet)
+            if (!_editingSnippet || _both)
             {
                 Clip edited = KeepEdited(text);
                 _editing = null;
@@ -1485,6 +1511,20 @@ namespace Coppe.UI
                 return;
             }
 
+            SaveSnippet();
+        }
+
+        /// <summary>登録したものの「保存」。登録した内容を書き換えて、一覧に戻る。</summary>
+        private void SaveRegistered()
+        {
+            if (EditSave.IsEnabled && EditSave.Visibility == Visibility.Visible) SaveSnippet();
+        }
+
+        private void SaveSnippet()
+        {
+            string text = BodyBox.Text;
+            bool image = _editing.Kind == ClipKind.Image;
+            if (!image && string.IsNullOrWhiteSpace(text)) { FocusField(BodyBox); return; }
             if (!image)
             {
                 _editing.Text = text;
@@ -1544,12 +1584,30 @@ namespace Coppe.UI
         /// <summary>何も直していない間は、保存するものがない。</summary>
         private void CheckChanged()
         {
-            EditSave.IsEnabled = _editing != null && BodyBox.Text != _editing.Text && !string.IsNullOrWhiteSpace(BodyBox.Text);
+            if (_editing == null) return;
+            bool filled = _editing.Kind == ClipKind.Image || !string.IsNullOrWhiteSpace(BodyBox.Text);
+            EditSave.IsEnabled = filled && (_both ? Edited : BodyBox.Text != _editing.Text);
+            EditOk.IsEnabled = filled;
         }
 
-        private void OnEditSave(object sender, RoutedEventArgs e) => SaveEdit();
+        /// <summary>開いたときから、何か変えたか。</summary>
+        private bool Edited => _editing != null && (BodyBox.Text != _startBody
+            || (_editingSnippet && (TitleBox.Text != _startTitle || FolderBox.Text != _startFolder)));
 
-        private void CancelEdit() => BackToList();
+        private void OnEditSave(object sender, RoutedEventArgs e)
+        {
+            if (_both) SaveRegistered();
+            else SaveEdit();
+        }
+
+        /// <summary>変えたのに戻ろうとしたら、確かめる。うっかり押して、打った文が消えないように。</summary>
+        private void CancelEdit()
+        {
+            if (!Edited) { BackToList(); return; }
+            bool fresh = _editingSnippet && !_store.Snippets.Contains(_editing);
+            _ask.Show("変更を保存せずに戻りますか？", fresh ? "入力した内容は、保存されません。" : "直した内容は、保存されません。",
+                null, "編集を続ける", "保存せずに戻る", true, BackToList);
+        }
 
         /// <summary>編集をやめて、元の一覧（検索の途中ならその続き）に戻る。</summary>
         private void BackToList()

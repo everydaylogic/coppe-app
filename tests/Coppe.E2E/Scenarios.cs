@@ -1276,24 +1276,42 @@ internal static partial class Program
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)).Cast<AutomationElement>().Select(t => t.Current.Name));
     }
 
-    /// <summary>終わりを知らせる小さな画面（題名は coppe）を待ち、文を読んで閉じる。</summary>
-    private static string Message()
+    /// <summary>その場に出る「終わりました」の知らせを待って読む。</summary>
+    private static string DoneText(IntPtr window, string id)
     {
         for (int i = 0; i < 300; i++)
         {
-            IntPtr box = FindWindow("#32770", "coppe");
-            if (box != IntPtr.Zero && IsWindowVisible(box))
+            AutomationElement found = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, id));
+            if (found != null && found.Current.Name.Length > 0) { Sleep(300); return found.Current.Name; }
+            Sleep(100);
+        }
+        return "出ない";
+    }
+
+    /// <summary>画面の上に出た知らせ（題で探す）を待って読み、Escで閉じる。</summary>
+    private static string Told(IntPtr window, string title)
+    {
+        for (int i = 0; i < 300; i++)
+        {
+            string texts = WindowTexts(window);
+            if (texts.Contains(title))
             {
                 Sleep(300);
-                string text = WindowTexts(box);
-                Shot("message");
-                Tap(ENTER);
-                Sleep(500);
-                return text;
+                Shot("told");
+                Tap(ESC); Sleep(500);
+                return texts;
             }
             Sleep(100);
         }
         return "出ない";
+    }
+
+    /// <summary>編集の欄の中身。</summary>
+    private static string EditText()
+    {
+        AutomationElement box = Find("内容", ControlType.Edit);
+        return box == null ? "編集の欄がない" : ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
     }
 
     private static IntPtr OpenSettingsWindow()
@@ -1581,18 +1599,24 @@ internal static partial class Program
             Report("名前と内容が残る", "090-0000-0000", Saved("花子の電話")?.Text);
             Open(); Tap(TAB); Sleep(400); Invoke("＋ 登録する"); Sleep(700); Type("空のまま"); Invoke("登録する"); Sleep(300);
             Report("内容が空なら登録しない", "True True", Find("登録する", ControlType.Button) != null && PanelVisible() ? "True " + (Saved("空のまま") == null) : "閉じた");
-            Tap(ESC); Sleep(400);
-            Report("Escで一覧に戻る", true, PanelTexts().Contains("貼りたいものを押してください"));
+            Tap(ESC); Sleep(400); Shot("easy-discard");
+            Report("打った後にEscを押すと、確かめる", true, PanelTexts().Contains("変更を保存せずに戻りますか？"));
+            Tap(ENTER); Sleep(400);
+            Report("確かめでそのままEnterなら、続けて書ける", "True False", PanelTexts().Contains("よく使うものを登録") + " " + PanelTexts().Contains("変更を保存せずに戻りますか？"));
+            Tap(ESC); Sleep(400); Invoke("保存せずに戻る"); Sleep(400);
+            Report("「保存せずに戻る」で一覧に戻る", true, PanelTexts().Contains("貼りたいものを押してください"));
+            CloseAll(); Open(); Tap(TAB); Sleep(400); Invoke("＋ 登録する"); Sleep(700); Tap(ESC); Sleep(400);
+            Report("何も書いていなければ、Escですぐ一覧に戻る", true, PanelTexts().Contains("貼りたいものを押してください"));
             CloseAll();
 
             void FixRow(int n)
             {
                 var buttons = AutomationElement.FromHandle(FindWindow(null, "coppe パネル")).FindAll(TreeScope.Descendants,
-                    new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "直す")));
+                    new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.NameProperty, "編集")));
                 var place = buttons[n].Current.BoundingRectangle;
                 Click((int)(place.Left + place.Width / 2), (int)(place.Top + place.Height / 2)); Sleep(700);
             }
-            Check("「直す」を押しても貼り付かず、直せる", "", () =>
+            Check("「編集」を押しても貼り付かず、直せる", "", () =>
             {
                 Open(); Tap(TAB); Sleep(400); FixRow(3); Shot("easy-fix");
                 Tap(0x23); Type("番号"); Tap(ENTER); Tap(0x23); Down(CTRL); Tap(0x23); Up(CTRL); Type("（夜）"); Sleep(200);
@@ -1602,7 +1626,7 @@ internal static partial class Program
             int before2 = Stored().Count;
             Open(); Tap(TAB); Sleep(400); FixRow(3); Invoke("消す"); Sleep(400); Shot("easy-ask");
             Tap(ENTER); Sleep(400);
-            Report("確認でそのままEnterを押しても消えない", before2 + " True", Stored().Count + " " + PanelTexts().Contains("登録したものを直す"));
+            Report("確認でそのままEnterを押しても消えない", before2 + " True", Stored().Count + " " + PanelTexts().Contains("登録したものを編集"));
             Invoke("消す"); Sleep(400); Invoke("本当に消す"); Sleep(500);
             Report("確認してから消える", (before2 - 1) + " True", Stored().Count + " " + (Saved("花子の電話番号") == null));
             CloseAll();
@@ -1911,12 +1935,12 @@ internal static partial class Program
                 Tap(ENTER);
             }
             Choose(junk);
-            Report("関係のないファイルは断る", "True False", Message().Contains("coppe の部品ではない") + " " + File.Exists(inside));
+            Report("関係のないファイルは断る", "True False", Told(settings, "部品を追加できませんでした").Contains("coppe の部品ではない") + " " + File.Exists(inside));
             // 途中で切れたファイル。終わりの出典だけは正しい
             byte[] whole = File.ReadAllBytes(part);
             File.WriteAllBytes(junk, whole.Skip(whole.Length - 5000000).ToArray());
             Choose(junk);
-            Report("壊れた部品は入れない", "True False", Message().Contains("動きませんでした") + " " + File.Exists(inside));
+            Report("壊れた部品は入れない", "True False", Told(settings, "部品を追加できませんでした").Contains("動きませんでした") + " " + File.Exists(inside));
             Choose(part);
             for (int i = 0; i < 150 && !WindowTexts(settings).Contains("標準に戻す"); i++) Sleep(200);
             Shot("fine-after");
@@ -2354,13 +2378,23 @@ internal static partial class Program
                 HoldOpen(); Tap('E'); Sleep(400); Up(ALT); Sleep(300);
                 Report("何も直していない間は、保存できない", false, CanSave()); Shot("edit-same");
                 Type("です"); Sleep(200); Report("直したら、保存できる", true, CanSave()); Shot("edit-changed");
-                ClickButton("戻る");
+                ClickButton("戻る"); Sleep(300); Shot("edit-discard");
+                Report("直した後の「戻る」は、確かめる", true, PanelTexts().Contains("変更を保存せずに戻りますか？"));
+                Tap(ESC); Sleep(300);
+                Report("Escなら、直した文のまま編集を続ける", "False 会議は10時からです", PanelTexts().Contains("変更を保存せずに戻りますか？") + " " + EditText());
+                ClickButton("戻る"); Sleep(300); Tap(ENTER); Sleep(300);
+                Report("確かめでそのままEnterを押しても、編集を続ける", "会議は10時からです", EditText());
+                ClickButton("戻る"); Sleep(300); ClickButton("保存せずに戻る");
                 Report("一覧に戻り、元の文が選ばれている", "True 会議は10時から 会議は10時から", PanelVisible() + " " + Selected() + " " + Top());
                 Tap('E'); Sleep(100); CloseAll();
             });
             Check("Altを押したまま開いた編集をEscでやめて、そのまま選び直して貼れる", "https://example.com/map", () =>
             {
-                HoldOpen(); Tap('E'); Sleep(400); Up(ALT); Sleep(300); Type("です"); Tap(ESC); Sleep(400); Tap(DOWN); Tap(ENTER);
+                HoldOpen(); Tap('E'); Sleep(400); Up(ALT); Sleep(300); Type("です"); Tap(ESC); Sleep(400); Tap(TAB); Tap(ENTER); Sleep(400); Tap(DOWN); Tap(ENTER);
+            });
+            Check("何も直していなければ、Escですぐ一覧に戻る", "https://example.com/map", () =>
+            {
+                HoldOpen(); Tap('E'); Sleep(400); Up(ALT); Sleep(300); Tap(ESC); Sleep(400); Tap(DOWN); Tap(ENTER);
             });
             Copy("会議は10時から");
             Check("保存だけすると、貼り付かない", "", () =>
@@ -2383,13 +2417,23 @@ internal static partial class Program
                 Down(CTRL); Tap(ENTER); Up(CTRL);
             });
             Report("増えていない", "会議は10時からですよ / 会議は10時からです / 会議は10時から", Texts(3));
-            Check("登録したものの編集は、貼り付けだけで、登録した内容は変わらない", "一番新しい。", () =>
+            Check("登録したものを編集して貼り付けても、登録した内容は変わらない", "一番新しい。", () =>
             {
-                OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300); ClickButton("編集"); Sleep(300); Shot("edit-registered");
-                Report("「保存」を出さない", false, PanelButtons().Contains("保存"));
+                OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                Report("登録したものには「編集」だけを出す", "True False", PanelButtons().Contains("編集") + " " + PanelButtons().Contains("登録内容を変える"));
+                ClickButton("編集"); Sleep(300); Shot("edit-registered");
+                Report("「保存」と「貼り付け」の両方がある", "True True", PanelButtons().Split('|').Contains("保存") + " " + PanelButtons().Split('|').Contains("貼り付け"));
                 Type("。"); Down(CTRL); Tap(ENTER); Up(CTRL);
             });
             Report("登録したものは元のまま", true, Stored().Any(c => c.IsSnippet && c.Text == "一番新しい"));
+            Check("登録したものを編集して保存すると、登録が変わり、そのままEnterで貼れる", "一番新しい！", () =>
+            {
+                OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300); Down(CTRL); Tap('E'); Up(CTRL); Sleep(400);
+                Type("！"); Down(CTRL); Tap('S'); Up(CTRL); Sleep(500); Shot("edit-registered-saved");
+                Report("一覧に戻り、直したものが選ばれている", "True 一番新しい！", PanelVisible() + " " + Selected());
+                Tap(ENTER);
+            });
+            Report("登録が書き換わり、増えない", "True False", Stored().Any(c => c.IsSnippet && c.Text == "一番新しい！") + " " + Stored().Any(c => c.IsSnippet && c.Text == "一番新しい"));
         });
     }
 
@@ -2507,7 +2551,8 @@ internal static partial class Program
             Sleep(2000);
             Shot("export-dialog");
             Down(CTRL); Tap('A'); Up(CTRL); Type(file); Sleep(300); Tap(ENTER);
-            string message = Message();
+            string message = DoneText(settings, "BackupDone");
+            Shot("export-done");
             before = Stored();
             int expect = before.Count(c => c.IsSnippet || c.Pinned);
             Report("書き出せる", "True True", message.Contains(expect + "件を書き出しました") + " " + File.Exists(file));
@@ -2533,7 +2578,7 @@ internal static partial class Program
             Report("パスワードが違えば読み込まない", "True 1", WindowTexts(window).Contains("パスワードが違います") + " " + Stored().Count);
             Shot("import");
             SetPassword(window, "パスワード", "ひみつの言葉12"); Press(window, "読み込む");
-            Console.WriteLine("      " + Message());
+            Console.WriteLine("      " + DoneText(settings, "BackupDone"));
             Press(settings, "戻る"); Sleep(500); CloseAll();
             string Show(IEnumerable<Clip> clips) => string.Join(" / ", clips.Select(c => c.Kind + ":" + c.Title + ":" + c.Folder + ":" + c.Pinned + ":" + c.Text));
             Report("別のPCに、登録したものとピン留めがそろう", Show(before.Where(c => c.IsSnippet || c.Pinned)), Show(Stored().Where(c => c.IsSnippet || c.Pinned)));
@@ -2548,6 +2593,24 @@ internal static partial class Program
                 OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300); Shot("imported");
                 Tap(ENTER); Sleep(500); Type("高橋"); Tap(ENTER);
             });
+        });
+        Try("履歴をすべて消す", () =>
+        {
+            Copy("消える履歴1"); Copy("消える履歴2");
+            int kept = Stored().Count(c => c.IsSnippet || c.Pinned);
+            int history = Stored().Count(c => !c.IsSnippet && !c.Pinned);
+            IntPtr settings = OpenSettingsWindow();
+            Press(settings, "履歴をすべて消す"); Shot("clear-ask");
+            Report("確かめが出る", true, WindowTexts(settings).Contains("コピーの履歴をすべて消しますか？"));
+            Tap(ENTER); Sleep(500);
+            Report("そのままEnterでは消えない", history, Stored().Count(c => !c.IsSnippet && !c.Pinned));
+            Press(settings, "履歴をすべて消す"); Tap(ESC); Sleep(500);
+            Report("Escでは確かめだけが閉じて、設定は開いたまま", "False True", WindowTexts(settings).Contains("コピーの履歴をすべて消しますか？") + " " + IsWindowVisible(settings));
+            Press(settings, "履歴をすべて消す"); Press(settings, "すべて消す");
+            string done = DoneText(settings, "ClearDone"); Shot("clear-done");
+            Report("履歴だけが消えて、その場に知らせが出る", history + "件を消しました 0 " + kept,
+                done + " " + Stored().Count(c => !c.IsSnippet && !c.Pinned) + " " + Stored().Count(c => c.IsSnippet || c.Pinned));
+            Press(settings, "戻る"); Sleep(500); CloseAll();
         });
         try { File.Delete(file); } catch (IOException) { }
         string log = Path.Combine(oldData, "error.log");

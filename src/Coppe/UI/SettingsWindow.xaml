@@ -1,55 +1,141 @@
 <Window x:Class="Coppe.UI.SettingsWindow" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:Coppe.UI"
         Title="coppe の設定" Width="460" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
         Background="White" Foreground="{StaticResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="15"
-        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-    <StackPanel Margin="26,20,26,22">
-        <TextBlock Style="{StaticResource Label}">呼び出すキー</TextBlock>
-        <StackPanel Orientation="Horizontal">
-            <ComboBox x:Name="ModifierBox" Width="140" AutomationProperties.Name="押したままにするキー"/>
-            <TextBlock Text="＋" Margin="10,0" VerticalAlignment="Center"/>
-            <ComboBox x:Name="KeyBox" Width="70" AutomationProperties.Name="組み合わせるキー"/>
-        </StackPanel>
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" PreviewKeyDown="OnKey">
+    <Window.Resources>
+        <!-- 左の列の、項目の名前 -->
+        <Style x:Key="Name" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#3D4856"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,8,10,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <!-- 選ぶものの下に添える説明 -->
+        <Style x:Key="Note" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+            <Setter Property="Margin" Value="0,5,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Row" TargetType="Grid">
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+    </Window.Resources>
+    <Grid x:Name="Root">
+        <DockPanel>
+            <!-- 下のボタンは、いつも見えるように外に出す。戻るは左下、保存は右下（ほかの画面と同じ） -->
+            <Grid DockPanel.Dock="Bottom" Margin="26,8,26,18">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="LeaveButton" Style="{StaticResource Plain}" HorizontalAlignment="Left" IsCancel="True" Click="OnLeave"/>
+                <TextBlock x:Name="VersionText" Grid.Column="1" FontSize="11" Foreground="#8694A3" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Style="{StaticResource Main}" HorizontalAlignment="Right" Click="OnSave" IsDefault="True">保存</Button>
+            </Grid>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel Margin="26,18,26,4">
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Name}">呼び出すキー</TextBlock>
+                        <StackPanel Grid.Column="1">
+                            <StackPanel Orientation="Horizontal">
+                                <ComboBox x:Name="ModifierBox" Width="130" AutomationProperties.Name="押したままにするキー"/>
+                                <TextBlock Text="＋" Margin="10,0" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="KeyBox" Width="70" AutomationProperties.Name="組み合わせるキー"/>
+                            </StackPanel>
+                            <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Grid>
 
-        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">パネルを出す場所</TextBlock>
-        <ComboBox x:Name="PositionBox" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="パネルを出す場所"/>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Name}">パネルを出す場所</TextBlock>
+                        <ComboBox x:Name="PositionBox" Grid.Column="1" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="パネルを出す場所"/>
+                    </Grid>
 
-        <CheckBox x:Name="EasyBox" Margin="0,18,0,2" VerticalContentAlignment="Center" Content="かんたんモード（大きな文字で、押すだけで貼り付け）"/>
+                    <CheckBox x:Name="EasyBox" Margin="0,4,0,8" VerticalContentAlignment="Center" Content="かんたんモード（大きな文字で、押すだけで貼り付け）"/>
+                    <CheckBox x:Name="StartupBox" Margin="0,0,0,22" VerticalContentAlignment="Center" Content="パソコンの起動時に coppe も始める"/>
 
-        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">履歴を残す期間（ピン留めと登録したものは消えません）</TextBlock>
-        <ComboBox x:Name="DaysBox" Width="140" HorizontalAlignment="Left" AutomationProperties.Name="履歴を残す期間"/>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Name}">履歴を残す期間</TextBlock>
+                        <StackPanel Grid.Column="1">
+                            <ComboBox x:Name="DaysBox" Width="120" HorizontalAlignment="Left" AutomationProperties.Name="履歴を残す期間"/>
+                            <TextBlock Style="{StaticResource Note}">ピン留めと登録したものは消えません</TextBlock>
+                        </StackPanel>
+                    </Grid>
 
-        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">記録しないアプリ（1行に1つ）</TextBlock>
-        <TextBox x:Name="AppsBox" Style="{StaticResource Field}" Height="88" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="記録しないアプリ"/>
-        <ComboBox x:Name="RunningBox" Margin="0,8,0,0" SelectionChanged="OnRunningPicked"
-                  DropDownOpened="OnRunningOpened" AutomationProperties.Name="今開いているアプリから追加"/>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Name}">記録しないアプリ</TextBlock>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,0,0">1行に1つ</TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBox x:Name="AppsBox" Style="{StaticResource Field}" Height="78" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="記録しないアプリ"/>
+                            <ComboBox x:Name="RunningBox" Margin="0,8,0,0" SelectionChanged="OnRunningPicked"
+                                      DropDownOpened="OnRunningOpened" AutomationProperties.Name="今開いているアプリから追加"/>
+                        </StackPanel>
+                    </Grid>
 
-        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">別のパソコンへの引っ越しと控え（登録したもの、ピン留めなど）</TextBlock>
-        <StackPanel Orientation="Horizontal">
-            <Button Style="{StaticResource Plain}" Click="OnExport">書き出す</Button>
-            <Button Style="{StaticResource Plain}" Margin="10,0,0,0" Click="OnImport">読み込む</Button>
-        </StackPanel>
+                    <Grid Margin="0,0,0,22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="1">
+                            <Button Style="{StaticResource Plain}" HorizontalAlignment="Left" Foreground="{StaticResource Danger}" Click="OnClear">履歴をすべて消す</Button>
+                            <ui:DoneNote x:Name="ClearDone" Margin="0,7,0,0"/>
+                        </StackPanel>
+                    </Grid>
 
-        <TextBlock Style="{StaticResource Label}" Margin="0,16,0,5">画面や画像の文字の読み取り</TextBlock>
-        <StackPanel Orientation="Horizontal">
-            <TextBlock x:Name="FineText" MinWidth="48" Margin="0,0,14,0" VerticalAlignment="Center"/>
-            <Button x:Name="FineButton" Style="{StaticResource Plain}" Click="OnFine"/>
-        </StackPanel>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Name}">引っ越しと控え</TextBlock>
+                        <StackPanel Grid.Column="1">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource Plain}" Click="OnExport">書き出す</Button>
+                                <Button Style="{StaticResource Plain}" Margin="8,0,0,0" Click="OnImport">読み込む</Button>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Note}">登録したもの、ピン留めなどを別のパソコンへ</TextBlock>
+                            <ui:DoneNote x:Name="BackupDone" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Grid>
 
-        <DockPanel Margin="0,20,0,0" LastChildFill="False">
-            <CheckBox x:Name="StartupBox" VerticalContentAlignment="Center" Content="パソコンの起動時に coppe も始める"/>
-            <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Name}">文字の読み取り</TextBlock>
+                        <StackPanel Grid.Column="1">
+                            <Button x:Name="FineButton" Style="{StaticResource Plain}" HorizontalAlignment="Left" Click="OnFine"/>
+                            <TextBlock x:Name="FineText" Style="{StaticResource Note}"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
         </DockPanel>
-
-        <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,14,0,0" Visibility="Collapsed"/>
-
-        <DockPanel Margin="0,20,0,0" LastChildFill="False">
-            <Button Style="{StaticResource Plain}" Click="OnClear">履歴をすべて消す</Button>
-            <Button DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnSave" IsDefault="True">保存</Button>
-            <Button x:Name="LeaveButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" IsCancel="True" Click="OnLeave"/>
-        </DockPanel>
-    </StackPanel>
-    </ScrollViewer>
+    </Grid>
 </Window>

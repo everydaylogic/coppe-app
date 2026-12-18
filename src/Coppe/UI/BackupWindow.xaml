@@ -12,7 +12,11 @@
         </Style>
     </Window.Resources>
     <StackPanel Margin="26,22,26,24">
-        <TextBlock x:Name="IntroText" TextWrapping="Wrap" LineHeight="23" Margin="0,0,0,18"/>
+        <TextBlock x:Name="IntroText" TextWrapping="Wrap" LineHeight="24" Margin="0,0,0,14" Foreground="#3D4856"/>
+        <!-- 一番大事な注意だけ、目立たせる -->
+        <Border x:Name="WarnBox" Background="#FFF4E5" CornerRadius="6" Padding="12,9" Margin="0,0,0,16">
+            <TextBlock FontSize="13" LineHeight="21" Foreground="#6B3A12" TextWrapping="Wrap">パスワードを忘れると、このファイルは開けません。<LineBreak/>メモなどに残しておいてください。</TextBlock>
+        </Border>
 
         <TextBlock x:Name="PasswordLabel" Style="{StaticResource Label}"/>
         <PasswordBox x:Name="PasswordField" MaxLength="200" AutomationProperties.Name="パスワード"/>
@@ -26,8 +30,8 @@
         <TextBlock x:Name="ErrorText" Foreground="#B3261E" TextWrapping="Wrap" Margin="0,14,0,0" Visibility="Collapsed"/>
 
         <DockPanel Margin="0,24,0,0" LastChildFill="False">
+            <Button x:Name="CancelButton" Style="{StaticResource Plain}" IsCancel="True">戻る</Button>
             <Button x:Name="OkButton" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnOk" IsDefault="True"/>
-            <Button x:Name="CancelButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" IsCancel="True">戻る</Button>
         </DockPanel>
     </StackPanel>
 </Window>

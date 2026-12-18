@@ -13,7 +13,7 @@
             <DockPanel Height="83" Margin="6,0">
                 <Image x:Name="Thumb" Source="{Binding Thumb, IsAsync=True}" Width="84" Height="60" Stretch="Uniform" Margin="0,0,16,0" Visibility="Collapsed"/>
                 <Button x:Name="Fix" DockPanel.Dock="Right" Style="{StaticResource Outlined}" Height="48" FontSize="18" FontWeight="Bold" Padding="16,0" Margin="12,0,0,0"
-                        Focusable="False" VerticalAlignment="Center" Click="OnEasyFix" Visibility="Collapsed">直す</Button>
+                        Focusable="False" VerticalAlignment="Center" Click="OnEasyFix" Visibility="Collapsed">編集</Button>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding EasyPrimary}" FontSize="21" TextTrimming="CharacterEllipsis"/>
                     <TextBlock x:Name="Second" Text="{Binding EasySecondary}" FontSize="16" Foreground="#4A5563" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
@@ -234,8 +234,8 @@
 
             <Border x:Name="FolderRow" Grid.Row="2" Padding="12,8,12,2" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Visibility="Collapsed">
                 <DockPanel>
-                    <Button x:Name="AddSnippetButton" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OnAddSnippet"
-                            VerticalAlignment="Top" Foreground="{StaticResource Link}">追加</Button>
+                    <Button x:Name="AddSnippetButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="OnAddSnippet" FontSize="12" Padding="10,5"
+                            VerticalAlignment="Top" Margin="8,0,0,0" AutomationProperties.Name="追加">＋ 追加</Button>
                     <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto" Focusable="False">
                         <WrapPanel x:Name="FolderChips"/>
                     </ScrollViewer>
@@ -362,8 +362,11 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
-            <TextBlock x:Name="EmptyText" Grid.Row="3" Foreground="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30" LineHeight="24" IsHitTestVisible="False"/>
+            <StackPanel x:Name="EmptyBox" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30">
+                <TextBlock x:Name="EmptyText" Foreground="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="24" IsHitTestVisible="False"/>
+                <!-- 登録したものが1つもないときは、ここから始められるように -->
+                <Button x:Name="EmptyAdd" Style="{StaticResource Main}" HorizontalAlignment="Center" Margin="0,16,0,0" Focusable="False" Click="OnAddSnippet">＋ 登録する</Button>
+            </StackPanel>
 
             <Border x:Name="HintRow" Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="8,6" Height="45">
                 <Grid>
@@ -455,12 +458,17 @@
             <Image x:Name="BodyImage" Grid.Row="2" Margin="18,0" Stretch="Uniform" StretchDirection="DownOnly" Visibility="Collapsed"/>
             <StackPanel Grid.Row="3" Margin="18,6,18,18">
                 <DockPanel LastChildFill="False" MinHeight="30">
-                    <Button x:Name="BlankButton" Style="{StaticResource Quiet}" Margin="-8,0,0,0" Foreground="{StaticResource Link}" Click="OnInsertBlank"
-                            ToolTip="貼り付けるときに入力する場所を作ります（宛名や日付など）">入力欄を入れる</Button>
+                    <Button x:Name="BlankButton" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Click="OnInsertBlank" AutomationProperties.Name="入力欄を入れる"
+                            ToolTip="貼り付けるときに入力する場所を作ります（宛名や日付など）">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{}{ }" FontWeight="Bold" Foreground="{StaticResource Sub}" Margin="0,0,6,0"/>
+                            <TextBlock Text="入力欄を入れる"/>
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="EditKeys" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <DockPanel LastChildFill="False" Margin="0,6,0,0">
-                    <Button Style="{StaticResource Plain}" Click="OnEditCancel" ToolTip="Escキーでも戻ります。直した内容は残りません">戻る</Button>
+                    <Button Style="{StaticResource Plain}" Click="OnEditCancel" ToolTip="Escキーでも戻ります">戻る</Button>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button x:Name="EditSave" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditSave"
                                 ToolTip="貼り付けずに、一覧の一番上に入れます">保存</Button>
@@ -505,27 +513,26 @@
             </DockPanel>
         </DockPanel>
 
-        <!-- かんたんモード: 消す前の確認 -->
+        <!-- かんたんモード: 確認（消す前、直したのに戻るとき） -->
         <DockPanel x:Name="EasyAskView" KeyboardNavigation.TabNavigation="Cycle" Background="White" Visibility="Collapsed">
             <Border DockPanel.Dock="Top" Background="White" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
-                <TextBlock FontSize="22" FontWeight="Bold">消しますか？</TextBlock>
+                <TextBlock x:Name="EasyAskTitle" FontSize="22" FontWeight="Bold" TextWrapping="Wrap"/>
             </Border>
             <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
                 <UniformGrid Rows="1" Margin="-6,0">
-                    <Button x:Name="EasyKeep" Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyKeep">消さない</Button>
-                    <Button Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Background="{StaticResource Danger}" Click="OnEasyDeleteOk"
-                            AutomationProperties.Name="本当に消す">消す</Button>
+                    <Button x:Name="EasyKeep" Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyKeep"/>
+                    <Button x:Name="EasyGo" Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Background="{StaticResource Danger}" Click="OnEasyGo"/>
                 </UniformGrid>
             </Border>
             <StackPanel Margin="20,16">
-                <Border Background="{StaticResource Soft}" CornerRadius="8" Padding="20,16">
+                <Border x:Name="EasyAskItem" Background="{StaticResource Soft}" CornerRadius="8" Padding="20,16" Margin="0,0,0,16">
                     <StackPanel>
                         <TextBlock x:Name="EasyAskName" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
                         <TextBlock x:Name="EasyAskBody" FontSize="18" Foreground="#3D4856" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                    LineHeight="28" LineStackingStrategy="BlockLineHeight" MaxHeight="168" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
-                <TextBlock FontSize="18" Margin="0,16,0,0">消すと、元には戻せません。</TextBlock>
+                <TextBlock x:Name="EasyAskNote" FontSize="18" TextWrapping="Wrap"/>
             </StackPanel>
         </DockPanel>
 
