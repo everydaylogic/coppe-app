@@ -34,18 +34,18 @@ jobs:
     # 不具合を探すための検証なので、失敗しても知らせのメールは出さない。結果は各場面の記録で見る
     continue-on-error: true
     env:
-      KOPPE_LOG_SHOTS: 1
-      KOPPE_TOOLS: ${{ github.workspace }}\tests\apps
-      KOPPE_READ: ${{ github.workspace }}\read\koppe-read.onnx
-      KOPPE_KDBX: ${{ github.workspace }}\test.kdbx
+      COPPE_LOG_SHOTS: 1
+      COPPE_TOOLS: ${{ github.workspace }}\tests\apps
+      COPPE_READ: ${{ github.workspace }}\read\coppe-read.onnx
+      COPPE_KDBX: ${{ github.workspace }}\test.kdbx
     steps:
       - uses: actions/checkout@v6
 
       - name: ビルド
         run: |
-          dotnet build src/Koppe -c Release -o publish
+          dotnet build src/Coppe -c Release -o publish
           if ($LASTEXITCODE) { exit 1 }
-          dotnet build tests/Koppe.E2E -c Release -o e2e
+          dotnet build tests/Coppe.E2E -c Release -o e2e
 
       - name: Windows 11 の初期設定の画面などを閉じる
         if: matrix.os == 'windows-11-arm'
@@ -65,7 +65,7 @@ jobs:
         if: endsWith(matrix.name, '-ja')
         run: |
           foreach ($n in 'Language.Basic~~~ja-JP~0.0.1.0', 'Language.OCR~~~ja-JP~0.0.1.0') { Add-WindowsCapability -Online -Name $n | Out-Null }
-          'KOPPE_OCR_JA=1' >> $env:GITHUB_ENV
+          'COPPE_OCR_JA=1' >> $env:GITHUB_ENV
 
       - name: 日本語の文字を入れる（日本の Windows と同じ見た目にする）
         if: matrix.name == 'easy-11'
@@ -120,7 +120,7 @@ jobs:
           if ('${{ matrix.os }}' -eq 'windows-11-arm') {
             Start-Process powershell -WindowStyle Hidden -ArgumentList '-Command "while (1) { Stop-Process -Name wsl, wslservice, WindowsTerminal, OneDrive, OneDriveSetup -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 }"'
           }
-          ./e2e/Koppe.E2E.exe publish/koppe.exe shots ${{ matrix.suite }}
+          ./e2e/Coppe.E2E.exe publish/coppe.exe shots ${{ matrix.suite }}
           exit $LASTEXITCODE
 
   installer:
@@ -131,16 +131,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: |
-          dotnet build src/Koppe -c Release -o publish
+          dotnet build src/Coppe -c Release -o publish
           if ($LASTEXITCODE) { exit 1 }
       - name: インストーラーを作る
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Select-Object -Last 3 }
           New-Item out -ItemType Directory -Force | Out-Null
-          Copy-Item publish/koppe.exe out/koppe.exe
-          $version = (Get-Item publish/koppe.exe).VersionInfo.FileVersion -replace '\.0$'
-          & $iscc /Qp "/DVersion=$version" installer/koppe.iss
+          Copy-Item publish/coppe.exe out/coppe.exe
+          $version = (Get-Item publish/coppe.exe).VersionInfo.FileVersion -replace '\.0$'
+          & $iscc /Qp "/DVersion=$version" installer/coppe.iss
           if ($LASTEXITCODE) { exit 1 }
 
       - name: Windows 11 の初期設定の画面などを閉じる

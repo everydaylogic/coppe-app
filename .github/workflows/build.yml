@@ -21,15 +21,15 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: 中身のテスト
-        run: dotnet run --project tests/Koppe.Tests -c Release
+        run: dotnet run --project tests/Coppe.Tests -c Release
 
       - name: ビルド
-        run: dotnet build src/Koppe -c Release -o publish
+        run: dotnet build src/Coppe -c Release -o publish
 
       - name: 動作テスト（実際にキーを押して確かめる）
         run: |
-          dotnet build tests/Koppe.E2E -c Release -o e2e
-          ./e2e/Koppe.E2E.exe publish/koppe.exe shots
+          dotnet build tests/Coppe.E2E -c Release -o e2e
+          ./e2e/Coppe.E2E.exe publish/coppe.exe shots
           exit $LASTEXITCODE
 
       - name: インストーラーを作る
@@ -37,20 +37,20 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Select-Object -Last 3 }
           New-Item out -ItemType Directory -Force | Out-Null
-          Copy-Item publish/koppe.exe out/koppe.exe
-          Copy-Item read/koppe-read.onnx out/koppe-read.onnx
-          $version = (Get-Item publish/koppe.exe).VersionInfo.FileVersion -replace '\.0$'
-          & $iscc /Qp "/DVersion=$version" installer/koppe.iss
+          Copy-Item publish/coppe.exe out/coppe.exe
+          Copy-Item read/coppe-read.onnx out/coppe-read.onnx
+          $version = (Get-Item publish/coppe.exe).VersionInfo.FileVersion -replace '\.0$'
+          & $iscc /Qp "/DVersion=$version" installer/coppe.iss
           if ($LASTEXITCODE) { exit 1 }
 
       - name: インストーラーを確かめる
         run: ./tests/installer.ps1
 
-      - name: koppe.exe とインストーラーを保存
+      - name: coppe.exe とインストーラーを保存
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
-          name: koppe
+          name: coppe
           path: out/
 
       - name: テスト中の画面を保存

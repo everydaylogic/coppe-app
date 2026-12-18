@@ -1,4 +1,4 @@
-"""高精度の読み取りの部品 read/koppe-read.onnx を作る。
+"""高精度の読み取りの部品 read/coppe-read.onnx を作る。
 
 国立国会図書館の NDLOCR-Lite v2.0（CC BY 4.0、https://github.com/ndl-lab/ndlocr-lite）の
 文字列認識モデルに、次の変更を加える。読み取りの結果は変わらない。
@@ -21,9 +21,9 @@ from onnx import TensorProto, helper, numpy_helper
 from yaml import safe_load
 
 SOURCE = "https://lab.ndl.go.jp/dataset/ndlocr-lite/onnx/v2/parseq-ndl-24x384-50-tiny-278epoch-261124.onnx"
-CREDIT = ("NDLOCR-Lite v2.0（国立国会図書館）の文字列認識モデルを、koppe 用に変換したもの。"
+CREDIT = ("NDLOCR-Lite v2.0（国立国会図書館）の文字列認識モデルを、coppe 用に変換したもの。"
           "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ 元: https://github.com/ndl-lab/ndlocr-lite")
-out = pathlib.Path(__file__).parent.parent / "read" / "koppe-read.onnx"
+out = pathlib.Path(__file__).parent.parent / "read" / "coppe-read.onnx"
 out.parent.mkdir(exist_ok=True)
 
 urllib.request.urlretrieve(SOURCE, "source.onnx")
