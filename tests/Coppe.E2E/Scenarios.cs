@@ -2259,12 +2259,28 @@ internal static partial class Program
                 Check("設定を「" + way + "」で出ると一覧に戻り、そのまま貼れる", "設定の前のコピー", () =>
                 {
                     OpenTap(); Sleep(300); string at = Where2(); Invoke("設定");
-                    IntPtr window = WaitWindow("coppe の設定"); if (way == "戻る") Shot("settings-back");
+                    IntPtr window = WaitWindow("coppe の設定"); Sleep(300); if (way == "戻る") Shot("settings-back");
+                    GetWindowRect(window, out RECT sr); Rectangle wa = Screen.FromHandle(window).WorkingArea;
+                    // 一覧の左上にそろえる。下が足りないときだけ、はみ出さない所まで上げる
+                    int[] p = at.Split(',').Select(int.Parse).ToArray();
+                    string want = p[0] + "," + Math.Max(wa.Top, Math.Min(p[1], wa.Bottom - (sr.Bottom - sr.Top)));
+                    Report("設定は、一覧があった所に出る（" + way + "）", want + " True", sr.Left + "," + sr.Top + " " + (sr.Bottom <= wa.Bottom && sr.Right <= wa.Right));
                     if (way == "Esc") { SetForegroundWindow(window); Sleep(200); Tap(ESC); } else Press(window, way);
                     Sleep(900);
                     Report("設定が閉じて、同じ場所に一覧が出る（" + way + "）", "False True " + at, IsWindow(window) + " " + PanelVisible() + " " + Where2());
                     Tap(ENTER);
                 });
+            {
+                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                // 文字カーソルを画面の下に置くと、一覧は下の端に出る。設定は一覧より背が高いので、そのままでははみ出す
+                System.Drawing.Point home = Ui(() => _form.Location);
+                Ui(() => _form.Location = new System.Drawing.Point(wa.Right - _form.Width, wa.Bottom - _form.Height)); Focus(); Sleep(300);
+                OpenTap(); Sleep(300); Invoke("設定"); IntPtr low = WaitWindow("coppe の設定"); Sleep(600); Shot("settings-low");
+                GetWindowRect(low, out RECT lr);
+                Report("画面の端で開いても、設定ははみ出さない", true, lr.Bottom <= wa.Bottom && lr.Right <= wa.Right && lr.Top >= wa.Top);
+                Press(low, "戻る"); Sleep(700); CloseAll();
+                Ui(() => _form.Location = home); Sleep(300);
+            }
             OpenTap(); Sleep(300); Invoke("設定"); IntPtr w = WaitWindow("coppe の設定");
             Toggle(w); Press(w, "戻る"); Sleep(800);
             Report("変えてから戻っても、保存しない", "True False", PanelVisible() + " " + IsEasy()); CloseAll();
@@ -2274,6 +2290,10 @@ internal static partial class Program
             Report("右上の×では、全部閉じる", "False False", IsWindow(w) + " " + PanelVisible());
 
             w = SettingsFromTray(); string buttons = WindowTexts(w); Shot("settings-tray");
+            {
+                GetWindowRect(w, out RECT tr); Rectangle wa = Screen.FromHandle(w).WorkingArea;
+                Report("常駐アイコンから開いた設定は、画面の真ん中", true, Math.Abs((tr.Left + tr.Right) / 2 - (wa.Left + wa.Right) / 2) < 4);
+            }
             Press(w, "閉じる"); Sleep(800);
             Report("常駐アイコンから開いた設定は、閉じるだけ", "False False", IsWindow(w) + " " + PanelVisible());
             w = SettingsFromTray(); Press(w, "保存"); Sleep(800);

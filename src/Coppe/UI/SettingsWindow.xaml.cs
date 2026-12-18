@@ -1,3 +1,5 @@
+using System.Windows.Interop;
+using System.Runtime.InteropServices;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -75,6 +77,28 @@ namespace Coppe.UI
         {
             _back = back;
             LeaveButton.Content = back == null ? "閉じる" : "戻る";
+        }
+
+        /// <summary>見せる前に、左上をこの場所に合わせる。はみ出す分は、見せた後に画面の中へ戻す。</summary>
+        public void PlaceAt(Native.RECT near)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+            Native.SetWindowPos(hwnd, IntPtr.Zero, near.Left, near.Top, 0, 0, NoSizeNoZNoActivate);
+            Loaded += (s, e) => KeepOnScreen(hwnd);
+        }
+
+        private const uint NoSizeNoZNoActivate = 0x0001 | 0x0004 | 0x0010;
+
+        private static void KeepOnScreen(IntPtr hwnd)
+        {
+            Native.GetWindowRect(hwnd, out Native.RECT r);
+            var info = new Native.MONITORINFO { cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO)) };
+            if (!Native.GetMonitorInfo(Native.MonitorFromWindow(hwnd, 2), ref info)) return;
+            Native.RECT work = info.rcWork;
+            int x = Math.Max(work.Left, Math.Min(r.Left, work.Right - (r.Right - r.Left)));
+            int y = Math.Max(work.Top, Math.Min(r.Top, work.Bottom - (r.Bottom - r.Top)));
+            if (x != r.Left || y != r.Top) Native.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, NoSizeNoZNoActivate);
         }
 
         /// <summary>前の画面を先に出す。こちらを先に閉じると、別のアプリが前に出てしまう。</summary>

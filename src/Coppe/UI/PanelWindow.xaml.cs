@@ -43,7 +43,7 @@ namespace Coppe.UI
         private readonly Settings _settings;
         private readonly ClipboardWatcher _watcher;
         private readonly Action<string, string> _notify;
-        private readonly Action<Action> _openSettings;
+        private readonly Action<Action, Native.RECT?> _openSettings;
         private readonly Action _saveSettings;
         private readonly Action<IntPtr> _readScreen;
         private readonly HoldKeyboard _keys;
@@ -86,7 +86,7 @@ namespace Coppe.UI
         private string _fillText;
 
         public PanelWindow(ClipStore store, Settings settings, ClipboardWatcher watcher,
-            Action<string, string> notify, Action<Action> openSettings, Action saveSettings, Action<IntPtr> readScreen)
+            Action<string, string> notify, Action<Action, Native.RECT?> openSettings, Action saveSettings, Action<IntPtr> readScreen)
         {
             InitializeComponent();
             _store = store;
@@ -1060,13 +1060,14 @@ namespace Coppe.UI
             Box at = _at;
             Anchor kind = _atKind;
             bool easySettings = EasySettingsView.IsVisible;
+            Native.GetWindowRect(_hwnd, out Native.RECT here);
             HidePanel();
             _openSettings(() =>
             {
                 if (_mode != Mode.Hidden) return;       // 設定を開いている間に、キーで開いていた
                 Reopen(target, at, kind);
                 if (easySettings && _easy) OnEasySettings(null, null);
-            });
+            }, here);
         }
 
         private void OnScreenButton(object sender, RoutedEventArgs e) => ReadScreen();

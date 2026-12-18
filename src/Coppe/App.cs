@@ -225,7 +225,8 @@ namespace Coppe
         }
 
         /// <param name="back">coppe の画面から開いたときの、その画面に戻る方法。</param>
-        private void OpenSettings(Action back)
+        /// <param name="near">一覧から開いたときの、一覧があった場所。同じ所で画面を入れ替えて、目線が動かないようにする。</param>
+        private void OpenSettings(Action back, Native.RECT? near = null)
         {
             if (_settingsWindow != null)
             {
@@ -240,6 +241,7 @@ namespace Coppe
                 Purge();
             }, _store);
             _settingsWindow.SetBack(back);
+            if (near != null) _settingsWindow.PlaceAt(near.Value);
             _settingsWindow.Closed += (s, e) => _settingsWindow = null;
             _settingsWindow.Show();
             _settingsWindow.Activate();
