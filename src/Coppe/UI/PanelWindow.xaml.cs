@@ -822,7 +822,11 @@ namespace Coppe.UI
                 case Key2.Escape: case Key2.X: HidePanel(); break;
                 case Key2.C: PasteAndStay(); break;
                 case Key2.S: ReadScreen(); break;
-                case Key2.Enter: PasteSelected(); break;
+                case Key2.Enter:
+                    bool plain = KeySender.IsDown(Native.VK_SHIFT);
+                    if (plain) KeySender.SendNeutralKey();     // Alt+Shift で入力言語が切り替わらないように
+                    PasteSelected(plain);
+                    break;
                 case Key2.F: KeepOpen(); break;
                 case Key2.Space: ToggleLarge(); UpdateHints(); break;
                 case Key2.T: case Key2.Right: CycleTab(1); break;
@@ -913,7 +917,7 @@ namespace Coppe.UI
                 case Key.Up: Move(-1); break;
                 case Key.PageDown: Move(6); break;
                 case Key.PageUp: Move(-6); break;
-                case Key.Enter: PasteSelected(); break;
+                case Key.Enter: PasteSelected((Keyboard.Modifiers & ModifierKeys.Shift) != 0); break;
                 case Key.Tab: CycleTab((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); break;
                 case Key.Escape:
                     if (SearchBox.Text.Length > 0) SearchBox.Text = "";
@@ -1217,7 +1221,8 @@ namespace Coppe.UI
                 menu.Items.Add(item);
             }
 
-            Add(CopyOnly ? "コピー" : "貼り付け", PasteSelected);
+            Add(CopyOnly ? "コピー" : "貼り付け", () => PasteSelected());
+            if (HasStyle(clip)) Add(CopyOnly ? "書式なしでコピー" : "書式なしで貼り付け", () => Paste(clip, true));
             if (HasBlanks(clip)) Add(CopyOnly ? "入力せずにコピー" : "入力せずに貼り付け", () => Paste(clip));
             if (CanEditItem(clip)) Add("編集", () => Edit(clip));
             if (clip.Kind == ClipKind.Url) Add("ブラウザで開く", () => OpenUrl(clip));
@@ -1237,12 +1242,19 @@ namespace Coppe.UI
 
         // ---- できること ----
 
-        private void PasteSelected()
+        /// <param name="plain">書式（文字の色や太さ、表など）を付けずに、文字だけを貼る。</param>
+        private void PasteSelected(bool plain = false)
         {
             Clip clip = Selected;
             if (clip == null) return;
             if (HasBlanks(clip)) StartFill(clip.Text, clip.Title);
-            else Paste(clip);
+            else Paste(clip, plain);
+        }
+
+        /// <summary>今クリップボードにあって、書式も付いているもの。書式なしで貼る意味があるのは、これだけ（古い履歴は、もともと文字だけで貼る）。</summary>
+        private bool HasStyle(Clip clip)
+        {
+            return IsText(clip) && _watcher.IsCurrent(clip) && ClipboardWatcher.HasStyle();
         }
 
         private static bool HasBlanks(Clip clip)
@@ -1255,7 +1267,7 @@ namespace Coppe.UI
             return text.Length <= MaxEditLength && Blanks.Has(text) && Blanks.Names(text).Count <= MaxBlanks;
         }
 
-        private async void Paste(Clip clip)
+        private async void Paste(Clip clip, bool plain = false)
         {
             IntPtr target = _target;
             bool refuses = _targetRefusesInput;
@@ -1265,11 +1277,12 @@ namespace Coppe.UI
             try
             {
                 await _pasting;     // C で貼っている途中なら、終わってから
-                alreadyThere = _watcher.IsCurrent(clip);
+                alreadyThere = !plain && _watcher.IsCurrent(clip);
                 // 他のアプリが使っていれば、固まらずに少し待つ
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
 
                 // 今クリップボードにあるものなら置き直さない。書式も元のまま貼り付けられる。
+                // 書式なしのときは、文字だけを置き直す
                 if (!alreadyThere && !await ClipboardWriter.SetAsync(_hwnd, clip, _store))
                 {
                     _notify("貼り付けできませんでした", "元のファイルが見つかりません。移動か削除された可能性があります。");

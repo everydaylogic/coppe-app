@@ -1483,6 +1483,30 @@ internal static partial class Program
             CloseAll();
         });
 
+        Try("書式なしで貼り付け", () =>
+        {
+            string MenuNames() => string.Join("|", AutomationElement.RootElement.FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem)).Cast<AutomationElement>().Select(m => m.Current.Name));
+            string Menu() { OpenTap(); Invoke("その他"); Sleep(600); string names = MenuNames(); Tap(ESC); Sleep(200); CloseAll(); return names; }
+            bool Styled() => Ui(() => Clipboard.ContainsData(DataFormats.Html));
+            void Bold() => SetData(DataFormats.UnicodeText, "太字の文", DataFormats.Html, "Version:0.9\r\n<b>太字の文</b>");
+            CloseAll();
+            Bold();
+            string menu = Menu(); Console.WriteLine("      その他: " + menu);
+            Report("書式の付いたコピーには「書式なしで貼り付け」が出る", true, menu.Contains("書式なしで貼り付け"));
+            Check("ふつうに貼ると、書式は付いたまま", "太字の文", () => { OpenTap(); Tap(ENTER); });
+            Report("クリップボードに書式が残る", true, Styled());
+            Check("Shift+Enterなら、書式なしで貼る", "太字の文", () => { OpenTap(); Down(SHIFT); Tap(ENTER); Up(SHIFT); });
+            Report("クリップボードは文字だけになる", false, Styled());
+            Report("履歴は増えない", 1, Stored().Count(c => c.Text == "太字の文"));
+            Copy("書式のない文");
+            Report("書式のないコピーには出さない", false, Menu().Contains("書式なし"));
+            Bold();
+            Check("Altを押したまま Shift+Enter でも、書式なしで貼る", "太字の文", () => { HoldOpen(); Down(SHIFT); Tap(ENTER); Up(SHIFT); Up(ALT); });
+            Report("（押したまま）クリップボードは文字だけになる", false, Styled());
+            CloseAll();
+        });
+
         Stay();
         Backups();
     }

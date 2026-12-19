@@ -64,6 +64,15 @@ namespace Coppe.Windows
             return true;
         }
 
+        private static readonly uint[] StyleFormats =
+        {
+            Native.RegisterClipboardFormat("HTML Format"),
+            Native.RegisterClipboardFormat("Rich Text Format"),
+        };
+
+        /// <summary>今クリップボードにあるものに、書式（色や太さ、表など）が付いているか。</summary>
+        public static bool HasStyle() => StyleFormats.Any(Native.IsClipboardFormatAvailable);
+
         /// <summary>WM_CLIPBOARDUPDATE を受け取ったときに呼ぶ。</summary>
         public void OnClipboardChanged()
         {
