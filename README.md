@@ -4,6 +4,12 @@ Windows用コピペツール。名前は、コピー（copy）とコッペパン
 
 **シンプル・軽い・直感的** をモットーにしています。機能を足すか迷ったら、この3つで決めます。
 
+## ダウンロード
+
+**[最新版のインストーラー（coppe-setup.exe）](https://github.com/everydaylogic/coppe-app/releases/latest/download/coppe-setup.exe)** をダウンロードして、ダブルクリックします。
+
+入れずに使う版や、版ごとに変わったことは [Releases](https://github.com/everydaylogic/coppe-app/releases) にあります。くわしくは「[入れ方](#入れ方)」を見てください。
+
 ## 使い方
 
 | 操作 | すること |
@@ -91,7 +97,7 @@ Altを押したまま、Vで選んでC、Vで選んでC、とくり返すと、1
 約20MBの部品を足すと、読み取りの精度が上がります。特に、小さい文字、英語、動画の字幕に効きます。パソコンの中だけで動き、グラフィックボードなどはいりません。
 
 - **インストーラー版**: `coppe-setup.exe` をもう一度実行し、「画面の文字の読み取りを、高精度にする」にチェックを付けます。
-- **そのまま使う版**: `coppe-read.onnx` を `coppe.exe` と同じフォルダに置くだけです。別の場所にあるときは、設定の「高精度の部品を追加」から選びます。
+- **そのまま使う版**: [Releases](https://github.com/everydaylogic/coppe-app/releases) の `coppe-read.onnx` を、`coppe.exe` と同じフォルダに置くだけです。別の場所にあるときは、設定の「高精度の部品を追加」から選びます。
 
 標準に戻すのも、設定からできます。読み取るときは数秒かかることがあり、その間だけメモリを500MBほど使います。常駐している間の重さは変わりません。
 
@@ -129,7 +135,7 @@ Altを押したまま、Vで選んでC、Vで選んでC、とくり返すと、1
 
 ## 入れ方
 
-ダウンロードしたZIPに、2つ入っています。中身は同じなので、どちらか1つだけ使います。Windows 11 なら、ほかに入れるものはありません。
+[Releases](https://github.com/everydaylogic/coppe-app/releases) に、2つ置いてあります。中身は同じなので、どちらか1つだけ使います。Windows 11 なら、ほかに入れるものはありません。
 
 - **`coppe-setup.exe`（インストーラー版）**: ダブルクリックして「入れる」を押します。スタートメニューに登録され、Windowsの設定の「アプリ」から消せます。管理者の許可はいりません。
 - **`coppe.exe`（そのまま使う版）**: 好きな場所に置いて、ダブルクリックするだけです。
@@ -184,3 +190,8 @@ dotnet run --project tests/Coppe.Tests
 `verify` ブランチに送ると、もっと多くの場面を確かめます（10分ほど）。変わったデータ、他のアプリとの取り合い、ファイルの破損、1万件の履歴、日本語入力、かんたんモード、貼るときの入力、書き出しと読み込み、文字の読み取り、パスワード管理アプリ、いろいろな貼り付け先、画面の色と文字の大きさ、Windows 11 での動作などです。場面は `tests/Coppe.E2E/Scenarios.cs` にあります。
 
 GitHub に上げると、Windows上で自動的にビルドとテストが走り、Actions の結果ページから `coppe.exe` とインストーラーをダウンロードできます。
+
+### 版を出す
+
+1. `src/Coppe/Coppe.csproj` の `<Version>` を上げ、`.github/release-notes/v（版）.md` に変わったことを書いて、main に入れます。
+2. main に `v0.18.0` のような印（タグ）を付けて送ります。ビルドとテストが通ると、Releases に `coppe-setup.exe`、`coppe.exe`、`coppe-read.onnx` が置かれます。印と `<Version>` が違うときは、置かずに止まります。
