@@ -54,8 +54,8 @@ internal static class Program
             int stride = width * 4;
             var pixels = new byte[stride * rows];
             for (int i = 0; i < stride; i++) pixels[i] = raw[i % 4];
-            for (int y = 1; y < rows; y++) Buffer.BlockCopy(pixels, 0, pixels, y * stride, stride);
-            for (int y = 0; y < h0; y++) Buffer.BlockCopy(raw, y * w0 * 4, pixels, (y + Margin) * stride + Margin * 4, w0 * 4);
+            for (int y = 1; y < rows; y++) System.Buffer.BlockCopy(pixels, 0, pixels, y * stride, stride);
+            for (int y = 0; y < h0; y++) System.Buffer.BlockCopy(raw, y * w0 * 4, pixels, (y + Margin) * stride + Margin * 4, w0 * 4);
             using (SoftwareBitmap bitmap = SoftwareBitmap.CreateCopyFromBuffer(pixels.AsBuffer(), BitmapPixelFormat.Bgra8, width, rows, BitmapAlphaMode.Ignore))
             {
                 OcrResult result = engine.RecognizeAsync(bitmap).AsTask().GetAwaiter().GetResult();
@@ -73,7 +73,7 @@ internal static class Program
                         var words = l.Words.Select(x => x.Text + "@" + (int)x.BoundingRect.X + "," + (int)x.BoundingRect.Y + "," + (int)x.BoundingRect.Width + "," + (int)x.BoundingRect.Height);
                         int top = (int)l.Words.Min(x => x.BoundingRect.Y) - 10, bottom = (int)l.Words.Max(x => x.BoundingRect.Bottom) + 14;
                         var crop = new byte[stride * (bottom - top)];
-                        Buffer.BlockCopy(pixels, top * stride, crop, 0, crop.Length);
+                        System.Buffer.BlockCopy(pixels, top * stride, crop, 0, crop.Length);
                         using (var ms = new MemoryStream())
                         {
                             using (var gz = new GZipStream(ms, CompressionLevel.Optimal)) gz.Write(crop, 0, crop.Length);
