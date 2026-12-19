@@ -1,0 +1,25 @@
+name: 読み取りを調べる
+on:
+  push:
+    branches: [probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        fonts: [no, yes]
+    name: fonts-${{ matrix.fonts }}
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: 日本語の読み取りを入れる
+        run: foreach ($n in 'Language.Basic~~~ja-JP~0.0.1.0', 'Language.OCR~~~ja-JP~0.0.1.0') { Add-WindowsCapability -Online -Name $n | Out-Null }
+      - name: 日本語の文字を入れる
+        if: matrix.fonts == 'yes'
+        run: Add-WindowsCapability -Online -Name 'Language.Fonts.Jpan~~~und-JPAN~0.0.1.0' | Out-Null
+      - name: 調べる
+        run: |
+          dotnet run --project tests/OcrProbe -c Release
