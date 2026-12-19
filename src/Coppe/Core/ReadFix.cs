@@ -119,16 +119,17 @@ namespace Coppe.Core
             return string.Concat(letters.Select((c, i) => found.TryGetValue(i, out char dot) ? dot + c.ToString() : c.ToString()));
         }
 
-        /// <summary>小さな点の、数字の下の線より下に、はっきり濃い所があるか（「,」のしっぽ）。「.」はほぼない。</summary>
+        /// <summary>
+        /// 小さな点の、数字の下の線より2行ほど下に、はっきり濃い所があるか（「,」のしっぽ）。
+        /// 「.」もぼかしで1行下までは色が付くことがあるので、そのすぐ下は見ない。
+        /// </summary>
         private static bool Tail(Mark m, int line, int full, Func<int, int, double> ink)
         {
-            double above = 0, below = 0;
+            int below = Math.Max(2, (int)Math.Round(full * 0.1));
+            double most = 0;
             for (int x = m.Left - 1; x <= m.Right + 1; x++)
-            {
-                for (int y = m.Top; y <= line; y++) above += ink(x, y);
-                for (int y = line + 1; y <= line + Math.Max(1, (int)(full * 0.3)); y++) below += ink(x, y);
-            }
-            return above > 0 && below > above * 0.2;
+                for (int y = line + below; y <= line + below + 1; y++) most = Math.Max(most, ink(x, y));
+            return most > 0.3;
         }
 
         /// <summary>つながっている線のかたまりを集める。紙と字の、どちらが暗くてもよい。ink は、その場所の字の濃さ（0〜1）。</summary>

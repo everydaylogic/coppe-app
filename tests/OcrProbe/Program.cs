@@ -36,7 +36,7 @@ internal static class Program
                     using (var ms = new MemoryStream()) { b.Save(ms, ImageFormat.Png); png = ms.ToArray(); }
                     Console.WriteLine("== " + font + " " + size + "px（実際の字: " + f.Name + "）");
                 }
-                Read(engine, png, size <= 14 && font != "Meiryo UI");
+                Read(engine, png, false);
             }
     }
 
