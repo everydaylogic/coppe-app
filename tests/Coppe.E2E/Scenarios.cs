@@ -1652,16 +1652,42 @@ internal static partial class Program
             Bold();
             string menu = Menu(); Console.WriteLine("      その他: " + menu);
             Report("書式の付いたコピーには「書式なしで貼り付け」が出る", true, menu.Contains("書式なしで貼り付け"));
+            Report("メニューの並びは、貼り付け・貼って改行・書式なしで貼り付け", "貼り付け|貼って改行|書式なしで貼り付け", string.Join("|", menu.Split('|').Take(3)));
             Check("ふつうに貼ると、書式は付いたまま", "太字の文", () => { OpenTap(); Tap(ENTER); });
             Report("クリップボードに書式が残る", true, Styled());
-            Check("Shift+Enterなら、書式なしで貼る", "太字の文", () => { OpenTap(); Down(SHIFT); Tap(ENTER); Up(SHIFT); });
+            Check("Ctrl+Shift+Vなら、書式なしで貼る", "太字の文", () => { OpenTap(); Down(CTRL); Down(SHIFT); Tap('V'); Up(SHIFT); Up(CTRL); });
             Report("クリップボードは文字だけになる", false, Styled());
             Report("履歴は増えない", 1, Stored().Count(c => c.Text == "太字の文"));
             Copy("書式のない文");
             Report("書式のないコピーには出さない", false, Menu().Contains("書式なし"));
             Bold();
-            Check("Altを押したまま Shift+Enter でも、書式なしで貼る", "太字の文", () => { HoldOpen(); Down(SHIFT); Tap(ENTER); Up(SHIFT); Up(ALT); });
+            string before = "", after = "";
+            Check("Altを押したまま N を押して離すと、書式なしで貼る", "太字の文", () =>
+            {
+                HoldOpen(); Tap('V'); Tap('B'); Sleep(300);
+                before = PanelTexts() + "|" + PanelButtons(); Shot("plain-switch-1");
+                Tap('N'); Sleep(300);
+                after = PanelTexts() + "|" + PanelButtons(); Shot("plain-switch-2");
+                Up(ALT);
+            });
+            Console.WriteLine("      N の前: " + before + "\n      N の後: " + after);
+            Report("書式の付いたものを選ぶと「離すと貼り付け」と「N 書式なし」が出る", "True True", before.Contains("離すと貼り付け") + " " + before.Split('|').Contains("書式なし"));
+            Report("N を押すと「離すと書式なし」と「書式付き」に変わる", "True True", after.Contains("離すと書式なし") + " " + after.Split('|').Contains("書式付き"));
             Report("（押したまま）クリップボードは文字だけになる", false, Styled());
+            Bold();
+            Check("N をもう一度押すと、書式付きに戻る", "太字の文", () => { HoldOpen(); Tap('V'); Tap('B'); Tap('N'); Sleep(150); Tap('N'); Sleep(300); Up(ALT); });
+            Report("（N を2回）クリップボードに書式が残る", true, Styled());
+            Check("N の後で別の行に移ると、切り替えは戻る", "太字の文", () => { HoldOpen(); Tap('V'); Tap('B'); Tap('N'); Sleep(150); Tap('V'); Tap('B'); Sleep(300); Up(ALT); });
+            Report("（移った後）クリップボードに書式が残る", true, Styled());
+            Check("N の後、Enter でも書式なしで貼る", "太字の文", () => { HoldOpen(); Tap('V'); Tap('B'); Tap('N'); Sleep(150); Tap(ENTER); Sleep(300); Up(ALT); });
+            Report("（Enter）クリップボードは文字だけになる", false, Styled());
+            Copy("書式のない文");
+            string plainRow = "";
+            Check("書式のないものでは、N の案内は出ず、N を押してもふつうに貼る", "書式のない文", () =>
+            {
+                HoldOpen(); Tap('V'); Tap('B'); Sleep(300); plainRow = PanelTexts() + "|" + PanelButtons(); Tap('N'); Sleep(200); Up(ALT);
+            });
+            Report("（書式なし）「書式なし」の案内は出ない", false, plainRow.Split('|').Contains("書式なし"));
             CloseAll();
         });
 
@@ -2709,6 +2735,41 @@ internal static partial class Program
                 Tap('V'); Sleep(150); Up(ALT);
             });
             Report("続けて貼った後に、キーが残らない", "", StuckKeys());
+            Check("Altを押したまま Shift+Enter でも、改行しながら続けて貼れる", "さん\r\nに", () =>
+            {
+                HoldOpen(); Down(SHIFT); Tap(ENTER); Up(SHIFT); Sleep(600);
+                Tap('V'); Sleep(150); Up(ALT);
+            });
+            Report("（Shift+Enter の後）キーが残らない", "", StuckKeys());
+            IntPtr panel = FindWindow(null, "coppe パネル");
+            string staying = "";
+            Check("開いたまま Shift+Enter で、改行しながら続けて貼れる", "さん\r\nに\r\nいち", () =>
+            {
+                OpenTap();
+                Down(SHIFT); Tap(ENTER); Up(SHIFT); Sleep(900);
+                staying = PanelVisible() + " " + (GetForegroundWindow() == panel);
+                Shot("stay-open-1");
+                Tap(DOWN); Down(SHIFT); Tap(ENTER); Up(SHIFT); Sleep(900);
+                Tap(DOWN); Tap(ENTER);
+            });
+            Report("貼った後もパネルは開いたままで、キーで続けられる", "True True", staying);
+            Report("最後にEnterで貼ると閉じる", false, PanelVisible());
+            Check("開いたまま検索して、Shift+Enterで貼った後も、検索の続きができる", "いち\r\nに", () =>
+            {
+                OpenTap(); Type("いち"); Sleep(500);
+                Down(SHIFT); Tap(ENTER); Up(SHIFT); Sleep(900);
+                Down(CTRL); Tap('A'); Up(CTRL); Type("に"); Sleep(500);
+                Tap(ENTER);
+            });
+            Check("右クリックの「貼って改行」でも、続けて貼れる", "さん\r\nに", () =>
+            {
+                OpenTap(); Invoke("その他"); Sleep(600);
+                InvokeMenu("貼って改行"); Sleep(900);
+                staying = PanelVisible() + " " + (GetForegroundWindow() == panel);
+                Tap(DOWN); Tap(ENTER);
+            });
+            Report("（メニューから）貼った後もパネルは開いたまま", "True True", staying);
+            Report("（開いたまま）キーが残らない", "", StuckKeys());
             Check("Cの直後に離せば、二重に貼らない", "さん\r\n", () => { HoldOpen(); Tap('C'); Sleep(700); Up(ALT); Sleep(400); });
             Check("手早く続けても、順番どおりに全部貼れる", "さん\r\nに\r\nいち\r\nhttps://example.com/access", () =>
             {
@@ -3063,4 +3124,13 @@ internal static partial class Program
     [DllImport("user32.dll")] private static extern int GetGuiResources(IntPtr process, int kind);
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
     private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
+
+    /// <summary>右クリックのメニュー（別の窓に出る）の項目を押す。</summary>
+    private static void InvokeMenu(string name)
+    {
+        AutomationElement item = AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem)))
+            ?? throw new Exception("メニューに「" + name + "」がない");
+        ((InvokePattern)item.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+    }
 }

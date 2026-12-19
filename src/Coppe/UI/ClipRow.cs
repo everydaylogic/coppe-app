@@ -37,14 +37,26 @@ namespace Coppe.UI
         /// <summary>案内を、押せるボタンにする。</summary>
         public bool IsButton { get; private set; }
 
-        public void SetHint(string hint, bool button)
+        /// <summary>N で切り替えられることを示す言葉（「書式なし」か「書式付き」）。書式を持つ行だけに出す。</summary>
+        public string Switch { get; private set; } = "";
+        public bool HasSwitch => Switch.Length > 0;
+
+        /// <summary>離すと書式なしで貼る。案内の色を変える。</summary>
+        public bool IsPlain { get; private set; }
+
+        public void SetHint(string hint, bool button, string switchTo = "", bool plain = false)
         {
-            if (Hint == hint && IsButton == button) return;
+            if (Hint == hint && IsButton == button && Switch == switchTo && IsPlain == plain) return;
             Hint = hint;
             IsButton = button;
+            Switch = switchTo;
+            IsPlain = plain;
             Changed(nameof(Hint));
             Changed(nameof(HasHint));
             Changed(nameof(IsButton));
+            Changed(nameof(Switch));
+            Changed(nameof(HasSwitch));
+            Changed(nameof(IsPlain));
         }
 
         // ---- ピン留めとの境目 ----

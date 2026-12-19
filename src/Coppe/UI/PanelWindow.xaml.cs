@@ -59,6 +59,8 @@ namespace Coppe.UI
         private bool _composing, _searchWaiting;
         private bool _usedKey, _heldLong;
         private bool _justPasted;       // C で貼ったまま、まだ次を選んでいない
+        private bool _plainNext;        // N を押した。Alt を離すと、書式なしで貼る
+        private bool _staying;          // 開いたまま「貼って改行」している間。貼り付け先に移っても閉じない
         private Task _pasting = Task.CompletedTask;
         private Box _at;
         private Anchor _atKind;
@@ -139,7 +141,7 @@ namespace Coppe.UI
             };
             Deactivated += (s, e) =>
             {
-                if (_mode != Mode.Open) return;
+                if (_mode != Mode.Open || _staying) return;
                 _lostFocusTick = Environment.TickCount;
                 HidePanel();
             };
@@ -239,7 +241,7 @@ namespace Coppe.UI
             _targetIsDesktop = ForegroundWindow.IsDesktop(_target);
             _targetImeOn = ImeState.IsOn(_target);
             _mode = Mode.Hold;
-            _usedKey = _heldLong = _justPasted = false;
+            _usedKey = _heldLong = _justPasted = _plainNext = false;
             _holdTimer.Stop();
             _holdTimer.Start();
             _keys.Start(_settings.Modifiers, _settings.Key, tick);
@@ -266,7 +268,7 @@ namespace Coppe.UI
         {
             if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
             HidePanel();
-            _usedKey = _heldLong = _justPasted = false;
+            _usedKey = _heldLong = _justPasted = _plainNext = false;
             _target = IntPtr.Zero;
             _targetRefusesInput = _targetIsDesktop = false;
             _targetImeOn = null;
@@ -295,7 +297,7 @@ namespace Coppe.UI
         private void Reopen(IntPtr target, Box at, Anchor kind)
         {
             bool back = IsAlive(target);
-            _usedKey = _heldLong = _justPasted = false;
+            _usedKey = _heldLong = _justPasted = _plainNext = false;
             _target = back ? target : IntPtr.Zero;
             _targetRefusesInput = back && ForegroundWindow.RefusesInput(target);
             _targetIsDesktop = back && ForegroundWindow.IsDesktop(target);
@@ -448,6 +450,7 @@ namespace Coppe.UI
         private void CheckFront()
         {
             if (_mode != Mode.Open && !Writing) { _frontWatch.Stop(); return; }
+            if (_staying) return;
             if (Native.GetForegroundWindow() == _hwnd) { _wasFront = true; return; }
             if (!_wasFront && ++_frontTries <= 5) { ForegroundWindow.Activate(_hwnd); return; }
             _frontWatch.Stop();
@@ -654,7 +657,7 @@ namespace Coppe.UI
         {
             if (_rows.Count == 0) return;
             index = Math.Max(0, Math.Min(_rows.Count - 1, index));
-            _justPasted = false;
+            _justPasted = _plainNext = false;
             Items.SelectedIndex = index;
             Items.ScrollIntoView(_rows[index]);
             // 大きく表示しているときは、選んだ行が高くなる。高くなった後で、もう一度見える所に出す
@@ -771,9 +774,13 @@ namespace Coppe.UI
             _hinted = row;
             if (row == null) return;
             bool copy = CopyOnlyFor(row.Clip);
+            // 書式を持つ行だけ、N で書式なしに切り替えられる。案内の長さは変えない（文の見える幅が変わらないように）
+            bool canSwitch = hold && !_justPasted && row.Clip == Selected && HasStyle(row.Clip);
+            bool plain = canSwitch && _plainNext;
             row.SetHint(waiting ? "" : hold && _justPasted ? "離すと閉じる"
+                : plain ? "離すと書式なし"
                 : hold ? (copy ? "離すとコピー" : "離すと貼り付け")
-                : copy ? "コピー" : "貼り付け", !hold);
+                : copy ? "コピー" : "貼り付け", !hold, canSwitch ? (plain ? "書式付き" : "書式なし") : "", plain);
         }
 
         private ClipRow RowUnderMouse()
@@ -841,10 +848,14 @@ namespace Coppe.UI
                 case Key2.C: PasteAndStay(); break;
                 case Key2.S: ReadScreen(); break;
                 case Key2.Enter:
-                    bool plain = KeySender.IsDown(Native.VK_SHIFT);
-                    if (plain) KeySender.SendNeutralKey();     // Alt+Shift で入力言語が切り替わらないように
-                    PasteSelected(plain);
+                    if (KeySender.IsDown(Native.VK_SHIFT))
+                    {
+                        KeySender.SendNeutralKey();     // Alt+Shift で入力言語が切り替わらないように
+                        PasteNewLine();
+                    }
+                    else PasteSelected(_plainNext);
                     break;
+                case Key2.N: SwitchPlain(); break;
                 case Key2.F: KeepOpen(); break;
                 case Key2.Space: ToggleLarge(); UpdateHints(); break;
                 case Key2.T: case Key2.Right: CycleTab(1); break;
@@ -862,7 +873,7 @@ namespace Coppe.UI
         private enum Key2
         {
             Enter = 0x0D, Escape = 0x1B, Space = 0x20, PageUp = 0x21, PageDown = 0x22, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28, Delete = 0x2E,
-            B = 'B', C = 'C', E = 'E', F = 'F', P = 'P', R = 'R', S = 'S', T = 'T', X = 'X', Z = 'Z',
+            B = 'B', C = 'C', E = 'E', F = 'F', N = 'N', P = 'P', R = 'R', S = 'S', T = 'T', X = 'X', Z = 'Z',
         }
 
         private void OnHoldReleased(int held)
@@ -876,7 +887,7 @@ namespace Coppe.UI
             }
             if (_justPasted) HidePanel();       // C で貼ったものを、もう一度貼らない
             else if (held < TapMilliseconds && !_usedKey) KeepOpen();
-            else if (Selected != null) PasteSelected();
+            else if (Selected != null) PasteSelected(_plainNext);
             else HidePanel();
         }
 
@@ -936,7 +947,10 @@ namespace Coppe.UI
                 case Key.Up: Move(-1); break;
                 case Key.PageDown: Move(6); break;
                 case Key.PageUp: Move(-6); break;
-                case Key.Enter: PasteSelected((Keyboard.Modifiers & ModifierKeys.Shift) != 0); break;
+                case Key.Enter:
+                    if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) PasteNewLine();
+                    else PasteSelected();
+                    break;
                 case Key.Tab: CycleTab((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); break;
                 case Key.Escape:
                     if (SearchBox.Text.Length > 0) SearchBox.Text = "";
@@ -955,6 +969,8 @@ namespace Coppe.UI
                 // 空の検索欄に空白を入れても意味がないので、代わりに大きく表示する
                 case Key.Space when !ctrl && SearchBox.Text.Length == 0: ToggleLarge(); UpdateHints(); break;
                 case Key.P when ctrl: TogglePin(Selected); break;
+                // よそのアプリでも「書式なしで貼り付け」のキー
+                case Key.V when ctrl && (Keyboard.Modifiers & ModifierKeys.Shift) != 0: PasteSelected(true); break;
                 // 読み取ってすぐの Ctrl+V は、検索欄ではなく、元のアプリに貼るつもり
                 case Key.V when ctrl && _afterRead && SearchBox.Text.Length == 0: PasteSelected(); break;
                 case Key.E when ctrl: Edit(Selected); break;
@@ -1246,6 +1262,7 @@ namespace Coppe.UI
             }
 
             Add(CopyOnly ? "コピー" : "貼り付け", () => PasteSelected());
+            if (!CopyOnly && !HasBlanks(clip)) Add(IsText(clip) ? "貼って改行" : "貼って続ける", PasteAndStay);
             if (HasStyle(clip)) Add(CopyOnly ? "書式なしでコピー" : "書式なしで貼り付け", () => Paste(clip, true));
             if (HasBlanks(clip)) Add(CopyOnly ? "入力せずにコピー" : "入力せずに貼り付け", () => Paste(clip));
             if (CanEditItem(clip)) Add("編集", () => Edit(clip));
@@ -1329,9 +1346,24 @@ namespace Coppe.UI
         }
 
         /// <summary>
-        /// Alt を押したまま、選んでいるものを貼り付けて改行し、パネルは開いたままにする。続けて何件も貼るため。
+        /// 選んでいるものを貼り付けて改行し、パネルは開いたままにする。続けて何件も貼るため。
+        /// Alt を押したままなら C か Shift+Enter、開いたままなら Shift+Enter、マウスなら右クリックのメニューから。
         /// 改行は Enter キーではなく文字として貼る。Enter で送信されるアプリで、途中で送ってしまわないように。
         /// </summary>
+        /// <summary>N。Alt を離したときに、書式なしで貼るかどうかを切り替える。書式を持つものだけ。</summary>
+        private void SwitchPlain()
+        {
+            if (Selected == null || !HasStyle(Selected)) return;
+            _plainNext = !_plainNext;
+            ShowHint();
+        }
+
+        private void OnPlainSwitch(object sender, RoutedEventArgs e)
+        {
+            _usedKey = true;
+            SwitchPlain();
+        }
+
         private void PasteAndStay()
         {
             Clip clip = Selected;
@@ -1339,13 +1371,24 @@ namespace Coppe.UI
             if (HasBlanks(clip)) { PasteSelected(); return; }       // 入力欄を出すので、続けては貼れない
             ForgetUndo();
             _pasting = PasteOneMore(_pasting, clip, _target);
-            _justPasted = true;
+            _justPasted = _mode == Mode.Hold;
+        }
+
+        /// <summary>Shift+Enter。貼る先がなくてコピーだけのときは、ふつうにコピーする。</summary>
+        private void PasteNewLine()
+        {
+            if (CopyOnly) PasteSelected();
+            else PasteAndStay();
         }
 
         private async Task PasteOneMore(Task before, Clip clip, IntPtr target)
         {
             HoldKeyboard.IPause hold = null;
             await before;
+            // 開いたままのときは、貼り付け先に移って貼り、パネルに戻ってくる
+            bool open = _mode == Mode.Open;
+            IInputElement focused = open ? Keyboard.FocusedElement : null;
+            _staying = open;
             try
             {
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
@@ -1357,6 +1400,9 @@ namespace Coppe.UI
                     _notify("貼り付けできませんでした", "元のファイルが見つかりません。移動か削除された可能性があります。");
                     return;
                 }
+                // Shift+Enter のとき。押し戻した Shift が、指を離した後も押されたままの扱いで残らないように、離すのを待つ
+                if (_mode == Mode.Hold && (_settings.Modifiers & Settings.ModShift) == 0)
+                    for (int i = 0; i < 40 && KeySender.IsDown(Native.VK_SHIFT); i++) await Task.Delay(25);
                 // 待っている間に指を離していれば、普通に貼り付ける
                 hold = _mode == Mode.Hold ? _keys.Pause() : null;
                 bool sent = hold != null ? await KeySender.PasteWhileHeldAsync(target, hold, enter) : await KeySender.PasteIntoAsync(target, enter);
@@ -1370,15 +1416,28 @@ namespace Coppe.UI
                 Log.Write(e);
                 _notify("貼り付けできませんでした", "もう一度お試しください。");
             }
-            finally { hold?.Dispose(); }
+            finally
+            {
+                hold?.Dispose();
+                if (open) BackToPanel(focused);
+            }
+        }
+
+        private void BackToPanel(IInputElement focused)
+        {
+            _staying = false;
+            if (_mode != Mode.Open) return;
+            ActivatePanel();
+            FocusField(focused as FrameworkElement ?? ListFocus);
         }
 
         /// <summary>貼った分だけ文字カーソルが下がり、パネルの下に隠れる。隠れたら、よける。</summary>
         private void FollowCaret(IntPtr target)
         {
-            if (_mode != Mode.Hold || _atKind != Anchor.Caret) return;
+            bool shown = _mode == Mode.Hold || _mode == Mode.Open;
+            if (!shown || _atKind != Anchor.Caret) return;
             Box at = ForegroundWindow.GetAnchor(target, PanelPosition.Auto, out Anchor kind);
-            if (kind != Anchor.Caret || _mode != Mode.Hold) return;
+            if (kind != Anchor.Caret || (_mode != Mode.Hold && _mode != Mode.Open)) return;
             Native.GetWindowRect(_hwnd, out Native.RECT now);
             if (at.Bottom <= now.Top || at.Top >= now.Bottom || at.Right < now.Left || at.Left > now.Right) return;
             _at = at;
