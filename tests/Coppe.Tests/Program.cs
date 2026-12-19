@@ -792,6 +792,97 @@ internal static class Tests
         Equal("12.5", Fix("12.75", "12.5"));        // 数字の数が合わないときは、触らない
     }
 
+    public static void 小さい字のカンマとピリオドを見分ける(string dir)
+    {
+        // Windows の読み取りが「1,234,567 と 3.14 と 2,500」を読んだときの、本当の画像（Yu Gothic UI 14px を2倍にしたもの）と結果。
+        // 小さい字の「,」は、しっぽが薄くて形に残らず、前は「.」のままだった
+        const int Width = 334, Height = 52;
+        string data = ""
+            + "H4sIABDnJWsC/+1aZ1RU1xb+nZUV35/XYyKDSUQTS+yI0vVJUdQkloUQUF7URFOeLCwYUYkag4kYUSKKShFFh5H2pAkIMtShBWeGDjNDn8I0pt3Cu3dGue3M"
+            + "hJe43otr3e/fHu7Z+/v2KXeffZmcZMGCBQsWLFiwYMGCBQsW/1cgFnVf/wSKvkyef7+Axutiv+2E0JfJ8+8XFmXxpo9qTcjL5Pn3C9hQ9Y91lTroZfLsAKip"
+            + "q0ND3g+IaayJj6Fx2GCdV0gnE+B204iRNM8WRb+oR0+cStiolhr8serm0WfrATV1NFTz+QKZZmK0kW9DTV0LeRR+ugk2BRQrzYCdCowL5kxn49gzXaE9BeZB"
+            + "YR2f39Cnhm1P0G3QFEoP7heQZ9A8lL2Ow+E4+6T1WJno2q54YPbstem9JuIp5cOz4cdE8BR/02B2wJzZ2LC3/XkjNgWI9ItVczgcj58EXVm+HCucXRYHxohh"
+            + "kmoUFn4Wli8zMYmB44I509k49kxXaE/B2PWPF3E4bmeq9LYn6DZjlvQDtT8tWF6snmKGouraeLdZTk5vzv/0tsSCoKg8L2rpLKdZf3PZc3vwOV8U6YzxfXtL"
+            + "HbE+dG0J816bSXBBkfHmtIB5s6nZfOMPM1wiWijZRLpivuCKGfzAce1wZrBx7Jmq0J4Cs7zy0xVvOzm9u+nc0wmYaQNmSZTk8fqMFSVaghksSfouq/xJRdF5"
+            + "d/98pQWF+xNiueVPSu8cXuRXZXjmBTFXrP8jJ7SR4K96fHn/kWxinyAW/la3L64VU3d67qHgsPN95B2Jov1xUSm1aoZmYFwwZyYbx56pCu0pkOedCAq9V1Vx"
+            + "bY17Mj4ndJvx1lOLUvYt+OsM10c6UjZl6XdUOOnqdcsS2nQoPHA7cxxjrORynHnPYxv7093//M6uJmLNKAoT4+6RYhj6bi1eeL2bNodjcQe+f6ig/jZ4/eSV"
+            + "IiyiRdo1pCHxAMUFc2ayceyZqhCsAEV7Tm2PSBifRLp2rDicK6fbzGyqay8FbUq8sGj1I9LaRI3DI7iF9MRGxHBHUdQ0gtuouXr1+2ky47Nzindyt/+S0EaC"
+            + "v7Lk6repY4Tv0axTESd+NlBXi7k6wIcnMdIynB0fd0+JeYg/lFavIXiA4oI5M9k49kxVCFaAQC3b/DLazZPoaErkrjN9KM0GZTMxLEpU5bGmRAOoIwYTI4+l"
+            + "Dk9515QH+GYNmWw7SxyzOzbKPVhA8B/LjT+dNkYw7j4Rca5wgurR2JvuEVBroK1XVUVyzMWW3tqM8NBkQjMoLpgziM10PNMVUhVA2nKfdXU4V0194oefihHd"
+            + "Y5K9T8i8Y1nUMmG7vNANnM2+k5/EFUytaKglaWOYwGTNhHmk8EP/G8l+2xsI/gPXj33D1RMz27R13a0eWt7kvNg9Z3rpmrXNmQcPXD65ZM62i0+ZPMhxwZxB"
+            + "bKbjma6QqsDQe2/tpnr8HaVruxUY0gr33yfZO5sQ4B0L0ea5riHtGmJXCkICrzVr8Myo2mr5RddORycN29adouDcjj0FWRu2kvhLL+0Nj87BqsNhfHfDxkqv"
+            + "Zbdaa7ECs7nP+Py8ao8OP1+opEcySfJ2eu0KnrfkRIWOwowWF8wZzMaxZ7pCkAKdMHXjzmY8Z4a+u76bGkwdaSQ7qNoMvGPBGnA2EXmWiwt3FKsUYF359vdm"
+            + "v7chplWH2rIiDvO/8Kg5M+Aj8tq8svXvM2ZiNVx6L4Tvk0LPRXEX1nA47/rHSp/fTcp8PbKkRoYqwyPXGa77uXW9KspapscFcwazceyZrhCkQCe6G7JfjO9n"
+            + "iyJ7tXelriOTZHuVge9YkCZvFTObqHmAd2jxhmr8FmJTtWBrbFmHEl/p5qH8detL5J0ZfuTVIM+Ldp8zG6vh9qZ0TcCQOm+1S9SxlVjx/d6OPFsGTcNcL+ap"
+            + "iUzIniRsWBmaxDjXKHFRe5zBbBx7pisEKdCL7kdEdtnuZPkr3MrUnVySvYpU7U4jm6PZK12iH8nxlW3bcRUPf/AMyFdhlYoKO/1Odxs60yn8zfJuQQ2/sui7"
+            + "5atvtE/AmtzlM3dfLeLzs6NCP0scsJ5igtSvTvfQ14+h/eoqt58q2wYZq4ceF8wZzMaxZ7pCgAKD4YVlE5aL8k8t8S3SknggI/fmOl8QTcC61m++TKwwwt13"
+            + "/Lc3Mw4PS43f/MhcBaLNWeoUWYy9iSdyD/ns+hlGUXTwxqkL9DoNhaW3ds8LaDLb71Ja4wr1YM6Q1h4bx55BCskK8pQmMW2nd/7ana7NORoYnCJQku8WqPnp"
+            + "kZCYbOVEa+q+aLEFu4Q/2LiznSl+MDUy9FQ/ls3lyzJlmFeLJM1tbYUeRqHWkIBkoY7e56nY6HmJr7bfNrPF5Y2COWub7LFx7BmkkKzgpMQiTg8KId5C9aaO"
+            + "2yTb3luImU2LvPH8rqDDUvqToynRh2/IVdwvvbbxGqpLM46v9LnZPE7fueqK+JBD3Yi+wM2Tj99mEWPx8uWFagjSlXm48uS0pWIazHQPaDY57Ojica8NgDij"
+            + "6HCmPTaOPNtTSFLQC/Xe9t5Qa62Int4MwCqkvgySHWynQmJmU57zQ3RcWZcJpOqmcuCbNa++8vpszqyZf3rlNecP+PT7/9idmK9+lCLGJ57eNbZsFi1dimXT"
+            + "IOGuDayk99bUNclfnu133NB1lM3uk/bYOPJsTyFJwQCs4C5b88RWrV/Zsredau8Ror+QTRTVt7erIVh8LPy7YgvRUdArxrGRqEV0NPREjmb4Sqgr3hl6zl8P"
+            + "WUchZpW1vYB0fR0WmyPH7mHb/TPaMb6W/gzfoCo9rG1NDgxpoXMY5f5wMVsOPC8pcXljKKwSCeW2/UVkU3KZyobIpgPPsDiarPCZbooC7OQ3lK734Ukt2Osq"
+            + "NWrf9zKqfV5i5+vJVDYRSHRgX4PWUOq/vmSc6NgoxA8rscio4sGCt+JFEybZ0wa8p1p6x7a3IIvowN46HaQo5+Pr28z3Xpwg1KEI1iMI/xHrLeh5MZ+c6YJR"
+            + "dc2ljz4T0ydUmnA8hQ+sYKhxhROIrvLj4H/b+o5ENo1SKhvSbcKuZ0j3yI+sENfNUKDH7xphZwuMk3BXsFd8vYZu2/l6os5ZurIYv3dBuseenhVa3YNFcy+X"
+            + "P7E2oRu7dWZ5TezxXIzv3SMLvXNVU+ceIsny3y62jfIo10GSq3H5fH5l8QXfzQ/xjo88L3bbP+9jFdKRzy+VqPATLjrkeA/jpnzj6xOpw6BNQ4sLwWruW28m"
+            + "SQxUznQ20/FsGectJCnUI/YU5MRFxuZVPb7ht7loHGBPgn2/u7AAr54M/blbQtssWt6CV//iZO3tzvU5IoIMNZudMdPpjaXHi4aI3qqxPcU9UIBYR4W0Qkjn"
+            + "1z5z8X62a2zpsLXGVzSc+WA+5sP7YD1WfKMdR7ZEXJbRo2vq4uZ7CyzArzqUuChEzuYUZzqb6Xi2qHnzCYVHO2CpHQVj/EivuU6zFh/IkEIAG1h56SrDI+r0"
+            + "2HkzXnXz4DnsfKj6ZJULZyqbCCw6sBqznedsLtOSfBj7H35+WAij1lGSSVRyZedC7Kl3gkqfFyX6wqMrOJz3w5IU1m7h+X9dLFYw7ujDWe7LLpZU2nrJtW1E"
+            + "tw6FqHFh0k4nONPZTMczrCcrPNoxUX0zEqxgNAn/xTul2wy2QWfyuEiswXkMXD+bWqVG4XGxoNrGAd/p+BlttatbVeTqDDYqOvC/2kZNokbZ01rqU7Cyux7T"
+            + "IRzETz/UIOmUKS3Md40s5+iSN20LhbNwx0Up+d1AjouQ3kIEZzqb6XhGqAr1Q8ln08AKzAPCWvK3OLrtCMN3bzaOmv/bT56/bhRJtaJgPYfD1PwC/tdjmp4x"
+            + "BYLfogAM08iQ1oz8b0aR7joWRfOzr8OU/fgCPm1P0/NvVcCCBQsWLFiwYMGCBQsWLFiwYMGCxS/gP5U6ISrYQwAA";
+        byte[] light;
+        using (var gz = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(data)), System.IO.Compression.CompressionMode.Decompress))
+        using (var ms = new MemoryStream()) { gz.CopyTo(ms); light = ms.ToArray(); }
+        Equal(Width * Height, light.Length);
+        var pixels = new byte[Width * Height * 4];
+        for (int i = 0; i < light.Length; i++) { pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = light[i]; pixels[i * 4 + 3] = 255; }
+        var line = new List<ReadLayout.Piece>
+        {
+            new ReadLayout.Piece { Text = "1.234.567", X = 10, Y = 14, W = 119, H = 23 },
+            new ReadLayout.Piece { Text = "と", X = 140, Y = 10, W = 16, H = 28 },
+            new ReadLayout.Piece { Text = "3.14", X = 167, Y = 14, W = 52, H = 22 },
+            new ReadLayout.Piece { Text = "と", X = 230, Y = 10, W = 16, H = 28 },
+            new ReadLayout.Piece { Text = "2.500", X = 257, Y = 14, W = 68, H = 23 },
+        };
+        ReadFix.Dots(line, pixels, Width, Height);
+        Equal("1,234,567 と 3.14 と 2,500", string.Join(" ", line.Select(p => p.Text)));
+
+        // もっと小さい字（12px）の「.」は、ぼかしで線の1行下まで色が付く。これを「,」にしない
+        string small = ""
+            + "H4sIAFjtJWsC/+2Wa0xTZxzGvyxxY9GZETd1iK1MQUSy6WKYblmyi0znQjLdZAlTI4txM6JhiiKrAysBobSAXCwUQYhcplBQaEEq0tHTQksLpaUtIEKhpTda"
+            + "6IXezm2np1zcpkt0X/aB58s55805v/d9/s97/ueg6LKWtaz/Ko0BRFEYtE1Mul4WgT2t1mAUFIGMRhg7FjdYURS0SXOLJl+WCdr6c+kW34n1boMTO+ZUS3Ue"
+            + "t/rh1byppbsQt1Es0tihpRGPcUQIAD0KrWdxdZ7pAdkshKCoS81JS20VdQOdt48dv8MX9PAGGJVGZw+LIwOfYuobP91dLHcsjZiaLuwiEnfEM4yLs+iaY74D"
+            + "5rB5Z7tbWMWxuyO2ENetWPHO5vD3BxXXcg3WuzRG/SMAEPQ/cSCoW6doTwtad7lrZnEOeLLk6HtEwpY9CeKF1c/ySas23LOBCKKvrZC2H9u5ZnXw5q1hxLde"
+            + "WdXZVNLoNFzb927QRiJx2/5UFYzqqn89GXf456JOy5JPdWUhG+DVHImrktr8YxPULwLC2XYQBkfTSFKDjHWFzBZ28x7Qv/2hhN46YJaRv44M2UQghGyPl4CI"
+            + "rvq3xF9IlFuPnmLqOwCsNob0E9ksEz7ikqdEvflhuw30mnknT8thFHzYZkFQxCQqqTmeo3ZKmDcYDwCA11V/MV3pgd260WE+NbVsiYnAbsssloaZSblaiWfp"
+            + "0vCzDoXu67SCdnFZ3NkhFIWAJt4TFObUy0znKpSDZXnNMl+VEEtp4YgbxjMpuFS65H1B5tbCDB8TQUzNZeWXo2K4Vq+2LiXuksIoYVEuJlM598+eru2USIvP"
+            + "xF4adOOGNEXXh/1M7fVnMQ3l5Pxmk29zK48ebmveu59rnZNcOXKSImzauyFw1crAjUGvB6wnNNcc/ODQNYXFYoMQaKwgf545eT2F8Xcm4laSz9X1YRl5NC0x"
+            + "38v6Dnz5x8zEI0ri+XxRU/Tmbdu3R4SFRUaGh4YQA7bkcVn32vvsCDReVPAvTHii7fhPIhuWlbk2g3zbhDG7TNwWAYtMGzENSBQqlUqpVKkU8tWBYQfvKx7W"
+            + "FtZpIfAxJUv1PCZokDfTk6hTvndRnp3GGvUMfL1PMMMHTENZ1EkUdoxhRJ+GNMmkOx3tPTpJCknm8CguJA08j2mtJx290KHGCm/ra6De0sPgUMxXYod1Zm44"
+            + "mzblVdCjI8JCMYXvjL1T0zfM7/NqM0lcjVOZdF7ufSbTY+jNSzhBM+HvVGnijymsbm5p1K5CwSzkGcmmTrmAK9sCg4mYglbvrCkoqJMZwRlOXT3PNpaRMQoj"
+            + "z2Iaf6cVVAvVXowJSg4TVr4RvImw/rUA4jf8OR9T6+6vz6axAEzMc4lVtKybEp3bNd7P4VtGsijjfsYCE3JNDz12IOBIZjJTgTtAQNmpjyNDQwh+Js+BMXM0"
+            + "nkHeAxHehZy38yvpzDYWfwZy2c1ms4h09clfma5xVkKyErL1kjPH4fktZVf1dguArk6Gz7sZ9Az/g3mTL2pom/ZdQXpuSvo8cyL3Ir0DY9rlpVHR3aCBHR/P"
+            + "7OEDAF+MrXp+Iyj2RwsdMIwxMe/Sxpw8ts97Y9L5qgqJgtVhxvefujM9d8L/wHh2YkG7eZ4pBMcYYa8GbcIS2PpZ8qC/2SEe4Sd7OqwgzpxyCTN3rN3oyyh4"
+            + "7Z7yCqVWLLWBVrWIU1VcxDT4mfraIqbYOu9dBWnqD4SHEBeY+EJhrzzhlAjrde6hTMrUHPdy5Nt47sFrom6UT7itGLKX+hGB8DlT7fQz3fpJoxVczMhl6Bf4"
+            + "jPm82xHE36vsQyoriLUsJTlDa2fnplLx3BvOnG5qxX37mCERsWI3/MJfTa+6sto0J2jhKvCiuNi1RrMXLzjmHRDIbDDyokwEdul0Hmh2embOXxOzfvkPZ1nL"
+            + "Wtb/TX8CSVqnLsAPAAA=";
+        Equal("1.24", Fix(small, 84, 48, new ReadLayout.Piece { Text = "1.24", X = 20, Y = 12, W = 44, H = 20 }));
+    }
+
+    /// <summary>明るさだけを gzip にした画像の上で、1かたまりを直す。</summary>
+    private static string Fix(string data, int width, int height, ReadLayout.Piece piece)
+    {
+        byte[] light;
+        using (var gz = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(data)), System.IO.Compression.CompressionMode.Decompress))
+        using (var ms = new MemoryStream()) { gz.CopyTo(ms); light = ms.ToArray(); }
+        var pixels = new byte[width * height * 4];
+        for (int i = 0; i < light.Length; i++) { pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = light[i]; pixels[i * 4 + 3] = 255; }
+        var line = new List<ReadLayout.Piece> { piece };
+        ReadFix.Dots(line, pixels, width, height);
+        return line[0].Text;
+    }
+
     public static void 高精度の読み取りに渡す行を切り分ける(string dir)
     {
         List<ReadLayout.Piece> Row(string text, double x, double y, double size) =>
