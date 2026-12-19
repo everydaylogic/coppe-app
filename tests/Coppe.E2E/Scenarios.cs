@@ -943,8 +943,12 @@ internal static partial class Program
                 foreach (int m in new[] { ALT, SHIFT, CTRL }) Up(m);
                 held = 0;
                 Sleep(700);
-                for (int e = 0; e < 5 && PanelVisible(); e++) { Tap(ESC); Sleep(250); }
-                // 確認の窓が出ていれば閉じる
+                for (int e = 0; e < 5 && PanelVisible(); e++)
+                {
+                    // 編集で文を変えていると、Escは「保存せずに戻りますか？」を出すだけで、もう一度のEscでは編集に戻る
+                    if (PanelTexts().Contains("変更を保存せずに戻りますか？")) { Invoke("保存せずに戻る"); Sleep(250); continue; }
+                    Tap(ESC); Sleep(250);
+                }
                 string stuck = StuckKeys();
                 long respond = Responds();
                 bool visible = PanelVisible();
