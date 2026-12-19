@@ -229,6 +229,74 @@ namespace Coppe.Core
             return true;
         }
 
+        /// <summary>消したものを、元に戻すために取っておいたもの。画像は暗号化したまま持つ。</summary>
+        public sealed class Removed
+        {
+            internal Clip Clip;
+            internal byte[] Png, Thumb;
+            internal int SnippetIndex;
+
+            /// <summary>消したもの（読むだけに使う）。</summary>
+            public Clip What => Clip;
+        }
+
+        /// <summary>消して、元に戻せるように取っておく。消せなかったときは null。</summary>
+        public Removed DeleteForUndo(Clip clip)
+        {
+            if (!_clips.Contains(clip) && !_snippets.Contains(clip)) return null;
+            var removed = new Removed { Clip = clip, SnippetIndex = _snippets.IndexOf(clip) };
+            if (clip.Kind == ClipKind.Image)
+            {
+                try
+                {
+                    removed.Png = File.ReadAllBytes(ImagePath(clip.Id));
+                    removed.Thumb = File.ReadAllBytes(ThumbPath(clip.Id));
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    removed.Png = removed.Thumb = null;     // 画像が読めなければ、戻せない
+                }
+            }
+            Delete(clip);
+            return removed;
+        }
+
+        /// <summary>
+        /// 消したものを、元の場所に戻す。履歴はコピーした時刻の場所、登録したものは元の順番に入る。
+        /// その間に同じものをコピーしていたら、そちらを返す（ピン留めは戻す）。戻せないときは null。
+        /// </summary>
+        public Clip Restore(Removed removed)
+        {
+            Clip clip = removed?.Clip;
+            if (clip == null) return null;
+            if (_clips.Contains(clip) || _snippets.Contains(clip)) return clip;
+            if (!clip.IsSnippet)
+            {
+                Clip same = FindSame(clip);
+                if (same != null)
+                {
+                    if (clip.Pinned) SetPinned(same, true);
+                    return same;
+                }
+            }
+            if (clip.Kind == ClipKind.Image)
+            {
+                if (removed.Png == null) return null;
+                File.WriteAllBytes(ImagePath(clip.Id), removed.Png);
+                File.WriteAllBytes(ThumbPath(clip.Id), removed.Thumb);
+            }
+            if (clip.IsSnippet)
+            {
+                int index = Math.Min(Math.Max(removed.SnippetIndex, 0), _snippets.Count);
+                _snippets.Insert(index, clip);
+                // 途中に戻したときは、次に起動したときも同じ順番になるよう書き直す
+                if (index < _snippets.Count - 1) { Compact(); return clip; }
+            }
+            else InsertByTime(clip);
+            Append(OpPut, clip);
+            return clip;
+        }
+
         public void Delete(Clip clip)
         {
             if (!_clips.Remove(clip) && !_snippets.Remove(clip)) return;

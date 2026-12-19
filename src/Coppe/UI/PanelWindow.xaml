@@ -356,6 +356,26 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
+            <!-- 消した直後だけ、一覧の下に重ねて出す。一覧は動かさない -->
+            <Grid x:Name="UndoBar" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10" Panel.ZIndex="5" Visibility="Collapsed">
+                <Border Background="{DynamicResource Toast}" CornerRadius="8" Padding="14,5,6,5">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="削除しました" Foreground="{DynamicResource ToastInk}" FontSize="13" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <Button x:Name="UndoButton" Style="{StaticResource Plain}" Background="{DynamicResource ToastButton}" Foreground="{DynamicResource ToastButtonInk}" FontWeight="Bold" Padding="10,4"
+                                Focusable="False" Click="OnUndo">取り消す</Button>
+                        <TextBlock x:Name="UndoKey" Foreground="{DynamicResource ToastHint}" FontSize="11" VerticalAlignment="Center" Margin="8,0,4,0"/>
+                    </StackPanel>
+                </Border>
+                <!-- 取り消せる残りの時間。右から短くなり、なくなると帯も消える -->
+                <Border CornerRadius="8" BorderThickness="0,0,0,3" BorderBrush="{DynamicResource ToastButton}" IsHitTestVisible="False">
+                    <Border.OpacityMask>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop x:Name="UndoLeft" Color="Black" Offset="1"/>
+                            <GradientStop x:Name="UndoGone" Color="Transparent" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.OpacityMask>
+                </Border>
+            </Grid>
             <StackPanel x:Name="EmptyBox" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30">
                 <TextBlock x:Name="EmptyText" Foreground="{DynamicResource Sub}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="24" IsHitTestVisible="False"/>
                 <!-- 登録したものが1つもないときは、ここから始められるように -->

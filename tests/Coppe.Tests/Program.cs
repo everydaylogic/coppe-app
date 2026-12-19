@@ -352,6 +352,51 @@ internal static class Tests
         Equal(0, ClipText.Matches("abc", new string[0]).Count);
     }
 
+    public static void 消したものを元に戻せる(string dir)
+    {
+        byte[] png = Enumerable.Range(0, 3000).Select(i => (byte)(i * 7)).ToArray();
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "a", T0);
+            Clip b = s.AddText(ClipKind.Text, "b", T0.AddMinutes(1));
+            s.AddText(ClipKind.Text, "c", T0.AddMinutes(2));
+            s.SetPinned(b, true);
+            ClipStore.Removed gone = s.DeleteForUndo(b);
+            Equal("c,a", Texts(s));
+            s.AddText(ClipKind.Text, "d", T0.AddMinutes(3));
+            True(ReferenceEquals(b, s.Restore(gone)), "同じ1件が戻る");
+            Equal("b,d,c,a", Texts(s));        // ピン留めは先頭のまま
+            True(b.Pinned, "ピン留めも戻る");
+            True(ReferenceEquals(b, s.Restore(gone)), "2回戻しても増えない");
+
+            // 消した後に同じものをコピーしていたら、増やさずにそちらを返す
+            Clip c = s.Clips.First(x => x.Text == "c");
+            ClipStore.Removed goneC = s.DeleteForUndo(c);
+            Clip again = s.AddText(ClipKind.Text, "c", T0.AddMinutes(4));
+            True(ReferenceEquals(again, s.Restore(goneC)), "あとからコピーした方を返す");
+            Equal(4, s.Clips.Count);
+
+            // 画像は、消したときにファイルも消えるが、戻すと元どおりに読める
+            Clip image = s.AddImage("img", 10, 20, s.EncryptImage(png), s.EncryptImage(new byte[] { 9 }), T0.AddMinutes(5));
+            ClipStore.Removed goneImage = s.DeleteForUndo(image);
+            Equal(0, Directory.GetFiles(Path.Combine(dir, "images")).Length);
+            s.Restore(goneImage);
+            True(s.ReadImage(image).SequenceEqual(png), "画像が戻る");
+
+            // 登録したものは、元の順番に戻る
+            foreach (string t in new[] { "一", "二", "三" }) s.SaveSnippet(new Clip { Kind = ClipKind.Text, Text = t });
+            s.Restore(s.DeleteForUndo(s.Snippets[1]));
+            Equal("一,二,三", string.Join(",", s.Snippets.Select(x => x.Text)));
+            True(s.DeleteForUndo(new Clip { Text = "ない" }) == null, "ないものは消せない");
+        }
+        using (var s = new ClipStore(dir, Key))
+        {
+            Equal("b,c,d,a", Texts(s, ClipFilter.Text));
+            Equal("一,二,三", string.Join(",", s.Snippets.Select(x => x.Text)));
+            True(s.ReadImage(s.Clips.First(x => x.Kind == ClipKind.Image)).SequenceEqual(png), "再起動しても画像が戻っている");
+        }
+    }
+
     public static void でたらめな操作を続けても手本と同じになる(string dir)
     {
         for (int seed = 0; seed < 30; seed++)
@@ -359,6 +404,8 @@ internal static class Tests
             string d = Path.Combine(dir, "s" + seed);
             var rng = new Random(seed);
             var model = new List<KeyValuePair<string, bool>>();     // 新しい順の、内容とピン留め
+            ClipStore.Removed removed = null;
+            KeyValuePair<string, bool> removedModel = default(KeyValuePair<string, bool>);
             var s = new ClipStore(d, Key);
             DateTime now = T0;
             for (int i = 0; i < 400; i++)
@@ -367,7 +414,24 @@ internal static class Tests
                 int at = model.Count == 0 ? -1 : rng.Next(model.Count);
                 switch (rng.Next(12))
                 {
-                    case 0: if (at >= 0) { s.Delete(s.Clips[at]); model.RemoveAt(at); } break;
+                    case 0:
+                        if (at < 0) break;
+                        // 消したものは、あとで戻すことがある
+                        removed = s.DeleteForUndo(s.Clips[at]); removedModel = model[at]; model.RemoveAt(at);
+                        break;
+                    case 4:
+                        if (removed == null || rng.Next(3) != 0) break;
+                        int same = model.FindIndex(m => m.Key == removedModel.Key);
+                        Clip back = s.Restore(removed);
+                        if (same >= 0) { if (removedModel.Value && !model[same].Value) model[same] = new KeyValuePair<string, bool>(model[same].Key, true); }
+                        else
+                        {
+                            // コピーした時刻の場所に戻る。ピン留めは先頭の組に入る
+                            var all = s.Clips.ToList();
+                            model.Insert(all.IndexOf(back), removedModel);
+                        }
+                        removed = null;
+                        break;
                     case 1:
                         if (at < 0) break;
                         s.SetPinned(s.Clips[at], !model[at].Value);
