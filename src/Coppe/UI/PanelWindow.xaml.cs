@@ -59,6 +59,7 @@ namespace Coppe.UI
         private bool _composing, _searchWaiting;
         private bool _usedKey, _heldLong;
         private bool _justPasted;       // C で貼ったまま、まだ次を選んでいない
+        private bool _plainNext;        // N を押した。Alt を離すと、書式なしで貼る
         private bool _staying;          // 開いたまま「貼って改行」している間。貼り付け先に移っても閉じない
         private Task _pasting = Task.CompletedTask;
         private Box _at;
@@ -240,7 +241,7 @@ namespace Coppe.UI
             _targetIsDesktop = ForegroundWindow.IsDesktop(_target);
             _targetImeOn = ImeState.IsOn(_target);
             _mode = Mode.Hold;
-            _usedKey = _heldLong = _justPasted = false;
+            _usedKey = _heldLong = _justPasted = _plainNext = false;
             _holdTimer.Stop();
             _holdTimer.Start();
             _keys.Start(_settings.Modifiers, _settings.Key, tick);
@@ -267,7 +268,7 @@ namespace Coppe.UI
         {
             if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
             HidePanel();
-            _usedKey = _heldLong = _justPasted = false;
+            _usedKey = _heldLong = _justPasted = _plainNext = false;
             _target = IntPtr.Zero;
             _targetRefusesInput = _targetIsDesktop = false;
             _targetImeOn = null;
@@ -296,7 +297,7 @@ namespace Coppe.UI
         private void Reopen(IntPtr target, Box at, Anchor kind)
         {
             bool back = IsAlive(target);
-            _usedKey = _heldLong = _justPasted = false;
+            _usedKey = _heldLong = _justPasted = _plainNext = false;
             _target = back ? target : IntPtr.Zero;
             _targetRefusesInput = back && ForegroundWindow.RefusesInput(target);
             _targetIsDesktop = back && ForegroundWindow.IsDesktop(target);
@@ -656,7 +657,7 @@ namespace Coppe.UI
         {
             if (_rows.Count == 0) return;
             index = Math.Max(0, Math.Min(_rows.Count - 1, index));
-            _justPasted = false;
+            _justPasted = _plainNext = false;
             Items.SelectedIndex = index;
             Items.ScrollIntoView(_rows[index]);
             // 大きく表示しているときは、選んだ行が高くなる。高くなった後で、もう一度見える所に出す
@@ -773,9 +774,13 @@ namespace Coppe.UI
             _hinted = row;
             if (row == null) return;
             bool copy = CopyOnlyFor(row.Clip);
+            // 書式を持つ行だけ、N で書式なしに切り替えられる。案内の長さは変えない（文の見える幅が変わらないように）
+            bool canSwitch = hold && !_justPasted && row.Clip == Selected && HasStyle(row.Clip);
+            bool plain = canSwitch && _plainNext;
             row.SetHint(waiting ? "" : hold && _justPasted ? "離すと閉じる"
+                : plain ? "離すと書式なし"
                 : hold ? (copy ? "離すとコピー" : "離すと貼り付け")
-                : copy ? "コピー" : "貼り付け", !hold);
+                : copy ? "コピー" : "貼り付け", !hold, canSwitch ? (plain ? "書式付き" : "書式なし") : "", plain);
         }
 
         private ClipRow RowUnderMouse()
@@ -848,9 +853,9 @@ namespace Coppe.UI
                         KeySender.SendNeutralKey();     // Alt+Shift で入力言語が切り替わらないように
                         PasteNewLine();
                     }
-                    else PasteSelected();
+                    else PasteSelected(_plainNext);
                     break;
-                case Key2.N: PasteSelected(true); break;
+                case Key2.N: SwitchPlain(); break;
                 case Key2.F: KeepOpen(); break;
                 case Key2.Space: ToggleLarge(); UpdateHints(); break;
                 case Key2.T: case Key2.Right: CycleTab(1); break;
@@ -882,7 +887,7 @@ namespace Coppe.UI
             }
             if (_justPasted) HidePanel();       // C で貼ったものを、もう一度貼らない
             else if (held < TapMilliseconds && !_usedKey) KeepOpen();
-            else if (Selected != null) PasteSelected();
+            else if (Selected != null) PasteSelected(_plainNext);
             else HidePanel();
         }
 
@@ -1345,6 +1350,20 @@ namespace Coppe.UI
         /// Alt を押したままなら C か Shift+Enter、開いたままなら Shift+Enter、マウスなら右クリックのメニューから。
         /// 改行は Enter キーではなく文字として貼る。Enter で送信されるアプリで、途中で送ってしまわないように。
         /// </summary>
+        /// <summary>N。Alt を離したときに、書式なしで貼るかどうかを切り替える。書式を持つものだけ。</summary>
+        private void SwitchPlain()
+        {
+            if (Selected == null || !HasStyle(Selected)) return;
+            _plainNext = !_plainNext;
+            ShowHint();
+        }
+
+        private void OnPlainSwitch(object sender, RoutedEventArgs e)
+        {
+            _usedKey = true;
+            SwitchPlain();
+        }
+
         private void PasteAndStay()
         {
             Clip clip = Selected;

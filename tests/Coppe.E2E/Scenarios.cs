@@ -1661,8 +1661,33 @@ internal static partial class Program
             Copy("書式のない文");
             Report("書式のないコピーには出さない", false, Menu().Contains("書式なし"));
             Bold();
-            Check("Altを押したまま N で、書式なしで貼る", "太字の文", () => { HoldOpen(); Tap('N'); Sleep(300); Up(ALT); });
+            string before = "", after = "";
+            Check("Altを押したまま N を押して離すと、書式なしで貼る", "太字の文", () =>
+            {
+                HoldOpen(); Tap('V'); Tap('B'); Sleep(300);
+                before = PanelTexts() + "|" + PanelButtons(); Shot("plain-switch-1");
+                Tap('N'); Sleep(300);
+                after = PanelTexts() + "|" + PanelButtons(); Shot("plain-switch-2");
+                Up(ALT);
+            });
+            Console.WriteLine("      N の前: " + before + "\n      N の後: " + after);
+            Report("書式の付いたものを選ぶと「離すと貼り付け」と「N 書式なし」が出る", "True True", before.Contains("離すと貼り付け") + " " + before.Split('|').Contains("書式なし"));
+            Report("N を押すと「離すと書式なし」と「書式付き」に変わる", "True True", after.Contains("離すと書式なし") + " " + after.Split('|').Contains("書式付き"));
             Report("（押したまま）クリップボードは文字だけになる", false, Styled());
+            Bold();
+            Check("N をもう一度押すと、書式付きに戻る", "太字の文", () => { HoldOpen(); Tap('V'); Tap('B'); Tap('N'); Sleep(150); Tap('N'); Sleep(300); Up(ALT); });
+            Report("（N を2回）クリップボードに書式が残る", true, Styled());
+            Check("N の後で別の行に移ると、切り替えは戻る", "太字の文", () => { HoldOpen(); Tap('V'); Tap('B'); Tap('N'); Sleep(150); Tap('V'); Tap('B'); Sleep(300); Up(ALT); });
+            Report("（移った後）クリップボードに書式が残る", true, Styled());
+            Check("N の後、Enter でも書式なしで貼る", "太字の文", () => { HoldOpen(); Tap('V'); Tap('B'); Tap('N'); Sleep(150); Tap(ENTER); Sleep(300); Up(ALT); });
+            Report("（Enter）クリップボードは文字だけになる", false, Styled());
+            Copy("書式のない文");
+            string plainRow = "";
+            Check("書式のないものでは、N の案内は出ず、N を押してもふつうに貼る", "書式のない文", () =>
+            {
+                HoldOpen(); Tap('V'); Tap('B'); Sleep(300); plainRow = PanelTexts() + "|" + PanelButtons(); Tap('N'); Sleep(200); Up(ALT);
+            });
+            Report("（書式なし）「書式なし」の案内は出ない", false, plainRow.Split('|').Contains("書式なし"));
             CloseAll();
         });
 
