@@ -96,7 +96,7 @@ namespace Coppe.Core
             double from = pieces.Min(p => p.Y), to = pieces.Max(p => p.Bottom);
             int left = Math.Max(0, (int)pieces[0].X - 2), right = Math.Min(width - 1, (int)pieces.Last().Right + 2);
             int top = Math.Max(0, (int)from), bottom = Math.Min(height - 1, (int)(to + (to - from) * 0.2));
-            List<Mark> marks = FindMarks(pixels, width, left, top, right, bottom);
+            List<Mark> marks = FindMarks(pixels, width, left, top, right, bottom, out Func<int, int, double> ink);
             if (marks.Count == 0) return null;
 
             int full = marks.Max(m => m.Height);
@@ -112,17 +112,30 @@ namespace Coppe.Core
             {
                 int at = tall.Count(t => t.Left + t.Right < m.Left + m.Right);
                 if (at == 0 || at == letters.Length || !char.IsDigit(letters[at - 1]) || !char.IsDigit(letters[at])) continue;
-                // 「,」は、数字の下の線より下まで伸びる
-                found[at] = m.Bottom > line + full * 0.12 ? ',' : old.TryGetValue(at, out char was) ? was : '.';
+                // 「,」は、数字の下の線より下まで伸びる。小さい字では、伸びた所が薄くて形には残らないので、濃さでも見る
+                found[at] = m.Bottom > line + full * 0.12 || Tail(m, line, full, ink) ? ',' : old.TryGetValue(at, out char was) ? was : '.';
             }
             dots = found.Keys.ToList();
             return string.Concat(letters.Select((c, i) => found.TryGetValue(i, out char dot) ? dot + c.ToString() : c.ToString()));
         }
 
-        /// <summary>つながっている線のかたまりを集める。紙と字の、どちらが暗くてもよい。</summary>
-        private static List<Mark> FindMarks(byte[] pixels, int width, int left, int top, int right, int bottom)
+        /// <summary>小さな点の、数字の下の線より下に、はっきり濃い所があるか（「,」のしっぽ）。「.」はほぼない。</summary>
+        private static bool Tail(Mark m, int line, int full, Func<int, int, double> ink)
+        {
+            double above = 0, below = 0;
+            for (int x = m.Left - 1; x <= m.Right + 1; x++)
+            {
+                for (int y = m.Top; y <= line; y++) above += ink(x, y);
+                for (int y = line + 1; y <= line + Math.Max(1, (int)(full * 0.3)); y++) below += ink(x, y);
+            }
+            return above > 0 && below > above * 0.2;
+        }
+
+        /// <summary>つながっている線のかたまりを集める。紙と字の、どちらが暗くてもよい。ink は、その場所の字の濃さ（0〜1）。</summary>
+        private static List<Mark> FindMarks(byte[] pixels, int width, int left, int top, int right, int bottom, out Func<int, int, double> ink)
         {
             var marks = new List<Mark>();
+            ink = (x, y) => 0;
             int w = right - left + 1, h = bottom - top + 1;
             if (w < 4 || h < 6) return marks;
             var light = new int[w * h];
@@ -139,14 +152,16 @@ namespace Coppe.Core
             if (high - low < 40) return marks;       // 薄すぎて見分けられない
             int middle = (low + high) / 2;
             bool darkPaper = count.Take(middle + 1).Sum() > w * h / 2;
+            int lo = low, hi = high;
+            ink = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : Math.Max(0, Math.Min(1, (darkPaper ? light[y * w + x] - lo : hi - light[y * w + x]) / (double)(hi - lo)));
 
-            bool[] ink = light.Select(v => v > middle == darkPaper).ToArray();
+            bool[] isInk = light.Select(v => v > middle == darkPaper).ToArray();
             var next = new Stack<int>();
-            for (int start = 0; start < ink.Length; start++)
+            for (int start = 0; start < isInk.Length; start++)
             {
-                if (!ink[start]) continue;
+                if (!isInk[start]) continue;
                 var mark = new Mark { Left = w, Top = h };
-                ink[start] = false;
+                isInk[start] = false;
                 for (next.Push(start); next.Count > 0;)
                 {
                     int at = next.Pop(), x = at % w, y = at / w;
@@ -156,7 +171,7 @@ namespace Coppe.Core
                     mark.Bottom = Math.Max(mark.Bottom, y);
                     for (int ny = Math.Max(0, y - 1); ny <= Math.Min(h - 1, y + 1); ny++)
                         for (int nx = Math.Max(0, x - 1); nx <= Math.Min(w - 1, x + 1); nx++)
-                            if (ink[ny * w + nx]) { ink[ny * w + nx] = false; next.Push(ny * w + nx); }
+                            if (isInk[ny * w + nx]) { isInk[ny * w + nx] = false; next.Push(ny * w + nx); }
                 }
                 marks.Add(mark);
             }
