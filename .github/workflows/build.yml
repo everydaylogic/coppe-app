@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']     # 版の印を付けると、Releases にも置く
   workflow_dispatch:
 
 permissions:
@@ -61,3 +62,31 @@ jobs:
           path: shots
           retention-days: 7
           if-no-files-found: ignore
+
+  # 版の印（v0.18.0 など）を付けたときだけ。ビルドとテストが通った物を、そのまま Releases に置く
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: coppe
+          path: out
+
+      - name: Releases に置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Coppe/Coppe.csproj)
+          if [ "$TAG" != "v$version" ]; then echo "::error::印 $TAG と coppe の版 $version が違います"; exit 1; fi
+          notes=.github/release-notes/$TAG.md
+          if [ ! -f "$notes" ]; then echo "::error::$notes がありません"; exit 1; fi
+          ls -l out
+          gh release create "$TAG" out/coppe-setup.exe out/coppe.exe out/coppe-read.onnx --title "coppe $TAG" --notes-file "$notes"
