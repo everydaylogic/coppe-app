@@ -57,10 +57,15 @@
                     </DockPanel>
                 </StackPanel>
                 <TextBlock x:Name="Folder" Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource Sub}" Margin="10,3,0,0" HorizontalAlignment="Right" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
-                <StackPanel x:Name="End" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
-                    <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,3,0,0"/>
-                    <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="14,0" Height="32" Margin="10,-5,-2,0"
-                            ToolTip="Enterキーか、行のダブルクリックでもできます" Visibility="Collapsed"/>
+                <StackPanel x:Name="End" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,3,0,0"/>
+                        <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="14,0" Height="32" Margin="10,-5,-2,0"
+                                ToolTip="Enterキーか、行のダブルクリックでもできます" Visibility="Collapsed"/>
+                    </StackPanel>
+                    <!-- 大きく表示しているときは、文の幅を削らないように、案内の下に積む -->
+                    <ui:KeyHint x:Name="Switch" Cap="N" Label="{Binding Switch}" Padding="4,2" Margin="0,4,-4,0" HorizontalAlignment="Right"
+                                Click="OnPlainSwitch" Visibility="Collapsed"/>
                 </StackPanel>
             </Grid>
             <DataTemplate.Triggers>
@@ -71,6 +76,12 @@
                 <DataTrigger Binding="{Binding IsButton}" Value="True">
                     <Setter TargetName="Says" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="Do" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasSwitch}" Value="True">
+                    <Setter TargetName="Switch" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsPlain}" Value="True">
+                    <Setter TargetName="Says" Property="Foreground" Value="{DynamicResource Brand}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Clip.Title}" Value="">
                     <Setter TargetName="Name" Property="Visibility" Value="Collapsed"/>
@@ -323,6 +334,7 @@
                                         <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,2,0"/>
                                         <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="14,0" Height="32" Margin="8,0,0,0"
                                                 ToolTip="Enterキーか、行のダブルクリックでもできます" Visibility="Collapsed"/>
+                                        <ui:KeyHint x:Name="Switch" Cap="N" Label="{Binding Switch}" Padding="4,2" Margin="8,0,0,0" Click="OnPlainSwitch" Visibility="Collapsed"/>
                                     </StackPanel>
                                 </Border>
                             </DockPanel>
@@ -335,6 +347,12 @@
                             <DataTrigger Binding="{Binding IsButton}" Value="True">
                                 <Setter TargetName="Says" Property="Visibility" Value="Collapsed"/>
                                 <Setter TargetName="Do" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HasSwitch}" Value="True">
+                                <Setter TargetName="Switch" Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsPlain}" Value="True">
+                                <Setter TargetName="Says" Property="Foreground" Value="{DynamicResource Brand}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                                 <Setter TargetName="Back" Property="Background" Value="{DynamicResource Pick}"/>
