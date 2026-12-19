@@ -261,8 +261,7 @@ internal static partial class Program
             Click(r.Left + 120, r.Top + 130 + 52, 8);      // 2件目（1件目はピン留めした「ぶどう狩り」）
             Sleep(500);
             Shot("context-menu");
-            for (int i = 0; i < 4; i++) Tap(DOWN);
-            Tap(ENTER); Sleep(500);
+            InvokeMenu("登録する"); Sleep(500);
             AutomationElement folder = Find("カテゴリ", ControlType.ComboBox);
             ((ValuePattern)folder.GetCurrentPattern(ValuePattern.Pattern)).SetValue("くだもの");
             Sleep(200);
@@ -278,8 +277,7 @@ internal static partial class Program
             Type("ぶどう"); Sleep(300); Tap(DOWN); Sleep(100);
             Invoke("その他"); Sleep(500);
             Shot("more-menu");
-            for (int i = 0; i < 4; i++) Tap(DOWN);
-            Tap(ENTER); Sleep(500);
+            InvokeMenu("登録する"); Sleep(500);
             Tap(ESC); Sleep(300);
             Tap(ENTER);
         });
