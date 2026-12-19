@@ -47,6 +47,9 @@ namespace Coppe
                 ? Path.GetFullPath(args[1])
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "coppe");
             Directory.CreateDirectory(directory);
+            // 前回の起動で使った部分を覚えておき、次からは空いている CPU で先に準備させる（起動が速くなる）
+            System.Runtime.ProfileOptimization.SetProfileRoot(directory);
+            System.Runtime.ProfileOptimization.StartProfile("startup.profile");
             Log.Open(directory);
             FinePart.Open(directory);
 
