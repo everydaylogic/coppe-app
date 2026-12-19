@@ -4,7 +4,7 @@
         xmlns:ui="clr-namespace:Coppe.UI"
         Title="coppe パネル" Width="440" Height="470"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
-        WindowStartupLocation="Manual" Background="White" BorderBrush="#AEBAC7" BorderThickness="1" Foreground="{StaticResource Ink}"
+        WindowStartupLocation="Manual" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Frame}" BorderThickness="1" Foreground="{DynamicResource Ink}"
         FontFamily="{StaticResource UiFont}" FontSize="15" UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
     <Window.Resources>
@@ -16,7 +16,7 @@
                         Focusable="False" VerticalAlignment="Center" Click="OnEasyFix" Visibility="Collapsed">編集</Button>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding EasyPrimary}" FontSize="21" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock x:Name="Second" Text="{Binding EasySecondary}" FontSize="16" Foreground="#4A5563" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="Second" Text="{Binding EasySecondary}" FontSize="16" Foreground="{DynamicResource Ink2}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
             <DataTemplate.Triggers>
@@ -52,11 +52,11 @@
                         <StackPanel x:Name="PictureWords" Margin="14,0,0,0" VerticalAlignment="Center">
                             <TextBlock ui:Highlight.Text="{Binding Primary}" ui:Highlight.Terms="{Binding Terms}" TextTrimming="CharacterEllipsis"/>
                             <TextBlock ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,3,0,0"
-                                       Foreground="{StaticResource Sub}" TextWrapping="Wrap" MaxHeight="64" TextTrimming="CharacterEllipsis"/>
+                                       Foreground="{DynamicResource Sub}" TextWrapping="Wrap" MaxHeight="64" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </DockPanel>
                 </StackPanel>
-                <TextBlock x:Name="Folder" Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}" Margin="10,3,0,0" HorizontalAlignment="Right" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Folder" Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource Sub}" Margin="10,3,0,0" HorizontalAlignment="Right" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                 <StackPanel x:Name="End" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
                     <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,3,0,0"/>
                     <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="14,0" Height="32" Margin="10,-5,-2,0"
@@ -115,7 +115,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Box" Background="White" BorderBrush="#EEF1F5" BorderThickness="0,0,0,1" Padding="14,0">
+                        <Border x:Name="Box" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource LineSoft}" BorderThickness="0,0,0,1" Padding="14,0">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -125,10 +125,10 @@
                                     <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
                                     <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
                                 </MultiDataTrigger.Conditions>
-                                <Setter TargetName="Box" Property="Background" Value="{StaticResource Soft}"/>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Soft}"/>
                             </MultiDataTrigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{StaticResource Pick}"/>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource Pick}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -144,13 +144,13 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <DockPanel Height="24" Background="Transparent" Margin="18,0">
-                            <Path DockPanel.Dock="Left" Data="M0,4 L4,0 L8,4" Stroke="{StaticResource Sub}" StrokeThickness="1.5" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="Words" DockPanel.Dock="Left" Text="{TemplateBinding Content}" FontSize="11" Foreground="{StaticResource Sub}" Margin="6,0,10,0" VerticalAlignment="Center"/>
-                            <Border Height="1" Background="#CBD3DC" VerticalAlignment="Center"/>
+                            <Path DockPanel.Dock="Left" Data="M0,4 L4,0 L8,4" Stroke="{DynamicResource Sub}" StrokeThickness="1.5" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Words" DockPanel.Dock="Left" Text="{TemplateBinding Content}" FontSize="11" Foreground="{DynamicResource Sub}" Margin="6,0,10,0" VerticalAlignment="Center"/>
+                            <Border Height="1" Background="{DynamicResource Rule}" VerticalAlignment="Center"/>
                         </DockPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Words" Property="Foreground" Value="{StaticResource Link}"/>
+                                <Setter TargetName="Words" Property="Foreground" Value="{DynamicResource Link}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -160,7 +160,7 @@
 
         <!-- 空の欄に薄く出す例 -->
         <Style x:Key="Example" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#6B7682"/>
+            <Setter Property="Foreground" Value="{DynamicResource Faint}"/>
             <Setter Property="IsHitTestVisible" Value="False"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="11,0"/>
@@ -178,12 +178,12 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <Border x:Name="EasyTop" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,8,20,16"
-                    Background="White" MouseLeftButtonDown="OnDragBar" Visibility="Collapsed">
+            <Border x:Name="EasyTop" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="20,8,20,16"
+                    Background="{DynamicResource Paper}" MouseLeftButtonDown="OnDragBar" Visibility="Collapsed">
                 <StackPanel>
                     <DockPanel Margin="0,0,-8,0">
                         <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Height="40" FontSize="18" FontWeight="Bold" Padding="18,0" Focusable="False"
-                                Background="{StaticResource Soft}" BorderThickness="0" Click="OnEasySettings">設定</Button>
+                                Background="{DynamicResource Soft}" BorderThickness="0" Click="OnEasySettings">設定</Button>
                         <TextBlock x:Name="EasyTitle" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
                     </DockPanel>
                     <UniformGrid Rows="1" Margin="-6,8,-6,0">
@@ -192,19 +192,19 @@
                     </UniformGrid>
                 </StackPanel>
             </Border>
-            <Border x:Name="EasyBottom" Grid.Row="4" Background="{StaticResource Soft}" Padding="20,16" Visibility="Collapsed">
+            <Border x:Name="EasyBottom" Grid.Row="4" Background="{DynamicResource Soft}" Padding="20,16" Visibility="Collapsed">
                 <UniformGrid Rows="1" Margin="-6,0">
                     <Button x:Name="EasyAdd" Style="{StaticResource Main}" Height="56" FontSize="20" Focusable="False" Margin="6,0" Click="OnEasyAdd">＋ 登録する</Button>
                     <Button Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Margin="6,0" Click="OnEasyClose">閉じる</Button>
                 </UniformGrid>
             </Border>
 
-            <Border x:Name="TabRow" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="10,0,6,0" Height="42"
-                    Background="White" MouseLeftButtonDown="OnDragBar">
+            <Border x:Name="TabRow" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="10,0,6,0" Height="42"
+                    Background="{DynamicResource Paper}" MouseLeftButtonDown="OnDragBar">
                 <DockPanel LastChildFill="False">
                     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" VerticalAlignment="Center" Click="OnSettingsButton" ToolTip="設定" AutomationProperties.Name="設定">
                         <Path Data="M2,4 L14,4 M2,8 L14,8 M2,12 L14,12 M5,2.5 L5,5.5 M11,6.5 L11,9.5 M6,10.5 L6,13.5" Width="16" Height="16"
-                              Stroke="{StaticResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                              Stroke="{DynamicResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Button>
                     <RadioButton x:Name="TabAll" Style="{StaticResource Tab}" GroupName="Filter" Tag="All" Checked="OnTab">すべて</RadioButton>
                     <RadioButton x:Name="TabText" Style="{StaticResource Tab}" GroupName="Filter" Tag="Text" Checked="OnTab">テキスト</RadioButton>
@@ -218,21 +218,21 @@
             <DockPanel x:Name="SearchRow" Grid.Row="1" Margin="8,8,8,6">
                 <!-- 文字を打っている間は隠して、検索欄を広く使う -->
                 <StackPanel x:Name="SideButtons" DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ui:KeyHint x:Name="LargeButton" Cap="Space" Background="#F0F3F6" Padding="7,0,9,0" Margin="6,0,0,0" Click="OnLargeButton"/>
-                    <ui:KeyHint x:Name="ScreenButton" Label="画面の文字" Background="#F0F3F6" Padding="7,0,9,0" Margin="6,0,0,0" Click="OnScreenButton"
+                    <ui:KeyHint x:Name="LargeButton" Cap="Space" Background="{DynamicResource Well}" Padding="7,0,9,0" Margin="6,0,0,0" Click="OnLargeButton"/>
+                    <ui:KeyHint x:Name="ScreenButton" Label="画面の文字" Background="{DynamicResource Well}" Padding="7,0,9,0" Margin="6,0,0,0" Click="OnScreenButton"
                                 ToolTip="画面の文字を囲んでコピー" AutomationProperties.Name="画面の文字をコピー"
                                 Icon="M1,4.5 L1,1 L4.5,1 M11.5,1 L15,1 L15,4.5 M15,11.5 L15,15 L11.5,15 M4.5,15 L1,15 L1,11.5 M5,5 L11,5 M8,5 L8,11.5"/>
                 </StackPanel>
                 <Grid PreviewMouseLeftButtonDown="OnSearchPress">
                     <TextBox x:Name="SearchBox" Height="34" InputMethod.IsInputMethodEnabled="True" Style="{StaticResource SearchField}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
                     <Path x:Name="SearchIcon" Data="M6.5,1.5 A5,5 0 1 1 6.49,1.5 M10.2,10.2 L14.5,14.5" Width="16" Height="16" Margin="10,0,0,0" IsHitTestVisible="False"
-                          HorizontalAlignment="Left" VerticalAlignment="Center" Stroke="{StaticResource Sub}" StrokeThickness="1.5" StrokeEndLineCap="Round"/>
+                          HorizontalAlignment="Left" VerticalAlignment="Center" Stroke="{DynamicResource Sub}" StrokeThickness="1.5" StrokeEndLineCap="Round"/>
                     <ContentControl x:Name="SearchCap" Style="{StaticResource Cap}" Content="F" Margin="8,0,0,0" HorizontalAlignment="Left" Visibility="Collapsed"/>
-                    <TextBlock x:Name="SearchHint" Text="検索" FontSize="13" Foreground="{StaticResource Sub}" IsHitTestVisible="False" Margin="36,0,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="SearchHint" Text="検索" FontSize="13" Foreground="{DynamicResource Sub}" IsHitTestVisible="False" Margin="36,0,0,0" VerticalAlignment="Center"/>
                 </Grid>
             </DockPanel>
 
-            <Border x:Name="FolderRow" Grid.Row="2" Padding="12,8,12,2" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Visibility="Collapsed">
+            <Border x:Name="FolderRow" Grid.Row="2" Padding="12,8,12,2" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Visibility="Collapsed">
                 <DockPanel>
                     <Button x:Name="AddSnippetButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Click="OnAddSnippet" FontSize="12" Padding="10,5"
                             VerticalAlignment="Top" Margin="8,0,0,0" AutomationProperties.Name="追加">＋ 追加</Button>
@@ -242,7 +242,7 @@
                 </DockPanel>
             </Border>
 
-            <ListBox x:Name="Items" Grid.Row="3" BorderThickness="0" Padding="0" Background="White" Focusable="False"
+            <ListBox x:Name="Items" Grid.Row="3" BorderThickness="0" Padding="0" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" Focusable="False"
                      HorizontalContentAlignment="Stretch" SelectionMode="Single" PreviewMouseMove="OnItemsMouseMove"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -277,10 +277,10 @@
                                                 <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
                                                 <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
                                             </MultiDataTrigger.Conditions>
-                                            <Setter TargetName="Box" Property="Background" Value="{StaticResource Soft}"/>
+                                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Soft}"/>
                                         </MultiDataTrigger>
                                         <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Box" Property="Background" Value="{StaticResource Pick}"/>
+                                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Pick}"/>
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -303,21 +303,22 @@
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,7">
                                 <TextBlock ui:Highlight.Text="{Binding Primary}" ui:Highlight.Terms="{Binding Terms}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,3,0,0"
-                                           Foreground="{StaticResource Sub}" TextTrimming="CharacterEllipsis"/>
+                                           Foreground="{DynamicResource Sub}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <TextBlock x:Name="Folder" Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{StaticResource Sub}"
+                            <TextBlock x:Name="Folder" Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource Sub}"
                                        VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                             <!-- 貼り付けるボタンや案内は、文字の上に重ねる。出たり消えたりしても文字が動かないように -->
                             <DockPanel x:Name="End" Grid.ColumnSpan="4" HorizontalAlignment="Right" Margin="0,0,-2,0" Visibility="Collapsed">
-                                <Border x:Name="Fade" Width="30">
-                                    <Border.Background>
+                                <!-- 地の色から、文字の上へ少しずつ消えていく -->
+                                <Border x:Name="Fade" Width="30" Background="{DynamicResource Soft}">
+                                    <Border.OpacityMask>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#00EDF1F5" Offset="0"/>
-                                            <GradientStop Color="#EDF1F5" Offset="1"/>
+                                            <GradientStop Color="Transparent" Offset="0"/>
+                                            <GradientStop Color="Black" Offset="1"/>
                                         </LinearGradientBrush>
-                                    </Border.Background>
+                                    </Border.OpacityMask>
                                 </Border>
-                                <Border x:Name="Back" Background="{StaticResource Soft}">
+                                <Border x:Name="Back" Background="{DynamicResource Soft}">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,2,0"/>
                                         <Button x:Name="Do" Style="{StaticResource Main}" Content="{Binding Hint}" Click="OnPasteHere" Focusable="False" FontSize="13" Padding="14,0" Height="32" Margin="8,0,0,0"
@@ -336,22 +337,15 @@
                                 <Setter TargetName="Do" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                <Setter TargetName="Back" Property="Background" Value="{StaticResource Pick}"/>
-                                <Setter TargetName="Fade" Property="Background">
-                                    <Setter.Value>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#00FBE3B9" Offset="0"/>
-                                            <GradientStop Color="#FBE3B9" Offset="1"/>
-                                        </LinearGradientBrush>
-                                    </Setter.Value>
-                                </Setter>
+                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource Pick}"/>
+                                <Setter TargetName="Fade" Property="Background" Value="{DynamicResource Pick}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsImage}" Value="True">
                                 <Setter TargetName="Thumb" Property="Visibility" Value="Visible"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsBody}" Value="True">
                                 <Setter TargetName="Second" Property="FontSize" Value="15"/>
-                                <Setter TargetName="Second" Property="Foreground" Value="{StaticResource Ink}"/>
+                                <Setter TargetName="Second" Property="Foreground" Value="{DynamicResource Ink}"/>
                                 <Setter TargetName="Second" Property="Margin" Value="0,1,0,0"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Secondary}" Value="">
@@ -363,12 +357,12 @@
             </ListBox>
 
             <StackPanel x:Name="EmptyBox" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="30">
-                <TextBlock x:Name="EmptyText" Foreground="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="24" IsHitTestVisible="False"/>
+                <TextBlock x:Name="EmptyText" Foreground="{DynamicResource Sub}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="24" IsHitTestVisible="False"/>
                 <!-- 登録したものが1つもないときは、ここから始められるように -->
                 <Button x:Name="EmptyAdd" Style="{StaticResource Main}" HorizontalAlignment="Center" Margin="0,16,0,0" Focusable="False" Click="OnAddSnippet">＋ 登録する</Button>
             </StackPanel>
 
-            <Border x:Name="HintRow" Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="8,6" Height="45">
+            <Border x:Name="HintRow" Grid.Row="4" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="8,6" Height="45">
                 <Grid>
                     <!-- キーを押している間は、使えるキー -->
                     <DockPanel x:Name="HoldKeys" LastChildFill="False" Margin="2,0">
@@ -376,7 +370,7 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,6,0">
                             <ui:KeyHint x:Name="NextButton" Padding="6,5,0,5" Click="OnNextButton" AutomationProperties.Name="次へ"/>
                             <ui:KeyHint x:Name="BackButton" Cap="B" Padding="3,5,0,5" Click="OnBackButton" AutomationProperties.Name="前へ"/>
-                            <TextBlock x:Name="MoveText" Text="次・前へ" FontSize="12" Foreground="#3D4856" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="MoveText" Text="次・前へ" FontSize="12" Foreground="{DynamicResource Ink2}" Margin="6,0,0,0" VerticalAlignment="Center"/>
                         </StackPanel>
                         <ui:KeyHint x:Name="MoreButton" Cap="C" Margin="0,0,4,0" Click="OnMoreButton"/>
                         <ui:KeyHint x:Name="PinKey" Margin="0,0,4,0" Click="OnPinButton"/>
@@ -396,40 +390,40 @@
         </Grid>
 
         <!-- 穴埋め -->
-        <Grid x:Name="FillView" Background="White" Visibility="Collapsed">
+        <Grid x:Name="FillView" Background="{DynamicResource Paper}" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Border Background="White" Padding="18,18,18,10" MouseLeftButtonDown="OnDragBar">
+            <Border Background="{DynamicResource Paper}" Padding="18,18,18,10" MouseLeftButtonDown="OnDragBar">
                 <TextBlock x:Name="FillTitle" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
             </Border>
             <!-- 文の中の、空いている所に直接入れる -->
-            <Border Grid.Row="1" Margin="18,2,18,0" Background="{StaticResource Soft}" CornerRadius="8">
+            <Border Grid.Row="1" Margin="18,2,18,0" Background="{DynamicResource Soft}" CornerRadius="8">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Padding="16,12">
                     <TextBlock x:Name="FillBody" FontSize="16" TextWrapping="Wrap" LineHeight="27"/>
                 </ScrollViewer>
             </Border>
             <DockPanel Grid.Row="2" Margin="18,14,18,18" LastChildFill="False">
-                <TextBlock x:Name="FillHint" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="FillHint" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center"/>
                 <Button x:Name="FillOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnFillOk"/>
                 <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">戻る</Button>
             </DockPanel>
         </Grid>
 
         <!-- 編集 -->
-        <Grid x:Name="EditView" Background="White" Visibility="Collapsed">
+        <Grid x:Name="EditView" Background="{DynamicResource Paper}" Visibility="Collapsed">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
-            <Border Background="White" Padding="18,18,18,12" MouseLeftButtonDown="OnDragBar">
+            <Border Background="{DynamicResource Paper}" Padding="18,18,18,12" MouseLeftButtonDown="OnDragBar">
                 <StackPanel>
                     <TextBlock x:Name="EditTitle" FontSize="16" FontWeight="Bold"/>
-                    <TextBlock x:Name="EditNote" FontSize="13" Foreground="#3D4856" Margin="0,4,0,0"/>
+                    <TextBlock x:Name="EditNote" FontSize="13" Foreground="{DynamicResource Ink2}" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
             <Grid x:Name="SnippetFields" Grid.Row="1" Margin="18,0,18,12">
@@ -461,11 +455,11 @@
                     <Button x:Name="BlankButton" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Click="OnInsertBlank" AutomationProperties.Name="入力欄を入れる"
                             ToolTip="貼り付けるときに入力する場所を作ります（宛名や日付など）">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{}{ }" FontWeight="Bold" Foreground="{StaticResource Sub}" Margin="0,0,6,0"/>
+                            <TextBlock Text="{}{ }" FontWeight="Bold" Foreground="{DynamicResource Sub}" Margin="0,0,6,0"/>
                             <TextBlock Text="入力欄を入れる"/>
                         </StackPanel>
                     </Button>
-                    <TextBlock x:Name="EditKeys" DockPanel.Dock="Right" FontSize="12" Foreground="{StaticResource Sub}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="EditKeys" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <DockPanel LastChildFill="False" Margin="0,6,0,0">
                     <Button Style="{StaticResource Plain}" Click="OnEditCancel" ToolTip="Escキーでも戻ります">戻る</Button>
@@ -479,14 +473,14 @@
         </Grid>
 
         <!-- かんたんモード: 登録する、直す -->
-        <DockPanel x:Name="EasyEditView" KeyboardNavigation.TabNavigation="Cycle" Background="White" Visibility="Collapsed">
-            <Border DockPanel.Dock="Top" Background="White" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
+        <DockPanel x:Name="EasyEditView" KeyboardNavigation.TabNavigation="Cycle" Background="{DynamicResource Paper}" Visibility="Collapsed">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Paper}" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
                 <TextBlock x:Name="EasyEditTitle" FontSize="22" FontWeight="Bold"/>
             </Border>
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource Soft}" Padding="20,16">
                 <DockPanel>
                     <Button x:Name="EasyDelete" Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Padding="20,0" Margin="0,0,12,0"
-                            Foreground="#A32018" Click="OnEasyDelete">消す</Button>
+                            Foreground="{DynamicResource Danger}" Click="OnEasyDelete">消す</Button>
                     <UniformGrid Rows="1" Margin="-6,0">
                         <Button Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyEditCancel">戻る</Button>
                         <Button x:Name="EasyEditOk" Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Click="OnEasyEditOk"/>
@@ -501,7 +495,7 @@
                 </Grid>
                 <DockPanel DockPanel.Dock="Top" Margin="0,14,0,6" MinHeight="40">
                     <Button x:Name="EasyPaste" DockPanel.Dock="Right" Style="{StaticResource Plain}" Height="40" FontSize="17" FontWeight="Bold" Padding="14,0"
-                            Background="{StaticResource Soft}" BorderThickness="0" Click="OnEasyPaste">さっきコピーしたものを入れる</Button>
+                            Background="{DynamicResource Soft}" BorderThickness="0" Click="OnEasyPaste">さっきコピーしたものを入れる</Button>
                     <TextBlock FontSize="18" FontWeight="Bold" VerticalAlignment="Center">内容</TextBlock>
                 </DockPanel>
                 <Grid>
@@ -514,21 +508,21 @@
         </DockPanel>
 
         <!-- かんたんモード: 確認（消す前、直したのに戻るとき） -->
-        <DockPanel x:Name="EasyAskView" KeyboardNavigation.TabNavigation="Cycle" Background="White" Visibility="Collapsed">
-            <Border DockPanel.Dock="Top" Background="White" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
+        <DockPanel x:Name="EasyAskView" KeyboardNavigation.TabNavigation="Cycle" Background="{DynamicResource Paper}" Visibility="Collapsed">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Paper}" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
                 <TextBlock x:Name="EasyAskTitle" FontSize="22" FontWeight="Bold" TextWrapping="Wrap"/>
             </Border>
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource Soft}" Padding="20,16">
                 <UniformGrid Rows="1" Margin="-6,0">
                     <Button x:Name="EasyKeep" Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Margin="6,0" Click="OnEasyKeep"/>
-                    <Button x:Name="EasyGo" Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Background="{StaticResource Danger}" Click="OnEasyGo"/>
+                    <Button x:Name="EasyGo" Style="{StaticResource Main}" Height="56" FontSize="20" Margin="6,0" Background="{DynamicResource Danger}" Click="OnEasyGo"/>
                 </UniformGrid>
             </Border>
             <StackPanel Margin="20,16">
-                <Border x:Name="EasyAskItem" Background="{StaticResource Soft}" CornerRadius="8" Padding="20,16" Margin="0,0,0,16">
+                <Border x:Name="EasyAskItem" Background="{DynamicResource Soft}" CornerRadius="8" Padding="20,16" Margin="0,0,0,16">
                     <StackPanel>
                         <TextBlock x:Name="EasyAskName" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="EasyAskBody" FontSize="18" Foreground="#3D4856" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                        <TextBlock x:Name="EasyAskBody" FontSize="18" Foreground="{DynamicResource Ink2}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                    LineHeight="28" LineStackingStrategy="BlockLineHeight" MaxHeight="168" Margin="0,4,0,0"/>
                     </StackPanel>
                 </Border>
@@ -537,11 +531,11 @@
         </DockPanel>
 
         <!-- かんたんモード: 設定 -->
-        <DockPanel x:Name="EasySettingsView" Background="White" Visibility="Collapsed">
-            <Border DockPanel.Dock="Top" Background="White" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
+        <DockPanel x:Name="EasySettingsView" Background="{DynamicResource Paper}" Visibility="Collapsed">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Paper}" Padding="20,18,20,0" MouseLeftButtonDown="OnDragBar">
                 <TextBlock FontSize="22" FontWeight="Bold">設定</TextBlock>
             </Border>
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource Soft}" Padding="20,16">
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource Soft}" Padding="20,16">
                 <Button Style="{StaticResource Main}" Height="56" FontSize="20" Focusable="False" Click="OnEasySettingsClose">戻る</Button>
             </Border>
             <StackPanel Margin="20,16">
@@ -555,7 +549,7 @@
                     <RadioButton x:Name="EasyStartYes" Style="{StaticResource BigChip}" GroupName="EasyStart" Margin="6,0" Checked="OnEasyStart">はい</RadioButton>
                     <RadioButton x:Name="EasyStartNo" Style="{StaticResource BigChip}" GroupName="EasyStart" Margin="6,0" Checked="OnEasyStart">いいえ</RadioButton>
                 </UniformGrid>
-                <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,20,0,0" Padding="0,18,0,0">
+                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,20,0,0" Padding="0,18,0,0">
                     <Button Style="{StaticResource Outlined}" Height="56" FontSize="20" FontWeight="Bold" Focusable="False" Click="OnEasyMoreSettings">くわしい設定</Button>
                 </Border>
             </StackPanel>

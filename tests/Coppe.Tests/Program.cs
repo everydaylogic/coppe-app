@@ -471,7 +471,11 @@ internal static class Tests
         s.Key = 'B';
         s.RetentionDays = 7;
         Equal(PanelPosition.Auto, s.Position);
+        Equal(ThemeChoice.System, s.Theme);     // はじめは Windows に合わせる
+        True(!s.BigText, "はじめは標準の大きさ");
         s.Position = PanelPosition.Center;
+        s.Theme = ThemeChoice.Dark;
+        s.BigText = true;
         s.ExcludedApps = Settings.ParseApps(new[] { " foo.exe ", "", "FOO", "メモ帳" });
         s.Save(path);
         s.Save(path);
@@ -480,9 +484,15 @@ internal static class Tests
         Equal(7, s.RetentionDays);
         Equal(PanelPosition.Center, s.Position);
         Equal("foo,メモ帳", string.Join(",", s.ExcludedApps));
-        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nゴミ");
+        Equal(ThemeChoice.Dark, s.Theme);
+        True(s.BigText, "大きいが残る");
+        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nTheme=7\nBigText=はい\nゴミ");
         s = Settings.Load(path);
         Equal(PanelPosition.Auto, s.Position);
+        Equal(ThemeChoice.System, s.Theme);
+        True(!s.BigText, "読めない値は標準");
+        File.WriteAllText(path, "Theme=Light");
+        Equal(ThemeChoice.Light, Settings.Load(path).Theme);
         Equal("Alt+V", s.HotkeyText);
         Equal(30, s.RetentionDays);
     }
@@ -503,6 +513,14 @@ internal static class Tests
         Equal("-860,77 440x470", At(Placement.Place(second, Anchor.Center, second, 1)));
         // 低い画面では、書いている行を隠さない高さまで縮める
         Equal("300,366 440x354", At(Placement.Place(new Box(300, 340, 301, 360), Anchor.Caret, new Box(0, 0, 1280, 720), 1)));
+        // 文字を大きくすると、画面も同じ割合で大きくなる。かんたんモードには効かない
+        Equal("300,126 528x564", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Normal, true)));
+        Equal("300,129 792x846", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1.5, PanelSize.Normal, true)));
+        Equal("300,126 720x792", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Large, true)));
+        Equal(At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Easy)),
+              At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Easy, true)));
+        Equal(At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.EasyLarge)),
+              At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.EasyLarge, true)));
     }
 
     public static void パネルは必ず画面に収まる(string dir)
@@ -516,7 +534,7 @@ internal static class Tests
             var kind = (Anchor)rng.Next(3);
             var at = new Box(x, y, x + rng.Next(0, 3), y + (kind == Anchor.Caret ? rng.Next(8, 60) : 0));
             double scale = new[] { 1, 1.25, 1.5, 1.75, 2, 3 }[rng.Next(6)];
-            Box b = Placement.Place(at, kind, area, scale, (PanelSize)rng.Next(4));
+            Box b = Placement.Place(at, kind, area, scale, (PanelSize)rng.Next(4), rng.Next(2) == 0);
             string where = kind + " " + At(at) + " 画面 " + At(area) + " 拡大 " + scale + " → " + At(b);
             True(b.Left >= area.Left && b.Top >= area.Top && b.Right <= area.Right && b.Bottom <= area.Bottom, "はみ出した " + where);
             True(b.Width > 0 && b.Height > 0, "大きさがない " + where);

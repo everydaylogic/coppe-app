@@ -25,18 +25,18 @@ namespace Coppe.UI
 
         public AskOverlay()
         {
-            Background = new SolidColorBrush(Color.FromArgb(0x52, 0x17, 0x20, 0x2B));
+            SetResourceReference(BackgroundProperty, "Scrim");
             Visibility = Visibility.Collapsed;
             Panel.SetZIndex(this, 100);
-            _text.Foreground = new SolidColorBrush(Color.FromRgb(0x3D, 0x48, 0x56));
+            _text.SetResourceReference(TextBlock.ForegroundProperty, "Ink2");
             _itemBox = new Border
             {
-                Background = (Brush)Application.Current.FindResource("Soft"),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 9, 12, 9),
                 Margin = new Thickness(0, 0, 0, 12),
                 Child = _item,
             };
+            _itemBox.SetResourceReference(Border.BackgroundProperty, "Soft");
             _keep = new Button { Style = (Style)Application.Current.FindResource("Plain") };
             _go = new Button { Style = (Style)Application.Current.FindResource("Main"), Margin = new Thickness(10, 0, 0, 0) };
             _keep.Click += (s, e) => Keep();
@@ -54,7 +54,6 @@ namespace Coppe.UI
             stack.Children.Add(buttons);
             var card = new Border
             {
-                Background = Brushes.White,
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(20, 18, 20, 16),
                 Margin = new Thickness(24),
@@ -64,6 +63,7 @@ namespace Coppe.UI
                 Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = 0.28, Color = Color.FromRgb(0x17, 0x20, 0x2B) },
                 Child = stack,
             };
+            card.SetResourceReference(Border.BackgroundProperty, "Surface");
             KeyboardNavigation.SetTabNavigation(card, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetDirectionalNavigation(card, KeyboardNavigationMode.Cycle);
             Children.Add(card);
@@ -85,7 +85,7 @@ namespace Coppe.UI
             _go.Content = go;
             AutomationProperties.SetName(_go, go ?? "");
             _go.Visibility = go == null ? Visibility.Collapsed : Visibility.Visible;
-            _go.Background = (Brush)Application.Current.FindResource(danger ? "Danger" : "Brand");
+            _go.SetResourceReference(Control.BackgroundProperty, danger ? "Danger" : "Brand");
             _yes = yes;
             _no = no;
             Visibility = Visibility.Visible;
@@ -131,12 +131,10 @@ namespace Coppe.UI
         public DoneNote()
         {
             Visibility = Visibility.Collapsed;
-            var green = new SolidColorBrush(Color.FromRgb(0x2E, 0x6B, 0x3A));
-            _text.Foreground = green;
+            _text.SetResourceReference(TextBlock.ForegroundProperty, "Ok");
             var check = new Path
             {
                 Data = Geometry.Parse("M1,5 L4.5,8.5 L11,1.5"),
-                Stroke = green,
                 StrokeThickness = 1.8,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
@@ -146,6 +144,7 @@ namespace Coppe.UI
                 VerticalAlignment = VerticalAlignment.Top,
                 RenderTransform = new TranslateTransform(0, 3),
             };
+            check.SetResourceReference(Shape.StrokeProperty, "Ok");
             SetDock(check, Dock.Left);
             Children.Add(check);
             Children.Add(_text);

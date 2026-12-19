@@ -6,6 +6,14 @@ using System.Text;
 
 namespace Coppe.Core
 {
+    /// <summary>画面の色。</summary>
+    public enum ThemeChoice
+    {
+        System,     // Windows に合わせる
+        Light,
+        Dark,
+    }
+
     /// <summary>設定。settings.ini に「名前=値」で保存する。</summary>
     public sealed class Settings
     {
@@ -31,6 +39,11 @@ namespace Coppe.Core
 
         /// <summary>かんたんモードの文字を、もっと大きくする。</summary>
         public bool EasyLarge { get; set; }
+
+        public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+
+        /// <summary>パネルの文字を大きくする（かんたんモードでないとき）。</summary>
+        public bool BigText { get; set; }
         public bool Welcomed { get; set; }
 
         public string HotkeyText => ModifierText + "+" + Key;
@@ -90,6 +103,12 @@ namespace Coppe.Core
                     case "EasyLarge":
                         s.EasyLarge = value == "1";
                         break;
+                    case "Theme":
+                        if (Enum.TryParse(value, out ThemeChoice theme) && Enum.IsDefined(typeof(ThemeChoice), theme)) s.Theme = theme;
+                        break;
+                    case "BigText":
+                        s.BigText = value == "1";
+                        break;
                     case "Welcomed":
                         s.Welcomed = value == "1";
                         break;
@@ -110,6 +129,8 @@ namespace Coppe.Core
                 "Position=" + Position,
                 "Easy=" + (Easy ? "1" : "0"),
                 "EasyLarge=" + (EasyLarge ? "1" : "0"),
+                "Theme=" + Theme,
+                "BigText=" + (BigText ? "1" : "0"),
                 "Welcomed=" + (Welcomed ? "1" : "0"),
             }, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temp, path, null);

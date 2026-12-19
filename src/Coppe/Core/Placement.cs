@@ -47,13 +47,17 @@ namespace Coppe.Core
         /// <summary>かんたんモードの「もっと大きい」で、文字も画面も何倍にするか。</summary>
         public const double EasyLargeScale = 1.25;
 
+        /// <summary>設定の「文字の大きさ：大きい」で、文字も画面も何倍にするか。14px の文字が 17px になる。</summary>
+        public const double BigTextScale = 1.2;
+
         /// <param name="at">目安にする場所</param>
         /// <param name="area">タスクバーを除いた画面</param>
         /// <param name="scale">画面の拡大率。1.25 など</param>
-        public static Box Place(Box at, Anchor kind, Box area, double scale, PanelSize size = PanelSize.Normal)
+        /// <param name="bigText">文字を大きくしているか。かんたんモードには効かない（かんたんモードには、別の大きさの設定がある）</param>
+        public static Box Place(Box at, Anchor kind, Box area, double scale, PanelSize size = PanelSize.Normal, bool bigText = false)
         {
             bool easy = size == PanelSize.Easy || size == PanelSize.EasyLarge;
-            double more = size == PanelSize.EasyLarge ? scale * EasyLargeScale : scale;
+            double more = size == PanelSize.EasyLarge ? scale * EasyLargeScale : !easy && bigText ? scale * BigTextScale : scale;
             int width = (int)Math.Round((size == PanelSize.Large ? LargeWidth : easy ? EasyWidth : Width) * more), gap = (int)(6 * scale);
             int height = (int)Math.Round((size == PanelSize.Large ? LargeHeight : easy ? EasyHeight : Height) * more);
             int below = area.Bottom - (at.Bottom + gap), above = at.Top - gap - area.Top;

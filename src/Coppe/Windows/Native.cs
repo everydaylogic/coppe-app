@@ -9,6 +9,7 @@ namespace Coppe.Windows
     {
         public const int WM_CLIPBOARDUPDATE = 0x031D;
         public const int WM_HOTKEY = 0x0312;
+        public const int WM_SETTINGCHANGE = 0x001A;
         public const int WM_SYSCOMMAND = 0x0112;
         public const int WM_TIMER = 0x0113;
         public const int WM_KEYDOWN = 0x0100;

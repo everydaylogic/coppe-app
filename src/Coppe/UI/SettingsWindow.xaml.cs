@@ -42,6 +42,19 @@ namespace Coppe.UI
             new KeyValuePair<int, string>((int)PanelPosition.Center, "画面の中央"),
         };
 
+        private static readonly KeyValuePair<int, string>[] Themes =
+        {
+            new KeyValuePair<int, string>((int)ThemeChoice.System, "Windows に合わせる"),
+            new KeyValuePair<int, string>((int)ThemeChoice.Light, "明るい"),
+            new KeyValuePair<int, string>((int)ThemeChoice.Dark, "暗い"),
+        };
+
+        private static readonly KeyValuePair<int, string>[] Sizes =
+        {
+            new KeyValuePair<int, string>(0, "標準"),
+            new KeyValuePair<int, string>(1, "大きい"),
+        };
+
         private readonly Settings _settings;
         private readonly Func<int, char, bool> _changeHotkey;
         private readonly Action _saved;
@@ -53,6 +66,7 @@ namespace Coppe.UI
         public SettingsWindow(Settings settings, Func<int, char, bool> changeHotkey, Action saved, ClipStore store)
         {
             InitializeComponent();
+            Theme.Follow(this);
             Root.Children.Add(_ask);
             MaxHeight = SystemParameters.WorkArea.Height;      // 低い画面でも「保存」を押せるように
             _settings = settings;
@@ -65,7 +79,10 @@ namespace Coppe.UI
             KeyBox.ItemsSource = Enumerable.Range('A', 26).Select(c => (char)c).ToList();
             KeyBox.SelectedItem = settings.Key;
             Fill(PositionBox, Positions, (int)settings.Position, "");
+            Fill(ThemeBox, Themes, (int)settings.Theme, "");
+            Fill(SizeBox, Sizes, settings.BigText ? 1 : 0, "");
             EasyBox.IsChecked = settings.Easy;
+            ShowSize();
             Fill(DaysBox, Days, settings.RetentionDays, "日");
             AppsBox.Text = string.Join(Environment.NewLine, settings.ExcludedApps);
             RunningBox.ItemsSource = new[] { RunningHint };
@@ -121,6 +138,21 @@ namespace Coppe.UI
             box.SelectedValue = current;
         }
 
+        private void OnThemePicked(object sender, SelectionChangedEventArgs e)
+        {
+            ThemeNote.Visibility = ThemeBox.SelectedValue is int theme && theme == (int)ThemeChoice.System ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnEasyChanged(object sender, RoutedEventArgs e) => ShowSize();
+
+        /// <summary>かんたんモードには、かんたんモードの画面に別の大きさの設定がある。</summary>
+        private void ShowSize()
+        {
+            bool easy = EasyBox.IsChecked == true;
+            SizeBox.IsEnabled = !easy;
+            SizeNote.Text = easy ? "かんたんモードでは、かんたんモードの「設定」で変えます" : "パネルの文字の大きさです";
+        }
+
         private void OnRunningOpened(object sender, EventArgs e)
         {
             int self = Process.GetCurrentProcess().Id;
@@ -162,6 +194,8 @@ namespace Coppe.UI
             }
             _settings.Position = (PanelPosition)PositionBox.SelectedValue;
             _settings.Easy = EasyBox.IsChecked == true;
+            _settings.Theme = (ThemeChoice)ThemeBox.SelectedValue;
+            _settings.BigText = (int)SizeBox.SelectedValue == 1;
             _settings.RetentionDays = (int)DaysBox.SelectedValue;
             _settings.ExcludedApps = Settings.ParseApps(Lines(AppsBox.Text));
             AutoStart.Set(StartupBox.IsChecked == true);

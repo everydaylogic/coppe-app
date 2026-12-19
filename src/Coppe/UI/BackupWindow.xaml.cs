@@ -23,6 +23,7 @@ namespace Coppe.UI
         private BackupWindow(Window owner, ClipStore store, string importFrom)
         {
             InitializeComponent();
+            Theme.Follow(this);
             Owner = owner;
             _store = store;
             _importFrom = importFrom;

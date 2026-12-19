@@ -53,11 +53,13 @@ namespace Coppe.UI
             _image = new Image { Source = screen, Stretch = Stretch.Fill };
             RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.NearestNeighbor);
             _frame.Stroke = (Brush)FindResource("Crust");
-            var words = new TextBlock { FontSize = 16, Foreground = (Brush)FindResource("Ink") };
+            var words = new TextBlock { FontSize = 16 };
+            words.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
             words.Inlines.Add(new Run("読み取りたい所を囲む　　"));
             words.Inlines.Add(new Run("Esc ") { FontWeight = FontWeights.Bold });
             words.Inlines.Add(new Run("やめる"));
-            _hint = new Border { Background = Brushes.White, Padding = new Thickness(18, 10, 18, 10), CornerRadius = new CornerRadius(6), Child = words, IsHitTestVisible = false };
+            _hint = new Border { Padding = new Thickness(18, 10, 18, 10), CornerRadius = new CornerRadius(6), Child = words, IsHitTestVisible = false };
+            _hint.SetResourceReference(Border.BackgroundProperty, "Paper");
             _canvas.Children.Add(_image);
             _canvas.Children.Add(_shade);
             _canvas.Children.Add(_frame);
