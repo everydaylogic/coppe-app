@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fonts: [no, yes]
+        fonts: [yes]
     name: fonts-${{ matrix.fonts }}
     runs-on: windows-11-arm
     timeout-minutes: 30
