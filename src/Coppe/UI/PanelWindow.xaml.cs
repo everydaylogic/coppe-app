@@ -61,7 +61,8 @@ namespace Coppe.UI
         private Task _pasting = Task.CompletedTask;
         private Box _at;
         private Anchor _atKind;
-        private bool _large, _dragged, _easy, _easyBig;
+        private bool _large, _dragged, _easy, _easyBig, _bigText;
+        private double _zoom = 1;
         private DataTemplate _normalRow;
         private Style _normalItem;
         private ClipRow _hinted;
@@ -112,8 +113,8 @@ namespace Coppe.UI
             HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
             int round = 2;  // DWMWCP_ROUND
             Native.DwmSetWindowAttribute(_hwnd, 33, ref round, sizeof(int));
-            int border = 0xC7BAAE;  // 枠の色 #AEBAC7（並びは BGR）
-            Native.DwmSetWindowAttribute(_hwnd, 34, ref border, sizeof(int));
+            PaintFrame();
+            Theme.Changed += PaintFrame;
             SetActivatable(false);
 
             _frontWatch = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -323,14 +324,23 @@ namespace Coppe.UI
             ShowAt(at, kind);
         }
 
-        /// <summary>設定に合わせて、いつもの画面とかんたんモードの画面を切り替える。</summary>
+        /// <summary>Windows が描く枠の色。画面の色に合わせる。</summary>
+        private void PaintFrame()
+        {
+            int border = Theme.Bgr("Frame");
+            Native.DwmSetWindowAttribute(_hwnd, 34, ref border, sizeof(int));   // DWMWA_BORDER_COLOR
+        }
+
+        /// <summary>設定に合わせて、いつもの画面とかんたんモードの画面を切り替える。文字の大きさも合わせる。</summary>
         private void ApplyEasy()
         {
-            bool big = _settings.Easy && _settings.EasyLarge;
-            if (big != _easyBig)
+            _easyBig = _settings.Easy && _settings.EasyLarge;
+            _bigText = !_settings.Easy && _settings.BigText;
+            double zoom = _easyBig ? Placement.EasyLargeScale : _bigText ? Placement.BigTextScale : 1;
+            if (zoom != _zoom)
             {
-                _easyBig = big;
-                Root.LayoutTransform = big ? new ScaleTransform(Placement.EasyLargeScale, Placement.EasyLargeScale) : Transform.Identity;
+                _zoom = zoom;
+                Root.LayoutTransform = zoom != 1 ? new ScaleTransform(zoom, zoom) : Transform.Identity;
             }
             if (_easy == _settings.Easy) return;
             _easy = _settings.Easy;
@@ -366,7 +376,7 @@ namespace Coppe.UI
         private void ShowAt(Box at, Anchor kind)
         {
             Box area = ForegroundWindow.WorkArea(at, out double scale);
-            Box box = Placement.Place(at, kind, area, scale, CurrentSize);
+            Box box = Placement.Place(at, kind, area, scale, CurrentSize, _bigText);
             // 先に移動しておくと、拡大率の違う画面でも正しい大きさで描かれる
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
             Cloak(true);
@@ -611,7 +621,7 @@ namespace Coppe.UI
             Native.GetWindowRect(_hwnd, out Native.RECT now);
             var current = new Box(now.Left, now.Top, now.Right, now.Bottom);
             Box area = ForegroundWindow.WorkArea(_dragged ? current : _at, out double scale);
-            Box box = Placement.Place(_at, _atKind, area, scale, CurrentSize);
+            Box box = Placement.Place(_at, _atKind, area, scale, CurrentSize, _bigText);
             if (_dragged)   // 手で動かした後は、その場所のまま広げる
             {
                 int x = Math.Max(area.Left, Math.Min(now.Left, area.Right - box.Width)), y = Math.Max(area.Top, Math.Min(now.Top, area.Bottom - box.Height));
@@ -663,11 +673,9 @@ namespace Coppe.UI
             FolderChips.Children.Clear();
             if (folders.Count == 0)
             {
-                FolderChips.Children.Add(new TextBlock
-                {
-                    Text = "よく使う文", FontSize = 12, Margin = new Thickness(2, 6, 0, 8),
-                    Foreground = (Brush)FindResource("Sub"),
-                });
+                var none = new TextBlock { Text = "よく使う文", FontSize = 12, Margin = new Thickness(2, 6, 0, 8) };
+                none.SetResourceReference(TextBlock.ForegroundProperty, "Sub");
+                FolderChips.Children.Add(none);
                 return;
             }
             AddFolderChip("全部", null);
@@ -1358,7 +1366,7 @@ namespace Coppe.UI
             if (at.Bottom <= now.Top || at.Top >= now.Bottom || at.Right < now.Left || at.Left > now.Right) return;
             _at = at;
             Box area = ForegroundWindow.WorkArea(at, out double scale);
-            Box box = Placement.Place(at, kind, area, scale, CurrentSize);
+            Box box = Placement.Place(at, kind, area, scale, CurrentSize, _bigText);
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
         }
 
@@ -1711,7 +1719,7 @@ namespace Coppe.UI
             {
                 bool empty = box.Text.Length == 0;
                 hint.Visibility = empty ? Visibility.Visible : Visibility.Hidden;     // 幅は名前の分だけ取っておく
-                box.Background = empty ? Brushes.White : (Brush)FindResource("Pick");
+                box.SetResourceReference(BackgroundProperty, empty ? "Surface" : "Pick");
             }
             Show();
             box.TextChanged += (s, e) => { Show(); UpdateFill(); };
@@ -1734,8 +1742,8 @@ namespace Coppe.UI
             {
                 string text = _fillBoxes.First(b => b.Tag.Equals(copy.Tag)).Text;
                 copy.Text = text.Length > 0 ? text : (string)copy.Tag;
-                copy.Background = text.Length > 0 ? (Brush)FindResource("Pick") : Brushes.White;
-                copy.Foreground = (Brush)FindResource(text.Length > 0 ? "Ink" : "Sub");
+                copy.SetResourceReference(TextElement.BackgroundProperty, text.Length > 0 ? "Pick" : "Surface");
+                copy.SetResourceReference(TextElement.ForegroundProperty, text.Length > 0 ? "Ink" : "Sub");
             }
             FillHint.Text = LaterBlank() != null ? "Enterで次へ" : CopyOnly ? "Enterでコピー" : "Enterで貼り付け";
         }

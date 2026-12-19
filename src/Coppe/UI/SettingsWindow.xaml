@@ -3,13 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:Coppe.UI"
         Title="coppe の設定" Width="460" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen"
-        Background="White" Foreground="{StaticResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="15"
+        Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" FontFamily="{StaticResource UiFont}" FontSize="15"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" PreviewKeyDown="OnKey">
     <Window.Resources>
         <!-- 左の列の、項目の名前 -->
         <Style x:Key="Name" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="#3D4856"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink2}"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
             <Setter Property="Margin" Value="0,8,10,0"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -17,7 +17,7 @@
         <!-- 選ぶものの下に添える説明 -->
         <Style x:Key="Note" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="{StaticResource Sub}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
             <Setter Property="Margin" Value="0,5,0,0"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
@@ -35,7 +35,7 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Button x:Name="LeaveButton" Style="{StaticResource Plain}" HorizontalAlignment="Left" IsCancel="True" Click="OnLeave"/>
-                <TextBlock x:Name="VersionText" Grid.Column="1" FontSize="11" Foreground="#8694A3" VerticalAlignment="Center"/>
+                <TextBlock x:Name="VersionText" Grid.Column="1" FontSize="11" Foreground="{DynamicResource Hush}" VerticalAlignment="Center"/>
                 <Button Grid.Column="2" Style="{StaticResource Main}" HorizontalAlignment="Right" Click="OnSave" IsDefault="True">保存</Button>
             </Grid>
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
@@ -52,7 +52,7 @@
                                 <TextBlock Text="＋" Margin="10,0" VerticalAlignment="Center"/>
                                 <ComboBox x:Name="KeyBox" Width="70" AutomationProperties.Name="組み合わせるキー"/>
                             </StackPanel>
-                            <TextBlock x:Name="ErrorText" Foreground="#B3261E" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Error}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                         </StackPanel>
                     </Grid>
 
@@ -65,7 +65,31 @@
                         <ComboBox x:Name="PositionBox" Grid.Column="1" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="パネルを出す場所"/>
                     </Grid>
 
-                    <CheckBox x:Name="EasyBox" Margin="0,4,0,8" VerticalContentAlignment="Center" Content="かんたんモード（大きな文字で、押すだけで貼り付け）"/>
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Name}">画面の色</TextBlock>
+                        <StackPanel Grid.Column="1">
+                            <ComboBox x:Name="ThemeBox" Width="200" HorizontalAlignment="Left" SelectionChanged="OnThemePicked" AutomationProperties.Name="画面の色"/>
+                            <TextBlock x:Name="ThemeNote" Style="{StaticResource Note}">Windows が暗いときは、coppe も暗くなります</TextBlock>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Style="{StaticResource Row}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="122"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource Name}">文字の大きさ</TextBlock>
+                        <StackPanel Grid.Column="1">
+                            <ComboBox x:Name="SizeBox" Width="120" HorizontalAlignment="Left" AutomationProperties.Name="文字の大きさ"/>
+                            <TextBlock x:Name="SizeNote" Style="{StaticResource Note}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <CheckBox x:Name="EasyBox" Margin="0,4,0,8" Checked="OnEasyChanged" Unchecked="OnEasyChanged" VerticalContentAlignment="Center" Content="かんたんモード（大きな文字で、押すだけで貼り付け）"/>
                     <CheckBox x:Name="StartupBox" Margin="0,0,0,22" VerticalContentAlignment="Center" Content="パソコンの起動時に coppe も始める"/>
 
                     <Grid Style="{StaticResource Row}">
@@ -102,7 +126,7 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="1">
-                            <Button Style="{StaticResource Plain}" HorizontalAlignment="Left" Foreground="{StaticResource Danger}" Click="OnClear">履歴をすべて消す</Button>
+                            <Button Style="{StaticResource Plain}" HorizontalAlignment="Left" Foreground="{DynamicResource Danger}" Click="OnClear">履歴をすべて消す</Button>
                             <ui:DoneNote x:Name="ClearDone" Margin="0,7,0,0"/>
                         </StackPanel>
                     </Grid>

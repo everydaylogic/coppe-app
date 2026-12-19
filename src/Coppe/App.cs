@@ -113,6 +113,7 @@ namespace Coppe
         private void Begin()
         {
             _settings = Settings.Load(SettingsPath);
+            Theme.Apply(_settings.Theme);
             byte[] key = DataKey.LoadOrCreate(_directory, out string movedTo);
             _store = new ClipStore(_directory, key);
             _store.Purge(_settings.RetentionDays, DateTime.UtcNow);
@@ -210,6 +211,7 @@ namespace Coppe
             else if (msg == (int)_openMessage) _panel?.OpenAtMouse();
             else if (msg == (int)_quitMessage) Dispatcher.BeginInvoke(new Action(Shutdown));
             else if (msg == (int)_taskbarMessage) _tray?.Add();
+            else if (Theme.IsColorChange(msg, lParam) && _settings != null) Theme.Apply(_settings.Theme);    // Windows の明るい・暗いが変わった
             return IntPtr.Zero;
         }
 
@@ -237,6 +239,7 @@ namespace Coppe
             _settingsWindow = new SettingsWindow(_settings, ChangeHotkey, () =>
             {
                 _settings.Save(SettingsPath);
+                Theme.Apply(_settings.Theme);
                 UpdateTip();
                 Purge();
             }, _store);

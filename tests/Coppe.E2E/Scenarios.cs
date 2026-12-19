@@ -1222,6 +1222,156 @@ internal static partial class Program
         Film("look-hold", area, 1100, () => { Down(ALT); Sleep(10); Tap('V'); Sleep(600); Tap(ESC); Up(ALT); });
         Sleep(300);
         for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
+        Try("画面の色と文字の大きさ", ThemeAndSize);
+    }
+
+    // ======== 画面の色と文字の大きさ ========
+
+    private static void ThemeAndSize()
+    {
+        string ini = Path.Combine(_data, "settings.ini");
+        CloseAll(); Focus();
+        OpenTap(); Sleep(300);
+        IntPtr panel = FindWindow(null, "coppe パネル");
+        double light = Brightness(panel);
+        Size normal = PanelSize();
+        Shot("theme-light");
+        CloseAll();
+
+        IntPtr window = SettingsFromTray();
+        Shot("theme-settings-light");
+        Report("はじめは「Windows に合わせる」と「標準」", "0 0", Chosen(window, "画面の色") + " " + Chosen(window, "文字の大きさ"));
+        Choose(window, "画面の色", 2);
+        Choose(window, "文字の大きさ", 1);
+        Press(window, "保存"); Sleep(800);
+        string saved = File.ReadAllText(ini);
+        Report("画面の色と文字の大きさが残る", "True True", saved.Contains("Theme=Dark") + " " + saved.Contains("BigText=1"));
+
+        Copy("暗い画面から貼る");
+        Focus();
+        OpenTap(); Sleep(300);
+        double dark = Brightness(panel);
+        Size big = PanelSize();
+        Shot("theme-dark-big");
+        Report("「暗い」にすると、パネルが暗くなる", true, dark < 70 && light > 190);
+        Console.WriteLine("      明るさ 明るい " + light.ToString("0") + " 暗い " + dark.ToString("0") + "、大きさ " + normal + " → " + big);
+        Report("「大きい」にすると、パネルが 1.2 倍になる", true,
+            Math.Abs(big.Width - normal.Width * 1.2) <= 3 && Math.Abs(big.Height - normal.Height * 1.2) <= 3);
+        Report("大きいパネルにも、いつもの部品が全部ある", true, PanelTexts().Contains("暗い画面から貼る") && Find("検索", ControlType.Edit) != null);
+        Tap(0x20); Sleep(500);          // Space で大きく表示
+        Shot("theme-dark-big-large");
+        Tap(0x20); Sleep(300);
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(500);
+        Shot("theme-dark-edit");
+        Tap(ESC); Sleep(400);
+        CloseAll();
+        Check("暗くて大きいままでも貼れる", "暗い画面から貼る", () => Pick(0));
+
+        window = SettingsFromTray();
+        Shot("theme-settings-dark");
+        Report("設定の画面も暗くなる", true, Brightness(window) < 70);
+        // かんたんモードには、かんたんモードの大きさがある
+        AutomationElement easy = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
+        ((TogglePattern)easy.GetCurrentPattern(TogglePattern.Pattern)).Toggle(); Sleep(300);
+        Report("かんたんモードに印を付けると、文字の大きさは選べない", false, Combo(window, "文字の大きさ").Current.IsEnabled);
+        Shot("theme-settings-easy");
+        ((TogglePattern)easy.GetCurrentPattern(TogglePattern.Pattern)).Toggle(); Sleep(300);
+        Report("印を外すと、また選べる", true, Combo(window, "文字の大きさ").Current.IsEnabled);
+        ((TogglePattern)easy.GetCurrentPattern(TogglePattern.Pattern)).Toggle(); Sleep(300);
+        Press(window, "保存"); Sleep(800);
+        Focus();
+        OpenTap(); Sleep(300);
+        Shot("theme-dark-easy");
+        Report("かんたんモードも暗くなり、大きさはかんたんモードのまま（幅 540）", "True 540", (Brightness(panel) < 70) + " " + PanelSize().Width);
+        CloseAll();
+        window = SettingsFromTray();
+        easy = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox));
+        ((TogglePattern)easy.GetCurrentPattern(TogglePattern.Pattern)).Toggle(); Sleep(300);
+        Choose(window, "画面の色", 0);
+        Choose(window, "文字の大きさ", 0);
+        Press(window, "保存"); Sleep(800);
+
+        // Windows の明るい・暗いに、開き直さなくても合わせる
+        const string personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        object before;
+        using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(personalize)) before = key.GetValue("AppsUseLightTheme");
+        try
+        {
+            foreach (int appsLight in new[] { 0, 1 })
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(personalize)) key.SetValue("AppsUseLightTheme", appsLight, Microsoft.Win32.RegistryValueKind.DWord);
+                SendMessageTimeoutText((IntPtr)0xFFFF, 0x001A, IntPtr.Zero, "ImmersiveColorSet", 2, 3000, out _);
+                Sleep(600);
+                Focus();
+                OpenTap(); Sleep(300);
+                double now = Brightness(panel);
+                Shot("theme-windows-" + (appsLight == 0 ? "dark" : "light"));
+                Report("Windows を" + (appsLight == 0 ? "暗く" : "明るく") + "すると、coppe も合わせる", true, appsLight == 0 ? now < 70 : now > 190);
+                Report("大きさは標準に戻る", normal, PanelSize());
+                CloseAll();
+            }
+        }
+        finally
+        {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(personalize))
+            {
+                if (before == null) key.DeleteValue("AppsUseLightTheme", false);
+                else key.SetValue("AppsUseLightTheme", before, Microsoft.Win32.RegistryValueKind.DWord);
+            }
+            SendMessageTimeoutText((IntPtr)0xFFFF, 0x001A, IntPtr.Zero, "ImmersiveColorSet", 2, 3000, out _);
+        }
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeoutText(IntPtr hwnd, uint msg, IntPtr w, string l, uint flags, uint ms, out IntPtr result);
+
+    /// <summary>窓の中の明るさ（0〜255）。縁は避ける。</summary>
+    private static double Brightness(IntPtr hwnd)
+    {
+        GetWindowRect(hwnd, out RECT r);
+        var area = new Rectangle(r.Left + 12, r.Top + 12, r.Right - r.Left - 24, r.Bottom - r.Top - 24);
+        using (var b = new Bitmap(area.Width, area.Height))
+        {
+            using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+            double sum = 0;
+            int n = 0;
+            for (int y = 0; y < b.Height; y += 4)
+                for (int x = 0; x < b.Width; x += 4)
+                {
+                    Color c = b.GetPixel(x, y);
+                    sum += 0.299 * c.R + 0.587 * c.G + 0.114 * c.B;
+                    n++;
+                }
+            return sum / n;
+        }
+    }
+
+    private static AutomationElement Combo(IntPtr window, string name)
+    {
+        return AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox))) ?? throw new Exception("選ぶ欄がない: " + name);
+    }
+
+    /// <summary>設定の選ぶ欄で、上から何番目を選んでいるか。</summary>
+    private static int Chosen(IntPtr window, string name)
+    {
+        AutomationElement box = Combo(window, name);
+        var expand = (ExpandCollapsePattern)box.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        expand.Expand(); Sleep(300);
+        var options = box.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>().ToList();
+        int at = options.FindIndex(o => ((SelectionItemPattern)o.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected);
+        expand.Collapse(); Sleep(200);
+        return at;
+    }
+
+    private static void Choose(IntPtr window, string name, int index)
+    {
+        AutomationElement box = Combo(window, name);
+        var expand = (ExpandCollapsePattern)box.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        expand.Expand(); Sleep(400);
+        var options = box.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+        ((SelectionItemPattern)options[index].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        expand.Collapse(); Sleep(200);
     }
 
     // ======== 穴埋め、大きく表示、書き出しと読み込み ========
