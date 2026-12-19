@@ -35,6 +35,12 @@
     <SolidColorBrush x:Key="Warn" Color="#FFF4E5"/>
     <SolidColorBrush x:Key="WarnInk" Color="#6B3A12"/>
     <SolidColorBrush x:Key="Scrim" Color="#5217202B"/>
+    <!-- 削除した後の「取り消す」の帯。地と反対の色にして目立たせる -->
+    <SolidColorBrush x:Key="Toast" Color="#3B2A1E"/>
+    <SolidColorBrush x:Key="ToastInk" Color="White"/>
+    <SolidColorBrush x:Key="ToastHint" Color="#C9B8A8"/>
+    <SolidColorBrush x:Key="ToastButton" Color="#F8CD90"/>
+    <SolidColorBrush x:Key="ToastButtonInk" Color="#4A2812"/>
     <!-- 地に重ねて、マウスを乗せた所や押した所を示す。明るい画面では暗く、暗い画面では明るく重ねる -->
     <SolidColorBrush x:Key="Tint11" Color="#1117202B"/>
     <SolidColorBrush x:Key="Tint1A" Color="#1A17202B"/>

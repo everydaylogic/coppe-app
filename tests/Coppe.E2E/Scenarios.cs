@@ -1258,6 +1258,10 @@ internal static partial class Program
         Report("「大きい」にすると、パネルが 1.2 倍になる", true,
             Math.Abs(big.Width - normal.Width * 1.2) <= 3 && Math.Abs(big.Height - normal.Height * 1.2) <= 3);
         Report("大きいパネルにも、いつもの部品が全部ある", true, PanelTexts().Contains("暗い画面から貼る") && Find("検索", ControlType.Edit) != null);
+        Tap(DOWN); Down(CTRL); Tap(0x2E); Up(CTRL); Sleep(400);
+        Shot("theme-dark-undo");
+        Report("暗い画面でも「削除しました」が出て、取り消せる", "True True", PanelTexts().Contains("削除しました") + " " + PanelButtons().Contains("取り消す"));
+        Down(CTRL); Tap('Z'); Up(CTRL); Sleep(400);
         Tap(0x20); Sleep(500);          // Space で大きく表示
         Shot("theme-dark-big-large");
         Tap(0x20); Sleep(300);
@@ -2311,6 +2315,48 @@ internal static partial class Program
             Invoke("次へ"); Sleep(200); Invoke("前へ"); Sleep(200);
             Tap('X'); Up(ALT); Sleep(300);
             HoldOpen(); Sleep(600); Shot("c-hold"); Tap(ESC); Up(ALT); Sleep(200);
+        });
+        Try("消してすぐなら、取り消せる", () =>
+        {
+            bool Has(string t) => Stored().Any(c => c.Text == t);
+            CloseAll(); Copy("戻すもの"); Copy("一番上");
+            OpenTap(); Tap(DOWN); Sleep(200);
+            Down(CTRL); Tap(0x2E); Up(CTRL); Sleep(400); Shot("undo-bar");
+            Report("消すと「削除しました」と「取り消す」が出る", "True True False", PanelTexts().Contains("削除しました") + " " + PanelButtons().Contains("取り消す") + " " + Has("戻すもの"));
+            Down(CTRL); Tap('Z'); Up(CTRL); Sleep(400);
+            Report("Ctrl+Zで元の場所に戻り、選ばれる。知らせは消える", "True 戻すもの False", Has("戻すもの") + " " + VisibleRowsSelected() + " " + PanelTexts().Contains("削除しました"));
+            Down(CTRL); Tap(0x2E); Up(CTRL); Sleep(400); Invoke("取り消す"); Sleep(400);
+            Report("ボタンでも取り消せる", true, Has("戻すもの"));
+            Down(CTRL); Tap(0x2E); Up(CTRL); Sleep(400); Tap(ESC); Sleep(300);
+            OpenTap(); Down(CTRL); Tap('Z'); Up(CTRL); Sleep(400);
+            Report("閉じた後は、取り消せない", false, Has("戻すもの"));
+            CloseAll();
+            Copy("戻すもの"); Copy("一番上");
+            Check("押したまま消して、Zで戻し、離すと戻したものが貼られる", "戻すもの", () =>
+            {
+                HoldOpen(); Tap('V'); Sleep(200); Tap(0x2E); Sleep(400);
+                Report("押したままでも出る。キーはZ", "True True", PanelTexts().Contains("削除しました") + " " + PanelTexts().Split('|').Contains("Z"));
+                Tap('Z'); Sleep(400); Up(ALT);
+            });
+            OpenTap(); Tap(DOWN); Down(CTRL); Tap(0x2E); Up(CTRL); Sleep(2500);
+            Shot("undo-bar-half");
+            Report("2.5秒後は、まだ出ている", true, PanelTexts().Contains("削除しました"));
+            Sleep(3000);
+            Report("5秒で知らせは消えて、取り消せなくなる", "False False", PanelTexts().Contains("削除しました") + " " + PanelButtons().Contains("取り消す"));
+            CloseAll();
+            Copy("戻すもの"); Copy("一番上");
+            OpenTap(); Tap(DOWN); Down(CTRL); Tap(0x2E); Up(CTRL); Sleep(400);
+            Tap(0x26); Sleep(300);
+            Report("別の行に移ると、知らせは消える", false, PanelTexts().Contains("削除しました"));
+            Down(CTRL); Tap('Z'); Up(CTRL); Sleep(400);
+            Report("移った後は、Ctrl+Zで戻らない", false, Stored().Any(c => c.Text == "戻すもの"));
+            CloseAll();
+            Copy("戻すもの"); Copy("一番上");
+            OpenTap(); Tap(DOWN); Down(CTRL); Tap(0x2E); Up(CTRL); Sleep(400);
+            Type("一"); Sleep(500);
+            Report("検索の文字を打つと、知らせは消える", false, PanelTexts().Contains("削除しました"));
+
+            CloseAll();
         });
     }
 
