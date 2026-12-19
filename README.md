@@ -194,4 +194,4 @@ GitHub に上げると、Windows上で自動的にビルドとテストが走り
 ### 版を出す
 
 1. `src/Coppe/Coppe.csproj` の `<Version>` を上げ、`.github/release-notes/v（版）.md` に変わったことを書いて、main に入れます。
-2. main に `v0.18.0` のような印（タグ）を付けて送ります。ビルドとテストが通ると、Releases に `coppe-setup.exe`、`coppe.exe`、`coppe-read.onnx` が置かれます。印と `<Version>` が違うときは、置かずに止まります。
+2. main に `v0.18.0` のような印（タグ）を付けます。GitHub の画面なら、Releases の「Draft a new release」で印の名前を入れ、Target を main にして「Publish release」を押します。ビルドとテストが通ると、10分ほどで `coppe-setup.exe`、`coppe.exe`、`coppe-read.onnx` と説明が置かれます。印と `<Version>` が違うときは、置かずに止まります。
