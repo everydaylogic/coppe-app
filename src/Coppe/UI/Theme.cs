@@ -58,31 +58,62 @@ namespace Coppe.UI
             ("Tint29", 0x29FFFFFF),
             ("Tint30", 0x30FFFFFF),
             ("Tint40", 0x40FFFFFF),
+            ("TileText", 0xFF2C3440),
+            ("GlyphText", 0xFFA9BDD9),
+            ("TileUrl", 0xFF22384A),
+            ("GlyphUrl", 0xFF84BCE8),
+            ("TileFiles", 0xFF3E3220),
+            ("GlyphFiles", 0xFFE3B565),
+            ("TileSnippet", 0xFF3E2C20),
+            ("GlyphSnippet", 0xFFE0A866),
+            ("TileImage", 0xFF23392A),
+            ("GlyphImage", 0xFF8BCB97),
+            ("GlyphAll", 0xFFAB9E92),
         };
 
+        // 行のアイコンを色なしにするときの、地と絵の色（明るいとき、暗いとき）
+        private static readonly string[] Tiles = { "TileText", "TileUrl", "TileFiles", "TileSnippet", "TileImage" };
+        private static readonly string[] Glyphs = { "GlyphText", "GlyphUrl", "GlyphFiles", "GlyphSnippet", "GlyphImage" };
+        private const uint PlainTileLight = 0xFFEEF1F4, PlainGlyphLight = 0xFF4A5563, PlainTileDark = 0xFF322B26, PlainGlyphDark = 0xFFAB9E92;
+
         private static bool? _dark;
+        private static bool _plainIcons;
 
         public static bool IsDark => _dark == true;
 
         /// <summary>色が変わったとき。Windows の枠など、WPF の外の色を合わせるため。</summary>
         public static event Action Changed;
 
-        /// <summary>設定に合わせて色を決める。「Windows に合わせる」なら、Windows の今の色を見る。</summary>
-        public static void Apply(ThemeChoice choice)
+        /// <summary>
+        /// 設定に合わせて色を決める。「Windows に合わせる」なら、Windows の今の色を見る。
+        /// plainIcons は、行のアイコンを色なしにするか（お試しの設定）。
+        /// </summary>
+        public static void Apply(ThemeChoice choice, bool plainIcons = false)
         {
             bool dark = choice == ThemeChoice.Dark || (choice == ThemeChoice.System && WindowsIsDark());
-            if (_dark == dark) return;
+            if (_dark == dark && _plainIcons == plainIcons) return;
             ResourceDictionary resources = Application.Current.Resources;
             foreach (var (key, darkColor) in DarkColors)
             {
                 // 明るいときは Styles.xaml の色をそのまま使う
                 if (!dark) { resources.Remove(key); continue; }
-                var brush = new SolidColorBrush(ToColor(darkColor));
-                brush.Freeze();
-                resources[key] = brush;
+                resources[key] = Brush(darkColor);
+            }
+            if (plainIcons)
+            {
+                foreach (string key in Tiles) resources[key] = Brush(dark ? PlainTileDark : PlainTileLight);
+                foreach (string key in Glyphs) resources[key] = Brush(dark ? PlainGlyphDark : PlainGlyphLight);
             }
             _dark = dark;
+            _plainIcons = plainIcons;
             Changed?.Invoke();
+        }
+
+        private static SolidColorBrush Brush(uint argb)
+        {
+            var brush = new SolidColorBrush(ToColor(argb));
+            brush.Freeze();
+            return brush;
         }
 
         /// <summary>Windows の「アプリのモード」が暗いか。</summary>

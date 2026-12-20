@@ -74,6 +74,17 @@ namespace Coppe.Core
             return (time.Year == now.Year ? "" : time.Year + "年") + time.Month + "月" + time.Day + "日に";
         }
 
+        /// <summary>一覧の右端に出す、コピーした時。今／5分／3時間／昨日／12/18／2025/11/30。</summary>
+        public static string Short(DateTime time, DateTime now)
+        {
+            TimeSpan ago = now - time;
+            if (ago < TimeSpan.FromMinutes(1)) return "今";       // 時計が戻ったときも
+            if (ago < TimeSpan.FromHours(1)) return (int)ago.TotalMinutes + "分";
+            if (time.Date == now.Date) return (int)ago.TotalHours + "時間";
+            if (time.Date == now.Date.AddDays(-1)) return "昨日";
+            return (time.Year == now.Year ? "" : time.Year + "/") + time.Month + "/" + time.Day;
+        }
+
         /// <summary>検索語を空白で区切る。</summary>
         public static string[] Terms(string query)
         {

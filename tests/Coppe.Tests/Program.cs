@@ -537,6 +537,8 @@ internal static class Tests
         Equal(PanelPosition.Auto, s.Position);
         Equal(ThemeChoice.System, s.Theme);     // はじめは Windows に合わせる
         True(!s.BigText, "はじめは標準の大きさ");
+        Equal(1, s.IconLook);
+        s.IconLook = 4;
         s.Position = PanelPosition.Center;
         s.Theme = ThemeChoice.Dark;
         s.BigText = true;
@@ -550,11 +552,18 @@ internal static class Tests
         Equal("foo,メモ帳", string.Join(",", s.ExcludedApps));
         Equal(ThemeChoice.Dark, s.Theme);
         True(s.BigText, "大きいが残る");
-        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nTheme=7\nBigText=はい\nゴミ");
+        Equal(4, s.IconLook);
+        Equal("1 False", s.TabIcons + " " + s.PlainRowIcons);
+        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nTheme=7\nBigText=はい\nIconLook=9\nゴミ");
         s = Settings.Load(path);
         Equal(PanelPosition.Auto, s.Position);
         Equal(ThemeChoice.System, s.Theme);
         True(!s.BigText, "読めない値は標準");
+        Equal(1, s.IconLook);
+        // 1〜5 の見せ方
+        string looks = "";
+        for (int look = 1; look <= 5; look++) { s.IconLook = look; looks += s.TabIcons + (s.PlainRowIcons ? "P" : "C") + " "; }
+        Equal("0C 0P 2C 1C 1P ", looks);
         File.WriteAllText(path, "Theme=Light");
         Equal(ThemeChoice.Light, Settings.Load(path).Theme);
         Equal("Alt+V", s.HotkeyText);
@@ -585,6 +594,12 @@ internal static class Tests
               At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Easy, true)));
         Equal(At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.EasyLarge)),
               At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.EasyLarge, true)));
+        // タブにアイコンを出すときは、いつもの大きさだけ 30 広げる
+        Equal("300,126 470x470", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Normal, false, true)));
+        Equal("300,126 564x564", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Normal, true, true)));
+        Equal("300,126 600x660", At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Large, false, true)));
+        Equal(At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Easy)),
+              At(Placement.Place(new Box(300, 100, 301, 120), Anchor.Caret, screen, 1, PanelSize.Easy, false, true)));
     }
 
     public static void パネルは必ず画面に収まる(string dir)
@@ -598,7 +613,7 @@ internal static class Tests
             var kind = (Anchor)rng.Next(3);
             var at = new Box(x, y, x + rng.Next(0, 3), y + (kind == Anchor.Caret ? rng.Next(8, 60) : 0));
             double scale = new[] { 1, 1.25, 1.5, 1.75, 2, 3 }[rng.Next(6)];
-            Box b = Placement.Place(at, kind, area, scale, (PanelSize)rng.Next(4), rng.Next(2) == 0);
+            Box b = Placement.Place(at, kind, area, scale, (PanelSize)rng.Next(4), rng.Next(2) == 0, rng.Next(2) == 0);
             string where = kind + " " + At(at) + " 画面 " + At(area) + " 拡大 " + scale + " → " + At(b);
             True(b.Left >= area.Left && b.Top >= area.Top && b.Right <= area.Right && b.Bottom <= area.Bottom, "はみ出した " + where);
             True(b.Width > 0 && b.Height > 0, "大きさがない " + where);
@@ -1028,6 +1043,19 @@ internal static class Tests
         Equal("12月10日に", ClipText.Ago(new DateTime(2026, 12, 10), now));
         Equal("2025年12月31日に", ClipText.Ago(new DateTime(2025, 12, 31), now));
         Equal("30分前に", ClipText.Ago(new DateTime(2026, 12, 15, 23, 40, 0), new DateTime(2026, 12, 16, 0, 10, 0)));
+
+        // 一覧の右端に出す、短い言い方
+        Equal("今", ClipText.Short(now.AddSeconds(-20), now));
+        Equal("今", ClipText.Short(now.AddSeconds(20), now));      // 時計が戻ったとき
+        Equal("1分", ClipText.Short(now.AddSeconds(-61), now));
+        Equal("59分", ClipText.Short(now.AddMinutes(-59.9), now));
+        Equal("1時間", ClipText.Short(now.AddMinutes(-61), now));
+        Equal("13時間", ClipText.Short(new DateTime(2026, 12, 16, 0, 30, 0), now));
+        Equal("昨日", ClipText.Short(now.AddHours(-20), now));
+        Equal("12/10", ClipText.Short(new DateTime(2026, 12, 10), now));
+        Equal("1/3", ClipText.Short(new DateTime(2026, 1, 3), now));
+        Equal("2025/12/31", ClipText.Short(new DateTime(2025, 12, 31), now));
+        Equal("30分", ClipText.Short(new DateTime(2026, 12, 15, 23, 40, 0), new DateTime(2026, 12, 16, 0, 10, 0)));   // 日をまたいでも、1時間以内なら分
     }
 
     public static void 大きく表示する分を切り出す(string dir)

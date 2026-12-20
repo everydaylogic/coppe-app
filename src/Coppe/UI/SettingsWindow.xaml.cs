@@ -49,6 +49,15 @@ namespace Coppe.UI
             new KeyValuePair<int, string>((int)ThemeChoice.Dark, "暗い"),
         };
 
+        private static readonly KeyValuePair<int, string>[] Looks =
+        {
+            new KeyValuePair<int, string>(1, "1 行だけ・色付き"),
+            new KeyValuePair<int, string>(2, "2 行だけ・色なし"),
+            new KeyValuePair<int, string>(3, "3 タブも行も色付き"),
+            new KeyValuePair<int, string>(4, "4 タブ色なし・行色付き"),
+            new KeyValuePair<int, string>(5, "5 タブも行も色なし"),
+        };
+
         private static readonly KeyValuePair<int, string>[] Sizes =
         {
             new KeyValuePair<int, string>(0, "標準"),
@@ -81,6 +90,7 @@ namespace Coppe.UI
             Fill(PositionBox, Positions, (int)settings.Position, "");
             Fill(ThemeBox, Themes, (int)settings.Theme, "");
             Fill(SizeBox, Sizes, settings.BigText ? 1 : 0, "");
+            Fill(LookBox, Looks, settings.IconLook, "");
             EasyBox.IsChecked = settings.Easy;
             ShowSize();
             Fill(DaysBox, Days, settings.RetentionDays, "日");
@@ -196,6 +206,7 @@ namespace Coppe.UI
             _settings.Easy = EasyBox.IsChecked == true;
             _settings.Theme = (ThemeChoice)ThemeBox.SelectedValue;
             _settings.BigText = (int)SizeBox.SelectedValue == 1;
+            _settings.IconLook = (int)LookBox.SelectedValue;
             _settings.RetentionDays = (int)DaysBox.SelectedValue;
             _settings.ExcludedApps = Settings.ParseApps(Lines(AppsBox.Text));
             AutoStart.Set(StartupBox.IsChecked == true);

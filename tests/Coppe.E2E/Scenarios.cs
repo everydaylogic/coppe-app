@@ -1223,6 +1223,71 @@ internal static partial class Program
         Sleep(300);
         for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
         Try("画面の色と文字の大きさ", ThemeAndSize);
+        Try("アイコンとコピーした時", IconsAndTimes);
+    }
+
+    // ======== 行のアイコンと、コピーした時 ========
+
+    private static void IconsAndTimes()
+    {
+        string ini = Path.Combine(_data, "settings.ini");
+        CloseAll();
+        Copy("https://example.com/icons");
+        Ui(() => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { _exe })); Sleep(400);
+        Copy("アイコンの文");
+        Focus();
+        OpenTap(); Sleep(400);
+        Size normal = PanelSize();
+        Report("行の右端に、コピーした時（今）が出る", true, PanelTexts().Split('|').Contains("今"));
+        Shot("icons-1");
+
+        // アイコンにマウスを乗せるとピンの形になり、押すとピン留め
+        AutomationElement panelElement = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        AutomationElement[] cells = panelElement.FindAll(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, "ピン留めする"), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
+            .Cast<AutomationElement>().Where(b => !b.Current.IsOffscreen).ToArray();
+        Report("どの行にも、押せるアイコンがある", true, cells.Length >= 3);
+        System.Windows.Rect cell = cells[1].Current.BoundingRectangle;
+        var at = new Point((int)(cell.Left + cell.Width / 2), (int)(cell.Top + cell.Height / 2));
+        SetCursorPos(at.X - 30, at.Y + 4); Sleep(80); SetCursorPos(at.X - 10, at.Y); Sleep(80); SetCursorPos(at.X, at.Y); Sleep(300);
+        Shot("icons-hover");
+        Click(at.X, at.Y); Sleep(500);
+        string file = Path.GetFileName(_exe);
+        Report("アイコンを押すと、貼り付けずにピン留めになる", "True True", Stored().Any(c => c.Pinned && c.Text.Contains(file)) + " " + PanelVisible());
+        SetCursorPos(at.X + 300, at.Y); Sleep(300);
+        Shot("icons-pinned");
+        Invoke("ピン留めをやめる"); Sleep(400);
+        Report("もう一度押すと、ピンが外れる", false, Stored().Any(c => c.Pinned && c.Text.Contains(file)));
+        CloseAll();
+
+        // お試し：1〜5 の見せ方を切り替える
+        string widths = "";
+        for (int look = 1; look <= 5; look++)
+        {
+            IntPtr window = SettingsFromTray();
+            Choose(window, "アイコン（お試し）", look - 1);
+            if (look == 3) Choose(window, "画面の色", 2);
+            if (look == 4) Choose(window, "画面の色", 0);
+            Press(window, "保存"); Sleep(800);
+            Report("（お試し " + look + "）設定に残る", true, File.ReadAllText(ini).Contains("IconLook=" + look));
+            Focus();
+            OpenTap(); Sleep(400);
+            Shot("icons-look-" + look + (look == 3 ? "-dark" : ""));
+            bool tabIcons = look >= 3;
+            widths += PanelSize().Width + " ";
+            Report("（お試し " + look + "）タブの名前", tabIcons ? "登録済み" : "登録したもの",
+                Find(tabIcons ? "登録済み" : "登録したもの", ControlType.RadioButton).Current.Name);
+            Report("（お試し " + look + "）パネルの幅", normal.Width + (tabIcons ? 30 : 0), PanelSize().Width);
+            CloseAll();
+        }
+        Console.WriteLine("      幅: " + widths);
+        IntPtr back = SettingsFromTray();
+        Choose(back, "アイコン（お試し）", 0);
+        Press(back, "保存"); Sleep(800);
+        Focus();
+        OpenTap(); Sleep(300);
+        Report("1 に戻すと、幅も戻る", normal.Width, PanelSize().Width);
+        CloseAll();
     }
 
     // ======== 画面の色と文字の大きさ ========

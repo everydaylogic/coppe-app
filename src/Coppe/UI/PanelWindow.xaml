@@ -36,11 +36,11 @@
         <DataTemplate x:Key="LargeRow">
             <Grid Margin="0,11">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="26"/>
+                    <ColumnDefinition Width="38"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto" MinWidth="98"/>
                 </Grid.ColumnDefinitions>
-                <Button Style="{StaticResource PinCell}" Height="30" VerticalAlignment="Top" Margin="-8,-4,0,0" Click="OnPinHere"/>
+                <Button Style="{StaticResource TypeCell}" VerticalAlignment="Top" Margin="0,-2,0,0" Click="OnPinHere"/>
                 <StackPanel Grid.Column="1">
                     <TextBlock x:Name="Name" ui:Highlight.Text="{Binding Clip.Title}" ui:Highlight.Terms="{Binding Terms}" FontWeight="Bold"
                                TextTrimming="CharacterEllipsis" Margin="0,0,0,3"/>
@@ -56,7 +56,7 @@
                         </StackPanel>
                     </DockPanel>
                 </StackPanel>
-                <TextBlock x:Name="Folder" Grid.Column="2" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource Sub}" Margin="10,3,0,0" HorizontalAlignment="Right" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="Folder" Grid.Column="2" Text="{Binding Corner}" FontSize="12" Foreground="{DynamicResource Hush}" Margin="10,3,0,0" HorizontalAlignment="Right" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                 <StackPanel x:Name="End" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <TextBlock x:Name="Says" Text="{Binding Hint}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="10,3,0,0"/>
@@ -85,6 +85,9 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Clip.Title}" Value="">
                     <Setter TargetName="Name" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Clip.IsSnippet}" Value="True">
+                    <Setter TargetName="Folder" Property="Foreground" Value="{DynamicResource Sub}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                     <Setter TargetName="Body" Property="ui:Highlight.Text" Value="{Binding LongPart}"/>
@@ -217,12 +220,12 @@
                         <Path Data="M2,4 L14,4 M2,8 L14,8 M2,12 L14,12 M5,2.5 L5,5.5 M11,6.5 L11,9.5 M6,10.5 L6,13.5" Width="16" Height="16"
                               Stroke="{DynamicResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Button>
-                    <RadioButton x:Name="TabAll" Style="{StaticResource Tab}" GroupName="Filter" Tag="All" Checked="OnTab">すべて</RadioButton>
-                    <RadioButton x:Name="TabText" Style="{StaticResource Tab}" GroupName="Filter" Tag="Text" Checked="OnTab">テキスト</RadioButton>
-                    <RadioButton x:Name="TabImage" Style="{StaticResource Tab}" GroupName="Filter" Tag="Image" Checked="OnTab">画像</RadioButton>
-                    <RadioButton x:Name="TabUrl" Style="{StaticResource Tab}" GroupName="Filter" Tag="Url" Checked="OnTab">URL</RadioButton>
-                    <RadioButton x:Name="TabFiles" Style="{StaticResource Tab}" GroupName="Filter" Tag="Files" Checked="OnTab">ファイル</RadioButton>
-                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Tab}" GroupName="Filter" Tag="Snippets" Checked="OnTab">登録したもの</RadioButton>
+                    <RadioButton x:Name="TabAll" Style="{StaticResource Tab}" GroupName="Filter" Tag="All" Checked="OnTab" ui:Look.Icon="{StaticResource IconAll}">すべて</RadioButton>
+                    <RadioButton x:Name="TabText" Style="{StaticResource Tab}" GroupName="Filter" Tag="Text" Checked="OnTab" ui:Look.Icon="{StaticResource IconText}">テキスト</RadioButton>
+                    <RadioButton x:Name="TabImage" Style="{StaticResource Tab}" GroupName="Filter" Tag="Image" Checked="OnTab" ui:Look.Icon="{StaticResource IconImage}">画像</RadioButton>
+                    <RadioButton x:Name="TabUrl" Style="{StaticResource Tab}" GroupName="Filter" Tag="Url" Checked="OnTab" ui:Look.Icon="{StaticResource IconUrl}">URL</RadioButton>
+                    <RadioButton x:Name="TabFiles" Style="{StaticResource Tab}" GroupName="Filter" Tag="Files" Checked="OnTab" ui:Look.Icon="{StaticResource IconFiles}">ファイル</RadioButton>
+                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Tab}" GroupName="Filter" Tag="Snippets" Checked="OnTab" ui:Look.Icon="{StaticResource IconSnippet}">登録したもの</RadioButton>
                 </DockPanel>
             </Border>
 
@@ -303,21 +306,21 @@
                     <DataTemplate>
                         <Grid MinHeight="50">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="26"/>
+                                <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Button Style="{StaticResource PinCell}" Click="OnPinHere"/>
-                            <Image x:Name="Thumb" Grid.Column="1" Source="{Binding Thumb, IsAsync=True}" Width="84" Height="48"
-                                   Stretch="Uniform" Margin="0,5,12,5" Visibility="Collapsed"/>
+                            <!-- 種類のアイコン。画像はサムネイル。押すとピン留め -->
+                            <Button Style="{StaticResource TypeCell}" Tag="thumb" Margin="0,5,12,5" Click="OnPinHere"/>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,7">
                                 <TextBlock ui:Highlight.Text="{Binding Primary}" ui:Highlight.Terms="{Binding Terms}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,3,0,0"
                                            Foreground="{DynamicResource Sub}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <TextBlock x:Name="Folder" Grid.Column="3" Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource Sub}"
-                                       VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
+                            <!-- コピーした時。登録したものはフォルダ名 -->
+                            <TextBlock x:Name="Folder" Grid.Column="3" Text="{Binding Corner}" FontSize="12" Foreground="{DynamicResource Hush}"
+                                       VerticalAlignment="Center" Margin="12,0,0,0" MaxWidth="110" TextTrimming="CharacterEllipsis"/>
                             <!-- 貼り付けるボタンや案内は、文字の上に重ねる。出たり消えたりしても文字が動かないように -->
                             <DockPanel x:Name="End" Grid.ColumnSpan="4" HorizontalAlignment="Right" Margin="0,0,-2,0" Visibility="Collapsed">
                                 <!-- 地の色から、文字の上へ少しずつ消えていく -->
@@ -358,8 +361,8 @@
                                 <Setter TargetName="Back" Property="Background" Value="{DynamicResource Pick}"/>
                                 <Setter TargetName="Fade" Property="Background" Value="{DynamicResource Pick}"/>
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding IsImage}" Value="True">
-                                <Setter TargetName="Thumb" Property="Visibility" Value="Visible"/>
+                            <DataTrigger Binding="{Binding Clip.IsSnippet}" Value="True">
+                                <Setter TargetName="Folder" Property="Foreground" Value="{DynamicResource Sub}"/>
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsBody}" Value="True">
                                 <Setter TargetName="Second" Property="FontSize" Value="15"/>

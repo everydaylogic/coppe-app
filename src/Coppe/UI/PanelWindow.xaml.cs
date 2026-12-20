@@ -64,7 +64,7 @@ namespace Coppe.UI
         private Task _pasting = Task.CompletedTask;
         private Box _at;
         private Anchor _atKind;
-        private bool _large, _dragged, _easy, _easyBig, _bigText;
+        private bool _large, _dragged, _easy, _easyBig, _bigText, _wide;
         private double _zoom = 1;
         private DataTemplate _normalRow;
         private Style _normalItem;
@@ -335,6 +335,23 @@ namespace Coppe.UI
             ShowAt(at, kind);
         }
 
+        /// <summary>
+        /// お試し：タブのアイコン。出すときは「登録したもの」を「登録済み」に縮め、パネルも少し広げる。
+        /// 行のアイコンの色なしは、Theme が色を置き換える。
+        /// </summary>
+        private void ApplyLook()
+        {
+            int mode = _settings.TabIcons;
+            var tabs = new[] { (TabAll, "GlyphAll"), (TabText, "GlyphText"), (TabImage, "GlyphImage"), (TabUrl, "GlyphUrl"), (TabFiles, "GlyphFiles"), (TabSnippets, "GlyphSnippet") };
+            foreach (var (tab, glyph) in tabs)
+            {
+                Look.SetIconMode(tab, mode);
+                if (mode == 2) tab.SetResourceReference(Look.IconBrushProperty, glyph);
+            }
+            TabSnippets.Content = mode > 0 ? "登録済み" : "登録したもの";
+            _wide = mode > 0;
+        }
+
         /// <summary>Windows が描く枠の色。画面の色に合わせる。</summary>
         private void PaintFrame()
         {
@@ -347,6 +364,7 @@ namespace Coppe.UI
         {
             _easyBig = _settings.Easy && _settings.EasyLarge;
             _bigText = !_settings.Easy && _settings.BigText;
+            ApplyLook();
             double zoom = _easyBig ? Placement.EasyLargeScale : _bigText ? Placement.BigTextScale : 1;
             if (zoom != _zoom)
             {
@@ -387,7 +405,7 @@ namespace Coppe.UI
         private void ShowAt(Box at, Anchor kind)
         {
             Box area = ForegroundWindow.WorkArea(at, out double scale);
-            Box box = Placement.Place(at, kind, area, scale, CurrentSize, _bigText);
+            Box box = Placement.Place(at, kind, area, scale, CurrentSize, _bigText, _wide);
             // 先に移動しておくと、拡大率の違う画面でも正しい大きさで描かれる
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
             Cloak(true);
@@ -634,7 +652,7 @@ namespace Coppe.UI
             Native.GetWindowRect(_hwnd, out Native.RECT now);
             var current = new Box(now.Left, now.Top, now.Right, now.Bottom);
             Box area = ForegroundWindow.WorkArea(_dragged ? current : _at, out double scale);
-            Box box = Placement.Place(_at, _atKind, area, scale, CurrentSize, _bigText);
+            Box box = Placement.Place(_at, _atKind, area, scale, CurrentSize, _bigText, _wide);
             if (_dragged)   // 手で動かした後は、その場所のまま広げる
             {
                 int x = Math.Max(area.Left, Math.Min(now.Left, area.Right - box.Width)), y = Math.Max(area.Top, Math.Min(now.Top, area.Bottom - box.Height));
@@ -1442,7 +1460,7 @@ namespace Coppe.UI
             if (at.Bottom <= now.Top || at.Top >= now.Bottom || at.Right < now.Left || at.Left > now.Right) return;
             _at = at;
             Box area = ForegroundWindow.WorkArea(at, out double scale);
-            Box box = Placement.Place(at, kind, area, scale, CurrentSize, _bigText);
+            Box box = Placement.Place(at, kind, area, scale, CurrentSize, _bigText, _wide);
             Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
         }
 

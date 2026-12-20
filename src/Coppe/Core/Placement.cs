@@ -42,6 +42,9 @@ namespace Coppe.Core
     {
         public const int Width = 440, Height = 470, MinHeight = 320;
 
+        /// <summary>タブにアイコンを出すときに広げる幅。タブが窮屈にならないように。</summary>
+        public const int WideExtra = 30;
+
         private const int LargeWidth = 600, LargeHeight = 660, EasyWidth = 540, EasyHeight = 556;
 
         /// <summary>かんたんモードの「もっと大きい」で、文字も画面も何倍にするか。</summary>
@@ -54,11 +57,13 @@ namespace Coppe.Core
         /// <param name="area">タスクバーを除いた画面</param>
         /// <param name="scale">画面の拡大率。1.25 など</param>
         /// <param name="bigText">文字を大きくしているか。かんたんモードには効かない（かんたんモードには、別の大きさの設定がある）</param>
-        public static Box Place(Box at, Anchor kind, Box area, double scale, PanelSize size = PanelSize.Normal, bool bigText = false)
+        /// <param name="wide">タブにアイコンを出していて、いつもの大きさを少し広げるか</param>
+        public static Box Place(Box at, Anchor kind, Box area, double scale, PanelSize size = PanelSize.Normal, bool bigText = false, bool wide = false)
         {
             bool easy = size == PanelSize.Easy || size == PanelSize.EasyLarge;
             double more = size == PanelSize.EasyLarge ? scale * EasyLargeScale : !easy && bigText ? scale * BigTextScale : scale;
-            int width = (int)Math.Round((size == PanelSize.Large ? LargeWidth : easy ? EasyWidth : Width) * more), gap = (int)(6 * scale);
+            int normal = Width + (wide ? WideExtra : 0);
+            int width = (int)Math.Round((size == PanelSize.Large ? LargeWidth : easy ? EasyWidth : normal) * more), gap = (int)(6 * scale);
             int height = (int)Math.Round((size == PanelSize.Large ? LargeHeight : easy ? EasyHeight : Height) * more);
             int below = area.Bottom - (at.Bottom + gap), above = at.Top - gap - area.Top;
 
