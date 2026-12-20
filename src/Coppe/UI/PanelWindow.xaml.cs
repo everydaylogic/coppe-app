@@ -336,7 +336,7 @@ namespace Coppe.UI
         }
 
         /// <summary>
-        /// お試し：タブのアイコン。出すときは「登録したもの」を「登録済み」に縮め、パネルも少し広げる。
+        /// お試し：タブのアイコン。出すときは、パネルを少し広げる。
         /// 行のアイコンの色なしは、Theme が色を置き換える。
         /// </summary>
         private void ApplyLook()
@@ -348,7 +348,6 @@ namespace Coppe.UI
                 Look.SetIconMode(tab, mode);
                 if (mode == 2) tab.SetResourceReference(Look.IconBrushProperty, glyph);
             }
-            TabSnippets.Content = mode > 0 ? "登録済み" : "登録したもの";
             _wide = mode > 0;
         }
 
@@ -641,9 +640,57 @@ namespace Coppe.UI
         {
             if ((_mode != Mode.Hold && _mode != Mode.Open) || _easy) return;
             if (!_large && Selected == null) return;
+            // 今見えている所のまま大きくする。選んでいる行が見えていればその行、見えていなければ一番上に見えている行を、同じ高さに保つ
+            ScrollViewer scroll = ListScroll();
+            ClipRow anchor = null;
+            double top = 0;
+            if (scroll != null)
+            {
+                double? at = TopOf(Items.SelectedItem, scroll);
+                if (at is double y && y > -1 && y < scroll.ViewportHeight - 10) { anchor = (ClipRow)Items.SelectedItem; top = y; }
+                else
+                {
+                    foreach (ClipRow row in _rows)
+                    {
+                        if (!(TopOf(row, scroll) is double t)) continue;
+                        if (Items.ItemContainerGenerator.ContainerFromItem(row) is FrameworkElement c && t + c.ActualHeight > 1) { anchor = row; top = Math.Max(0, t); break; }
+                    }
+                }
+            }
             SetLarge(!_large);
             PlaceAgain();
-            Select(Items.SelectedIndex);
+            if (anchor == null) { Select(Items.SelectedIndex); return; }
+            Items.UpdateLayout();
+            Items.ScrollIntoView(anchor);
+            Items.UpdateLayout();
+            if (TopOf(anchor, scroll) is double now)
+            {
+                scroll.ScrollToVerticalOffset(scroll.VerticalOffset + now - top);
+                Items.UpdateLayout();
+                // 選んでいる行が大きくなって下にはみ出したら、上が隠れない所まで上げる
+                if (anchor == Items.SelectedItem && TopOf(anchor, scroll) is double y2 && Items.ItemContainerGenerator.ContainerFromItem(anchor) is FrameworkElement box)
+                {
+                    double over = y2 + box.ActualHeight - scroll.ViewportHeight;
+                    if (over > 0) scroll.ScrollToVerticalOffset(scroll.VerticalOffset + Math.Min(over, Math.Max(0, y2)));
+                }
+            }
+            UpdateHints();
+        }
+
+        /// <summary>一覧の、上下に動く所。</summary>
+        private ScrollViewer ListScroll()
+        {
+            DependencyObject d = Items;
+            while (d != null && !(d is ScrollViewer)) d = VisualTreeHelper.GetChildrenCount(d) > 0 ? VisualTreeHelper.GetChild(d, 0) : null;
+            return d as ScrollViewer;
+        }
+
+        /// <summary>行の上端が、一覧の見えている所の上から何 px か。画面に作られていない行は null。</summary>
+        private double? TopOf(object item, ScrollViewer scroll)
+        {
+            if (item == null || !(Items.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement c) || !c.IsVisible) return null;
+            try { return c.TransformToAncestor(scroll).Transform(new Point(0, 0)).Y; }
+            catch (InvalidOperationException) { return null; }
         }
 
         /// <summary>大きさが変わったときに、今の場所に合わせて出し直す。</summary>
@@ -1129,6 +1176,27 @@ namespace Coppe.UI
         private void OnDragBar(object sender, MouseButtonEventArgs e)
         {
             if ((_mode != Mode.Open && !Writing) || e.ButtonState != MouseButtonState.Pressed) return;
+            _dragged = true;
+            DragMove();
+        }
+
+        private Point? _tabPress;
+
+        /// <summary>タブを押した。動かさずに離せばタブを選び、押したまま動かせばパネルを動かす。</summary>
+        private void OnTabPress(object sender, MouseButtonEventArgs e)
+        {
+            _tabPress = _mode == Mode.Open || Writing ? e.GetPosition(this) : (Point?)null;
+        }
+
+        private void OnTabMove(object sender, MouseEventArgs e)
+        {
+            if (_tabPress == null) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { _tabPress = null; return; }
+            Vector moved = e.GetPosition(this) - _tabPress.Value;
+            if (Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            _tabPress = null;
+            // タブがつかんだままだと、離したときに選ばれてしまう。放してから動かす
+            Mouse.Capture(null);
             _dragged = true;
             DragMove();
         }
