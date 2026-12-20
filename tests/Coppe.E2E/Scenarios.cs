@@ -1228,12 +1228,7 @@ internal static partial class Program
         Try("タブや下の空いている所をつかんで動かす", DragByTabs);
     }
 
-    private static string[] VisibleRows()
-    {
-        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
-        return panel.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()
-            .Where(i => !i.Current.IsOffscreen && i.Current.BoundingRectangle.Height > 4).OrderBy(i => i.Current.BoundingRectangle.Top).Select(i => i.Current.Name).ToArray();
-    }
+    private static string[] ShownNames() => VisibleRows().Select(r => r.Key).ToArray();
 
     private static string SelectedRow()
     {
@@ -1251,13 +1246,13 @@ internal static partial class Program
         for (int i = 0; i < 9; i++) Tap(DOWN);
         Sleep(300);
         string chosen = SelectedRow();
-        Console.WriteLine("      選んだ行: " + chosen + "、見えている行: " + string.Join(" ", VisibleRows()));
+        Console.WriteLine("      選んだ行: " + chosen + "、見えている行: " + string.Join(" ", ShownNames()));
         Tap(0x20); Sleep(700);
         Shot("large-keep-chosen");
-        Report("下の方を選んで大きくしても、選んだ行が見えている", true, VisibleRows().Contains(chosen));
-        Report("（大きくしても）一番上の行には戻らない", false, VisibleRows().Contains("位置15"));
+        Report("下の方を選んで大きくしても、選んだ行が見えている", true, ShownNames().Contains(chosen));
+        Report("（大きくしても）一番上の行には戻らない", false, ShownNames().Contains("位置15"));
         Tap(0x20); Sleep(600);
-        Report("元に戻しても、選んだ行が見えている", true, VisibleRows().Contains(chosen));
+        Report("元に戻しても、選んだ行が見えている", true, ShownNames().Contains(chosen));
         CloseAll();
 
         Focus();
@@ -1265,11 +1260,11 @@ internal static partial class Program
         GetWindowRect(FindWindow(null, "coppe パネル"), out RECT r);
         SetCursorPos((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2); Sleep(200);
         for (int i = 0; i < 3; i++) { mouse_event(0x0800, 0, 0, unchecked((uint)-120), UIntPtr.Zero); Sleep(300); }
-        string first = VisibleRows().FirstOrDefault();
-        Console.WriteLine("      ホイールの後に見えている行: " + string.Join(" ", VisibleRows()));
+        string first = ShownNames().FirstOrDefault();
+        Console.WriteLine("      ホイールの後に見えている行: " + string.Join(" ", ShownNames()));
         Tap(0x20); Sleep(700);
         Shot("large-keep-wheel");
-        Report("ホイールで下を見ているときに大きくしても、見ていた行が一番上のまま", first, VisibleRows().FirstOrDefault());
+        Report("ホイールで下を見ているときに大きくしても、見ていた行が一番上のまま", first, ShownNames().FirstOrDefault());
         Tap(0x20); Sleep(400);
         CloseAll();
     }
