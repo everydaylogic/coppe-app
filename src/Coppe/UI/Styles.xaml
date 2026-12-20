@@ -258,7 +258,7 @@
                         <!-- いつもの一覧では、画像はサムネイルを出す。大きく表示では横に大きく出すので、アイコンにする -->
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsImage}" Value="True"/>
+                                <Condition Binding="{Binding HasPicture}" Value="True"/>
                                 <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="thumb"/>
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="Tile" Property="Visibility" Value="Collapsed"/>
@@ -286,7 +286,7 @@
                                 <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
                                 <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
                                 <Condition Binding="{Binding CanPin}" Value="True"/>
-                                <Condition Binding="{Binding IsImage}" Value="True"/>
+                                <Condition Binding="{Binding HasPicture}" Value="True"/>
                                 <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="thumb"/>
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="ThumbPin" Property="Visibility" Value="Visible"/>

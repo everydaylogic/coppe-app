@@ -264,6 +264,74 @@ internal static class Tests
         using (var s = new ClipStore(dir, Key)) Equal(2, Directory.GetFiles(images).Length);
     }
 
+    public static void 画像ファイルはサムネイルだけ持ち画像とファイルの両方に出る(string dir)
+    {
+        string images = Path.Combine(dir, "images");
+        Func<ClipStore, byte, byte[]> thumb = (st, b) => st.EncryptImage(new byte[] { b, b, b });
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Files, @"C:\a.txt", T0);
+            Clip photo = s.AddImageFile(@"C:\写真.png", 1280, 720, thumb(s, 1), T0.AddMinutes(1));
+            s.AddText(ClipKind.Files, "C:\\x.png\nC:\\y.png", T0.AddMinutes(2));     // 2つ以上は、ふつうのファイル
+            True(photo.IsImageFile && photo.HasThumb, "画像ファイルのしるし");
+            Equal(ClipKind.Files, photo.Kind);
+            Equal(@"C:\写真.png", Texts(s, ClipFilter.Image));
+            Equal("C:\\x.png\nC:\\y.png," + @"C:\写真.png,C:\a.txt", Texts(s, ClipFilter.Files));
+            True(s.ReadThumb(photo).SequenceEqual(new byte[] { 1, 1, 1 }), "サムネイルが読める");
+            Equal(1, Directory.GetFiles(images).Length);        // 中身は持たない。サムネイルだけ
+            Equal("写真", Texts(s, ClipFilter.Image, "写真").Length > 0 ? "写真" : "");
+
+            // 同じファイルをもう一度コピーしたら、1件のまま先頭へ。中身が変わっていたら、サムネイルと大きさも新しくする
+            Clip again = s.AddImageFile(@"C:\写真.png", 640, 480, thumb(s, 2), T0.AddMinutes(3));
+            True(ReferenceEquals(photo, again), "同じ1件");
+            Equal("640x480", photo.Width + "x" + photo.Height);
+            True(s.ReadThumb(photo).SequenceEqual(new byte[] { 2, 2, 2 }), "サムネイルが新しくなる");
+            Equal(3, s.Clips.Count);
+
+            // 消して戻すと、サムネイルも戻る
+            ClipStore.Removed gone = s.DeleteForUndo(photo);
+            Equal(0, Directory.GetFiles(images).Length);
+            s.Restore(gone);
+            True(s.ReadThumb(photo).SequenceEqual(new byte[] { 2, 2, 2 }), "戻すとサムネイルも戻る");
+        }
+        // 再起動しても残り、要らないファイルの片付けで消されない
+        File.WriteAllText(Path.Combine(images, "orphan.thumb"), "x");
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip photo = s.Clips.Single(c => c.IsImageFile);
+            True(s.ReadThumb(photo).SequenceEqual(new byte[] { 2, 2, 2 }), "再起動してもサムネイルが読める");
+            Equal(1, Directory.GetFiles(images).Length);
+            // 期限で消えたら、サムネイルも消える
+            s.Purge(1, T0.AddDays(5));
+            Equal(0, Directory.GetFiles(images).Length);
+        }
+    }
+
+    public static void 画像ファイルのサムネイルがなければふつうのファイルとして読み込む(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            var source = new Clip { Kind = ClipKind.Files, Text = @"D:\写真.jpg", Hash = "h", Width = 300, Height = 200, CopiedUtc = T0, Pinned = true };
+            True(s.Import(source, null, null), "読み込める");
+            Clip c = s.Clips.Single();
+            True(!c.IsImageFile, "サムネイルがないので、ふつうのファイル");
+            Equal("", Texts(s, ClipFilter.Image));
+            var other = new Clip { Kind = ClipKind.Files, Text = @"D:\絵.png", Hash = "h2", Width = 30, Height = 20, CopiedUtc = T0, Pinned = true };
+            True(s.Import(other, null, s.EncryptImage(new byte[] { 7 })), "サムネイル付きも読み込める");
+            Equal(@"D:\絵.png", Texts(s, ClipFilter.Image));
+        }
+    }
+
+    public static void 画像ファイルかどうかは名前で見る(string dir)
+    {
+        foreach (string yes in new[] { @"C:\a.png", @"C:\a.PNG", @"C:\写真.jpg", @"C:\b.jpeg", @"C:\c.gif", @"C:\d.bmp", @"C:\e.WebP" })
+            True(Clip.LooksLikeImageFile(yes), yes);
+        foreach (string no in new[] { @"C:\a.txt", @"C:\png", @"C:\フォルダ", @"C:\a.png.txt", "", null })
+            True(!Clip.LooksLikeImageFile(no), no ?? "null");
+        True(!new Clip { Kind = ClipKind.Files, Text = "x" }.IsImageFile, "大きさがなければ画像ファイルではない");
+        True(!new Clip { Kind = ClipKind.Image, Width = 3, Height = 3 }.IsImageFile, "画像は画像ファイルではない");
+    }
+
     public static void 画像は上限を超えると古い順に消える(string dir)
     {
         using (var s = new ClipStore(dir, Key))

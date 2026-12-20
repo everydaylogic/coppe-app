@@ -1181,6 +1181,9 @@ namespace Coppe.UI
             // タブがつかんだままだと、離したときに選ばれてしまう。放してから動かす
             Mouse.Capture(null);
             _dragged = true;
+            // 動かし始めるまでにマウスが進んだ分、先に追いつかせる。つかんだ所がマウスの下からずれないように
+            Left += moved.X;
+            Top += moved.Y;
             DragMove();
         }
 

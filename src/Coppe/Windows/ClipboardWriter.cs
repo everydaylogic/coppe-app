@@ -45,6 +45,9 @@ namespace Coppe.Windows
                         string[] files = clip.FilePaths.Where(p => File.Exists(p) || Directory.Exists(p)).ToArray();
                         if (files.Length == 0) return false;
                         Add(CF_HDROP, Copy(DropFiles(files)));
+                        // 画像ファイルは、画像としても入れる。ファイルを受け取れないアプリ（ペイントなど）にも貼れるように
+                        if (clip.IsImageFile && File.Exists(files[0]))
+                            foreach (KeyValuePair<uint, IntPtr> picture in await Task.Run(() => Picture(files[0]))) items.Add(picture);
                         break;
 
                     default:
@@ -88,6 +91,33 @@ namespace Coppe.Windows
                 free = ClipboardWatcher.IsFree() ? free + 1 : 0;
             }
             return true;
+        }
+
+        /// <summary>
+        /// 画像ファイルの中身を、画像として足す。PNG ならそのまま渡し、ほかはふつうの画像（DIB）にする。
+        /// 読めなくても、ファイルとしては貼れるので、あきらめる。大きな写真は時間がかかるので、画面を止めないよう別の所で呼ぶ。
+        /// </summary>
+        private static List<KeyValuePair<uint, IntPtr>> Picture(string path)
+        {
+            var found = new List<KeyValuePair<uint, IntPtr>>();
+            void add(uint format, IntPtr memory) => found.Add(new KeyValuePair<uint, IntPtr>(format, memory));
+            try
+            {
+                var info = new FileInfo(path);
+                if (info.Length > Clip.MaxImageFileBytes) return found;
+                BitmapSource image = ImageTools.FromFile(path, 0, out _, out _);
+                byte[] head = new byte[8];
+                using (var fs = info.OpenRead()) fs.Read(head, 0, 8);
+                if (ImageTools.IsPngHead(head)) add(Native.RegisterClipboardFormat("PNG"), Copy(File.ReadAllBytes(path)));
+                add(CF_DIB, Dib(image));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException
+                || e is FileFormatException || e is ArgumentException || e is InvalidOperationException || e is OutOfMemoryException)
+            {
+                Log.Write(e);
+            }
+            finally { ImageTools.ReleaseMemoryLater(); }
+            return found;
         }
 
         private static IntPtr Allocate(long size)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -80,13 +81,16 @@ namespace Coppe.UI
         public string[] Terms { get; }
         public bool IsPinned => Clip.Pinned;
         public bool IsImage => Clip.Kind == ClipKind.Image;
+
+        /// <summary>行にサムネイルを出すか。画像と、1つだけコピーした画像ファイル。</summary>
+        public bool HasPicture => Clip.HasThumb;
         public string Label => Clip.IsSnippet ? Clip.Folder : "";
 
         /// <summary>行の右端。登録したものはフォルダ名、ほかはコピーした時（開くたびに作り直すので、それで新しくなる）。</summary>
         public string Corner => Clip.IsSnippet ? Clip.Folder : ClipText.Short(Clip.CopiedUtc.ToLocalTime(), DateTime.Now);
 
         /// <summary>行の左のアイコンの種類。Text、Url、Files、Snippet、Image。</summary>
-        public string IconKind => Clip.IsSnippet ? "Snippet" : IsImage ? "Image" : Clip.Kind == ClipKind.Url ? "Url" : Clip.Kind == ClipKind.Files ? "Files" : "Text";
+        public string IconKind => Clip.IsSnippet ? "Snippet" : HasPicture ? "Image" : Clip.Kind == ClipKind.Url ? "Url" : Clip.Kind == ClipKind.Files ? "Files" : "Text";
 
         /// <summary>2行目も本文の続き。名前を付けたものの「名前と中身」と見分けられるよう、1行目と同じ見た目にする。</summary>
         public bool IsBody => Clip.Title.Length == 0 && (Clip.Kind == ClipKind.Text || Clip.Kind == ClipKind.Url);
@@ -122,17 +126,26 @@ namespace Coppe.UI
 
         // ---- 大きく表示 ----
 
-        public string Part => IsImage ? "" : ClipText.Part(Clip.Text, Terms, 5, 600);
-        public string LongPart => IsImage ? "" : ClipText.Part(Clip.Text, Terms, 15, 2000);
+        public string Part => HasPicture ? "" : ClipText.Part(Clip.Text, Terms, 5, 600);
+        public string LongPart => HasPicture ? "" : ClipText.Part(Clip.Text, Terms, 15, 2000);
 
         /// <summary>選んだ画像を見せる高さ。読み終わる前から場所を取っておき、一覧が動かないようにする。</summary>
-        public double PreviewHeight => IsImage ? Math.Max(130, Math.Min(330, Clip.Height * Math.Min(1, 480.0 / Math.Max(1, Clip.Width)))) : 0;
+        public double PreviewHeight => HasPicture ? Math.Max(130, Math.Min(330, Clip.Height * Math.Min(1, 480.0 / Math.Max(1, Clip.Width)))) : 0;
 
         public ImageSource Preview
         {
             get
             {
-                try { return ImageTools.Preview(_store.ReadImage(Clip), 1000); }
+                try
+                {
+                    // 画像ファイルは元の場所から読む。なくなっていたら、サムネイルで代わりにする
+                    if (Clip.IsImageFile)
+                    {
+                        string path = Clip.FilePaths[0];
+                        return File.Exists(path) ? ImageTools.FromFile(path, 1000, out _, out _) : Thumb;
+                    }
+                    return ImageTools.Preview(_store.ReadImage(Clip), 1000);
+                }
                 catch (Exception e)
                 {
                     Log.Write(e);
@@ -146,7 +159,7 @@ namespace Coppe.UI
         {
             get
             {
-                if (!IsImage) return null;
+                if (!HasPicture) return null;
                 try { return ImageTools.FromPng(_store.ReadThumb(Clip)); }
                 catch (Exception e)
                 {
@@ -170,7 +183,8 @@ namespace Coppe.UI
                 case ClipKind.Files:
                     string[] paths = Clip.FilePaths;
                     _primary = FileName(paths[0]) + (paths.Length > 1 ? "　ほか" + (paths.Length - 1) + "件" : "");
-                    _secondary = paths[0];
+                    // 画像ファイルは、画像と同じく大きさを出す。場所は、検索で当たったときに見える
+                    _secondary = Clip.IsImageFile ? Clip.Width + " × " + Clip.Height : paths[0];
                     break;
 
                 default:

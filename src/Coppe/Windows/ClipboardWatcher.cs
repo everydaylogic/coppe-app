@@ -153,7 +153,9 @@ namespace Coppe.Windows
             }
             else if (found.Files != null)
             {
-                if (found.Files.Length > 0)
+                if (found.Files.Length == 1 && Clip.LooksLikeImageFile(found.Files[0]))
+                    StoreImageFile(found.Files[0], DateTime.UtcNow, found.Sequence);
+                else if (found.Files.Length > 0)
                     SetCurrent(_store.AddText(ClipKind.Files, string.Join("\n", found.Files), DateTime.UtcNow), found.Sequence);
             }
             else if (!string.IsNullOrWhiteSpace(found.Text) && found.Text.Length <= ClipStore.MaxTextLength)
@@ -179,6 +181,42 @@ namespace Coppe.Windows
             finally
             {
                 ImageTools.ReleaseMemoryLater();
+            }
+        }
+
+        /// <summary>
+        /// 1つだけコピーした画像ファイル。サムネイルを作って、画像タブにも出す。中身は元の場所から読むので、保存しない。
+        /// 大きすぎる、読めないなど、サムネイルを作れなければ、ふつうのファイルとして入れる。
+        /// </summary>
+        private async void StoreImageFile(string path, DateTime copied, uint sequence)
+        {
+            ImageData image = null;
+            try
+            {
+                image = await Task.Run(() =>
+                {
+                    var info = new FileInfo(path);
+                    if (!info.Exists || info.Length == 0 || info.Length > Clip.MaxImageFileBytes) return null;
+                    BitmapSource thumb = ImageTools.ThumbFromFile(path, 240, 160, out int width, out int height);
+                    return new ImageData { Width = width, Height = height, Thumb = _store.EncryptImage(ImageTools.ToPng(thumb)) };
+                });
+            }
+            catch (Exception e)
+            {
+                Log.Write(e);       // 壊れた画像や、対応していない形式。ふつうのファイルとして入れる
+            }
+            finally
+            {
+                ImageTools.ReleaseMemoryLater();
+            }
+            try
+            {
+                SetCurrent(image == null ? _store.AddText(ClipKind.Files, path, copied) : _store.AddImageFile(path, image.Width, image.Height, image.Thumb, copied), sequence);
+            }
+            catch (IOException e)
+            {
+                Log.Write(e);
+                SaveFailed?.Invoke();
             }
         }
 
@@ -255,6 +293,13 @@ namespace Coppe.Windows
             return source.PixelWidth + "x" + source.PixelHeight + ":" + ClipStore.HashBytes(pixels);
         }
 
+        /// <summary>先頭8バイトが PNG のしるしか。</summary>
+        public static bool IsPngHead(byte[] head)
+        {
+            byte[] signature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+            return head.Length >= 8 && signature.SequenceEqual(head.Take(8));
+        }
+
         public static bool IsPng(byte[] data)
         {
             byte[] signature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
@@ -298,6 +343,64 @@ namespace Coppe.Windows
             }
             image.Freeze();
             return image;
+        }
+
+        /// <summary>
+        /// 画像ファイルを、写真の向き（縦に撮った写真など）を直して読む。
+        /// decodeWidth を渡すと、その幅に縮めながら読む（大きな写真でもメモリを使いすぎない）。
+        /// </summary>
+        public static BitmapSource FromFile(string path, int decodeWidth, out int width, out int height)
+        {
+            byte[] data = File.ReadAllBytes(path);
+            int rotation;
+            using (var ms = new MemoryStream(data))
+            {
+                BitmapFrame first = BitmapDecoder.Create(ms, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+                width = first.PixelWidth;
+                height = first.PixelHeight;
+                rotation = Rotation(first.Metadata as BitmapMetadata);
+            }
+            var image = new BitmapImage();
+            using (var ms = new MemoryStream(data))
+            {
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+                image.StreamSource = ms;
+                // 横か縦のどちらか一方を決めれば、もう一方は形を保って縮む。回す前の向きで決める
+                if (decodeWidth > 0 && width > decodeWidth) image.DecodePixelWidth = decodeWidth;
+                image.EndInit();
+            }
+            image.Freeze();
+            if (rotation == 90 || rotation == 270) { int w = width; width = height; height = w; }
+            if (rotation == 0) return image;
+            var turned = new TransformedBitmap(image, new RotateTransform(rotation));
+            turned.Freeze();
+            return turned;
+        }
+
+        /// <summary>サムネイル。大きな写真でも、縮めながら読む。</summary>
+        public static BitmapSource ThumbFromFile(string path, int maxWidth, int maxHeight, out int width, out int height)
+        {
+            BitmapSource image = FromFile(path, maxWidth * 2, out width, out height);
+            return Shrink(image, maxWidth, maxHeight);
+        }
+
+        /// <summary>写真に書いてある向き。1 そのまま、3 逆さ、6 右に90度、8 左に90度。鏡写しは扱わない。</summary>
+        private static int Rotation(BitmapMetadata metadata)
+        {
+            try
+            {
+                object value = metadata?.GetQuery("System.Photo.Orientation");
+                switch (value is ushort u ? u : 1)
+                {
+                    case 3: return 180;
+                    case 6: return 90;
+                    case 8: return 270;
+                    default: return 0;
+                }
+            }
+            catch (Exception e) when (e is NotSupportedException || e is InvalidOperationException || e is ArgumentException) { return 0; }
         }
 
         public static BitmapSource Shrink(BitmapSource bitmap, int maxWidth, int maxHeight)
