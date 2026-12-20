@@ -221,12 +221,12 @@
                         <Path Data="M2,4 L14,4 M2,8 L14,8 M2,12 L14,12 M5,2.5 L5,5.5 M11,6.5 L11,9.5 M6,10.5 L6,13.5" Width="16" Height="16"
                               Stroke="{DynamicResource Sub}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                     </Button>
-                    <RadioButton x:Name="TabAll" Style="{StaticResource Tab}" GroupName="Filter" Tag="All" Checked="OnTab" ui:Look.Icon="{StaticResource IconAll}">すべて</RadioButton>
-                    <RadioButton x:Name="TabText" Style="{StaticResource Tab}" GroupName="Filter" Tag="Text" Checked="OnTab" ui:Look.Icon="{StaticResource IconText}">テキスト</RadioButton>
-                    <RadioButton x:Name="TabImage" Style="{StaticResource Tab}" GroupName="Filter" Tag="Image" Checked="OnTab" ui:Look.Icon="{StaticResource IconImage}">画像</RadioButton>
-                    <RadioButton x:Name="TabUrl" Style="{StaticResource Tab}" GroupName="Filter" Tag="Url" Checked="OnTab" ui:Look.Icon="{StaticResource IconUrl}">URL</RadioButton>
-                    <RadioButton x:Name="TabFiles" Style="{StaticResource Tab}" GroupName="Filter" Tag="Files" Checked="OnTab" ui:Look.Icon="{StaticResource IconFiles}">ファイル</RadioButton>
-                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Tab}" GroupName="Filter" Tag="Snippets" Checked="OnTab" ui:Look.Icon="{StaticResource IconSnippet}">登録済み</RadioButton>
+                    <RadioButton x:Name="TabAll" Style="{StaticResource Tab}" GroupName="Filter" Tag="All" Checked="OnTab">すべて</RadioButton>
+                    <RadioButton x:Name="TabText" Style="{StaticResource Tab}" GroupName="Filter" Tag="Text" Checked="OnTab">テキスト</RadioButton>
+                    <RadioButton x:Name="TabImage" Style="{StaticResource Tab}" GroupName="Filter" Tag="Image" Checked="OnTab">画像</RadioButton>
+                    <RadioButton x:Name="TabUrl" Style="{StaticResource Tab}" GroupName="Filter" Tag="Url" Checked="OnTab">URL</RadioButton>
+                    <RadioButton x:Name="TabFiles" Style="{StaticResource Tab}" GroupName="Filter" Tag="Files" Checked="OnTab">ファイル</RadioButton>
+                    <RadioButton x:Name="TabSnippets" Style="{StaticResource Tab}" GroupName="Filter" Tag="Snippets" Checked="OnTab">登録済み</RadioButton>
                 </DockPanel>
             </Border>
 

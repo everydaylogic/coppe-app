@@ -158,19 +158,6 @@
                             <TextBlock x:Name="FineText" Style="{StaticResource Note}"/>
                         </StackPanel>
                     </Grid>
-
-                    <!-- お試し。どれにするか決まったら、この欄は消す -->
-                    <Grid Style="{StaticResource Row}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="122"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Name}">アイコン<LineBreak/>（お試し）</TextBlock>
-                        <StackPanel Grid.Column="1">
-                            <ComboBox x:Name="LookBox" Width="270" HorizontalAlignment="Left" AutomationProperties.Name="アイコン（お試し）"/>
-                            <TextBlock Style="{StaticResource Note}">見比べるための欄です。どれにするか決まったら消します</TextBlock>
-                        </StackPanel>
-                    </Grid>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

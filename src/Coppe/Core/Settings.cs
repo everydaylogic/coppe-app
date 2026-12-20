@@ -44,18 +44,6 @@ namespace Coppe.Core
 
         /// <summary>パネルの文字を大きくする（かんたんモードでないとき）。</summary>
         public bool BigText { get; set; }
-
-        /// <summary>
-        /// お試し。アイコンの見せ方を 1〜5 から選ぶ。決まったら消す。
-        /// 1 行だけ色付き、2 行だけ色なし、3 タブも行も色付き、4 タブ色なし・行色付き、5 タブも行も色なし。
-        /// </summary>
-        public int IconLook { get; set; } = 1;
-
-        /// <summary>行のアイコンを色なしにする。</summary>
-        public bool PlainRowIcons => IconLook == 2 || IconLook == 5;
-
-        /// <summary>タブにアイコンを出す。0 出さない、1 色なし、2 色付き。</summary>
-        public int TabIcons => IconLook == 3 ? 2 : IconLook >= 4 ? 1 : 0;
         public bool Welcomed { get; set; }
 
         public string HotkeyText => ModifierText + "+" + Key;
@@ -121,9 +109,6 @@ namespace Coppe.Core
                     case "BigText":
                         s.BigText = value == "1";
                         break;
-                    case "IconLook":
-                        if (int.TryParse(value, out int look) && look >= 1 && look <= 5) s.IconLook = look;
-                        break;
                     case "Welcomed":
                         s.Welcomed = value == "1";
                         break;
@@ -146,7 +131,6 @@ namespace Coppe.Core
                 "EasyLarge=" + (EasyLarge ? "1" : "0"),
                 "Theme=" + Theme,
                 "BigText=" + (BigText ? "1" : "0"),
-                "IconLook=" + IconLook,
                 "Welcomed=" + (Welcomed ? "1" : "0"),
             }, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temp, path, null);

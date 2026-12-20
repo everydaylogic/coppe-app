@@ -1313,7 +1313,6 @@ internal static partial class Program
         Copy("アイコンの文");
         Focus();
         OpenTap(); Sleep(400);
-        Size normal = PanelSize();
         Report("行の右端に、コピーした時（今）が出る", true, PanelTexts().Split('|').Contains("今"));
         Shot("icons-1");
 
@@ -1336,33 +1335,23 @@ internal static partial class Program
         Report("もう一度押すと、ピンが外れる", false, Stored().Any(c => c.Pinned && c.Text.Contains(file)));
         CloseAll();
 
-        // お試し：1〜5 の見せ方を切り替える
-        string widths = "";
-        for (int look = 1; look <= 5; look++)
-        {
-            IntPtr window = SettingsFromTray();
-            Choose(window, "アイコン（お試し）", look - 1);
-            if (look == 3) Choose(window, "画面の色", 2);
-            if (look == 4) Choose(window, "画面の色", 0);
-            Press(window, "保存"); Sleep(800);
-            Report("（お試し " + look + "）設定に残る", true, File.ReadAllText(ini).Contains("IconLook=" + look));
-            Focus();
-            OpenTap(); Sleep(400);
-            Shot("icons-look-" + look + (look == 3 ? "-dark" : ""));
-            bool tabIcons = look >= 3;
-            widths += PanelSize().Width + " ";
-            Report("（お試し " + look + "）タブの名前は「登録済み」", true, Find("登録済み", ControlType.RadioButton) != null);
-            Report("（お試し " + look + "）パネルの幅", normal.Width + (tabIcons ? 30 : 0), PanelSize().Width);
-            CloseAll();
-        }
-        Console.WriteLine("      幅: " + widths);
-        IntPtr back = SettingsFromTray();
-        Choose(back, "アイコン（お試し）", 0);
-        Press(back, "保存"); Sleep(800);
+        // 見せ方は「行だけ・色付き」に決めた。タブにはアイコンを出さず、幅も広げない
         Focus();
-        OpenTap(); Sleep(300);
-        Report("1 に戻すと、幅も戻る", normal.Width, PanelSize().Width);
+        OpenTap(); Sleep(400);
+        Report("タブの名前は「登録済み」、幅はいつもの 440", "True 440", (Find("登録済み", ControlType.RadioButton) != null) + " " + PanelSize().Width);
         CloseAll();
+        IntPtr settings = SettingsFromTray();
+        Report("設定に、お試しの欄はもうない", false, WindowTexts(settings).Contains("アイコン（お試し）"));
+        Choose(settings, "画面の色", 2);
+        Press(settings, "保存"); Sleep(800);
+        Focus();
+        OpenTap(); Sleep(400);
+        Shot("icons-dark");
+        CloseAll();
+        settings = SettingsFromTray();
+        Choose(settings, "画面の色", 0);
+        Press(settings, "保存"); Sleep(800);
+        Report("お試しの値は、設定に書かれない", false, File.ReadAllText(ini).Contains("IconLook"));
     }
 
     // ======== 画面の色と文字の大きさ ========
