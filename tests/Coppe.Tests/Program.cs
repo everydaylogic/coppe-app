@@ -332,6 +332,53 @@ internal static class Tests
         True(!new Clip { Kind = ClipKind.Image, Width = 3, Height = 3 }.IsImageFile, "画像は画像ファイルではない");
     }
 
+    public static void 差し込みを貼るときの中身に置き換える(string dir)
+    {
+        var day = new DateTime(2026, 12, 20, 9, 5, 0);     // 日曜日
+        Equal("12月20日 / 12月20日（日） / 2026年12月20日 / 2026/12/20 / 令和8年12月20日",
+            string.Join(" / ", Inserts.DayFormats.Select(f => Inserts.Day(day, f))));
+        Equal("12月20日", Inserts.Fill("{今日}", day, "", out _));
+        Equal("12月20日（日）", Inserts.Fill("{今日:月日(曜)}", day, "", out _));     // 半角のかっこでも
+        Equal("9:05", Inserts.Fill("{時刻}", day, "", out _));
+        Equal("見て https://example.com/a を", Inserts.Fill("見て {コピー中} を", day, "https://example.com/a", out _));
+        Equal("見て  を", Inserts.Fill("見て {コピー中} を", day, null, out _));        // コピーしていなければ空
+        // 日本語入力のまま打った全角でも
+        Equal("12/20 は 2026/12/20", Inserts.Fill("12/20 は ｛今日：年/月/日｝", day, "", out _));
+        // 知らない書き方や、二重のかっこ（穴埋め）は、そのまま
+        Equal("{今日:曜日} {{今日}} {時刻:秒} {明日} {コピー中:x}", Inserts.Fill("{今日:曜日} {{今日}} {時刻:秒} {明日} {コピー中:x}", day, "c", out _));
+        True(!Inserts.Has("{今日:曜日} {{今日}} {x}") && !Inserts.Has("") && !Inserts.Has(null), "差し込みがない");
+        True(Inserts.Has("a {カーソル} b") && Inserts.Has("｛時刻｝"), "差し込みがある");
+        Equal("{今日:年/月/日}", Inserts.Token(Inserts.Today, "年/月/日"));
+        Equal("{カーソル}", Inserts.Token(Inserts.Cursor));
+    }
+
+    public static void 差し込みのカーソルは戻すキーの回数を数える(string dir)
+    {
+        var now = new DateTime(2026, 1, 5);
+        Equal("こんにちは、さん", Inserts.Fill("こんにちは、{カーソル}さん", now, "", out int back));
+        Equal(2, back);
+        // 改行は1回、絵文字は1回、2つ目のカーソルは消す
+        Equal("前\r\n後😀{x}", Inserts.Fill("前{カーソル}\r\n後{カーソル}😀{x}", now, "", out back));
+        Equal(6, back);     // 改行・後・😀・{・x・}
+        Inserts.Fill("末尾{カーソル}", now, "", out back);
+        Equal(0, back);
+        Inserts.Fill("カーソルなし", now, "", out back);
+        Equal(0, back);
+        // 差し込んだ中身の分も数える
+        Inserts.Fill("{カーソル}{コピー中}", now, "abc", out back);
+        Equal(3, back);
+        Equal(2, Inserts.KeyPresses("a\nb".Substring(1)));
+    }
+
+    public static void 和暦は元年と改元の日を正しく書く(string dir)
+    {
+        Equal("令和元年", Inserts.Era(new DateTime(2019, 5, 1)));
+        Equal("平成31年", Inserts.Era(new DateTime(2019, 4, 30)));
+        Equal("令和8年", Inserts.Era(new DateTime(2026, 12, 20)));
+        Equal("平成元年", Inserts.Era(new DateTime(1989, 1, 8)));
+        Equal("昭和64年", Inserts.Era(new DateTime(1989, 1, 7)));
+    }
+
     public static void 画像は上限を超えると古い順に消える(string dir)
     {
         using (var s = new ClipStore(dir, Key))

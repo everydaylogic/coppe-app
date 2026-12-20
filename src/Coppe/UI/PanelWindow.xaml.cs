@@ -1380,8 +1380,41 @@ namespace Coppe.UI
             return text.Length <= MaxEditLength && Blanks.Has(text) && Blanks.Names(text).Count <= MaxBlanks;
         }
 
-        private async void Paste(Clip clip, bool plain = false)
+        /// <summary>登録したものから作って履歴に入れたもの（差し込みや穴埋めの仕上がり）。{コピー中} には使わない。</summary>
+        private readonly HashSet<Clip> _filled = new HashSet<Clip>();
+
+        /// <summary>
+        /// 今コピーしているもの。登録したものの {コピー中} に入れる。画像は文字にならないので空。
+        /// 登録したものを貼ると、仕上がりがクリップボードに入る。それは自分でコピーしたものではないので飛ばす。
+        /// </summary>
+        private string CopiedNow()
         {
+            Clip last = _store.Clips.FirstOrDefault(c => !_filled.Contains(c));
+            if (last == null) return "";
+            if (last.Kind == ClipKind.Files) return string.Join("\r\n", last.FilePaths);
+            return IsText(last) ? last.Text : "";
+        }
+
+        /// <summary>
+        /// 登録したものに差し込み（{今日:月日} など）があれば、今の中身に置き換えたものを履歴に入れて返す。登録したものは元のまま。
+        /// cursorBack は、貼った後に {カーソル} の所まで戻すのに ← を押す回数。
+        /// </summary>
+        private Clip Expand(Clip clip, out int cursorBack)
+        {
+            cursorBack = 0;
+            if (clip == null || !clip.IsSnippet || !IsText(clip) || !Inserts.Has(clip.Text)) return clip;
+            string text = Inserts.Fill(clip.Text, DateTime.Now, CopiedNow(), out cursorBack);
+            if (string.IsNullOrWhiteSpace(text)) { cursorBack = 0; return clip; }
+            Clip made = _store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow);
+            _filled.Add(made);
+            return made;
+        }
+
+        /// <param name="cursorBack">貼った後に、文字カーソルを ← で戻す回数（穴埋めの後の {カーソル}）。</param>
+        private async void Paste(Clip clip, bool plain = false, int cursorBack = 0)
+        {
+            clip = Expand(clip, out int back);
+            if (back > 0) cursorBack = back;
             IntPtr target = _target;
             bool refuses = _targetRefusesInput;
             if (_targetIsDesktop && clip.Kind != ClipKind.Files) target = IntPtr.Zero;
@@ -1408,6 +1441,7 @@ namespace Coppe.UI
                 }
                 else if (!await KeySender.PasteIntoAsync(target))
                     _notify("コピーしました", "貼り付けたい場所で Ctrl+V を押してください。");
+                else await KeySender.MoveCaretBackAsync(target, cursorBack);
                 if (clip.Kind == ClipKind.Image) ImageTools.ReleaseMemoryLater();
             }
             catch (Exception e)
@@ -1464,6 +1498,7 @@ namespace Coppe.UI
             try
             {
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
+                clip = Expand(clip, out _);     // 続けて貼るときは、カーソルは戻さない（後ろに改行が付くため）
                 Clip line = clip;
                 bool enter = IsText(clip) && ForegroundWindow.WantsEnterKey(target);
                 if (IsText(clip) && !enter && !clip.Text.EndsWith("\n")) line = new Clip { Kind = clip.Kind, Text = clip.Text + "\r\n" };
@@ -1651,7 +1686,7 @@ namespace Coppe.UI
             _both = both;
             bool image = clip.Kind == ClipKind.Image;
 
-            BlankButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
+            BlankButton.Visibility = InsertButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
             EditTitle.Text = title;
             EditOk.Content = ok;
             EditNote.Visibility = !snippet || both ? Visibility.Visible : Visibility.Collapsed;
@@ -1849,6 +1884,44 @@ namespace Coppe.UI
             BodyBox.Select(start + 2, name.Length);
         }
 
+        /// <summary>
+        /// 差し込み。今日の日付（書き方を選ぶ）、今の時刻、コピー中のもの、貼った後のカーソルを、打っている所に入れる。
+        /// </summary>
+        private void OnInsertToken(object sender, RoutedEventArgs e)
+        {
+            var menu = new ContextMenu { FontFamily = FontFamily, FontSize = 14, PlacementTarget = InsertButton, Placement = PlacementMode.Top };
+            menu.HorizontalOffset = -12;
+            menu.VerticalOffset = 14;
+            DateTime now = DateTime.Now;
+            void Add(string label, string token, string name)
+            {
+                var item = new MenuItem { Header = label };
+                AutomationProperties.SetName(item, name);
+                item.Click += (s, a) => PutToken(token);
+                menu.Items.Add(item);
+            }
+            var day = new MenuItem { Header = "今日の日付（書き方を選ぶ）", IsEnabled = false, Focusable = false };
+            day.SetResourceReference(ForegroundProperty, "Sub");
+            menu.Items.Add(day);
+            foreach (string format in Inserts.DayFormats)
+                Add("　" + Inserts.Day(now, format), Inserts.Token(Inserts.Today, format), "今日の日付 " + format);
+            menu.Items.Add(new Separator());
+            Add("今の時刻（" + now.ToString("H:mm", System.Globalization.CultureInfo.InvariantCulture) + "）", Inserts.Token(Inserts.Time), "今の時刻");
+            Add("コピー中のもの", Inserts.Token(Inserts.Copied), "コピー中のもの");
+            Add("貼った後のカーソルの位置", Inserts.Token(Inserts.Cursor), "貼った後のカーソルの位置");
+            _menu = menu;
+            menu.Closed += (s, a) => { if (_menu == menu) _menu = null; };
+            menu.IsOpen = true;
+        }
+
+        private void PutToken(string token)
+        {
+            int at = BodyBox.SelectionStart;
+            BodyBox.SelectedText = token;
+            FocusField(BodyBox);
+            BodyBox.Select(at + token.Length, 0);
+        }
+
         // ---- 穴埋め ----
 
         /// <summary>編集や穴埋めの途中。ほかのウィンドウを見に行っても閉じない。</summary>
@@ -1951,9 +2024,12 @@ namespace Coppe.UI
         private void FinishFill()
         {
             string text = Blanks.Fill(_fillText, name => _fillBoxes.First(b => (string)b.Tag == name).Text);
+            text = Inserts.Fill(text, DateTime.Now, CopiedNow(), out int cursorBack);
             if (string.IsNullOrWhiteSpace(text)) return;
             // 登録したものはそのまま残し、仕上がったものを履歴に入れる
-            Paste(_store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow));
+            Clip made = _store.AddText(ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, text, DateTime.UtcNow);
+            _filled.Add(made);
+            Paste(made, cursorBack: cursorBack);
         }
 
         private void OnFillOk(object sender, RoutedEventArgs e) => FinishFill();

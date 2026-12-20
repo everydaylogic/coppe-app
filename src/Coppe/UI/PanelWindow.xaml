@@ -503,6 +503,13 @@
                             <TextBlock Text="入力欄を入れる"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="InsertButton" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Margin="8,0,0,0" Click="OnInsertToken" AutomationProperties.Name="差し込む"
+                            ToolTip="貼るときに、今日の日付や今コピーしているものに置き換わります">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="＋" FontWeight="Bold" Foreground="{DynamicResource Sub}" Margin="0,0,6,0"/>
+                            <TextBlock Text="差し込む"/>
+                        </StackPanel>
+                    </Button>
                     <TextBlock x:Name="EditKeys" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center"/>
                 </DockPanel>
                 <DockPanel LastChildFill="False" Margin="0,6,0,0">
