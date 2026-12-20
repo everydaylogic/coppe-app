@@ -17,6 +17,7 @@ namespace Coppe.Windows
         private const ushort VK_UNASSIGNED = 0xE8;
         private const ushort VK_V = 0x56;
         private const ushort VK_RETURN = 0x0D;
+        private const ushort VK_LEFT = 0x25;
 
         private static readonly int[] ModifierKeys =
         {
@@ -114,6 +115,24 @@ namespace Coppe.Windows
             inputs.Add(Key(VK_RETURN, true));
         }
 
+        /// <summary>
+        /// 貼った後、文字カーソルを ← で count 文字戻す。登録したものの {カーソル} の所で、続きを打てるように。
+        /// 貼り付け先が前面でなくなっていたら、ほかの所を動かさないよう、何もしない。
+        /// </summary>
+        public static async Task MoveCaretBackAsync(IntPtr target, int count)
+        {
+            if (count <= 0 || count > Core.Inserts.MaxCursorBack) return;
+            await Task.Delay(80);       // 貼り付けを読み終えてから
+            if (Native.GetForegroundWindow() != target || AnyModifierDown()) return;
+            var inputs = new List<Native.INPUT>();
+            for (int i = 0; i < count; i++)
+            {
+                inputs.Add(Key(VK_LEFT, false));
+                inputs.Add(Key(VK_LEFT, true));
+            }
+            Send(inputs.ToArray());
+        }
+
         private static bool AnyModifierDown()
         {
             foreach (int vk in ModifierKeys) if (IsDown(vk)) return true;
@@ -126,7 +145,7 @@ namespace Coppe.Windows
             input.u.ki.wVk = vk;
             input.u.ki.wScan = (ushort)Native.MapVirtualKey(vk, 0);
             input.u.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
-            if (vk == Native.VK_RMENU || vk == Native.VK_RCONTROL || vk == Native.VK_LWIN || vk == Native.VK_RWIN)
+            if (vk == Native.VK_RMENU || vk == Native.VK_RCONTROL || vk == Native.VK_LWIN || vk == Native.VK_RWIN || vk == VK_LEFT)
                 input.u.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
             input.u.ki.dwExtraInfo = Marker;
             return input;

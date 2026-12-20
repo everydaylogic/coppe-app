@@ -1853,6 +1853,85 @@ internal static partial class Program
             Check("履歴にある {{ }} は、そのまま貼り付ける", "{{履歴}}は聞かない", () => { Down(ALT); Tap('V'); Sleep(800); Up(ALT); });
         });
 
+        Try("差し込み", () =>
+        {
+            // 登録したものは、後から入れたものほど下に並ぶ。その位置まで下げる
+            void OpenSnippet(string text)
+            {
+                int index = Stored().Where(c => c.IsSnippet).ToList().FindIndex(c => c.Text == text);
+                OpenTap();
+                Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                for (int i = 0; i < index; i++) { Tap(DOWN); Sleep(80); }
+                Sleep(200);
+            }
+            const string made = "日付は{今日:年/月/日}、資料は{コピー中}です。[{カーソル}]以上";
+            DateTime d = DateTime.Now;
+            string slash = d.Year + "/" + d.Month + "/" + d.Day;
+            Copy("https://example.com/差し込み");
+            OpenTap();
+            Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+            Invoke("追加"); Sleep(500);
+            Type("日付は"); Sleep(200);
+            Invoke("差し込む"); Sleep(500);
+            Shot("insert-menu");
+            InvokeMenu("今日の日付 年/月/日"); Sleep(300);
+            Type("、資料は"); Sleep(200);
+            Invoke("差し込む"); Sleep(500); InvokeMenu("コピー中のもの"); Sleep(300);
+            Type("です。["); Sleep(200);
+            Invoke("差し込む"); Sleep(500); InvokeMenu("貼った後のカーソルの位置"); Sleep(300);
+            Type("]以上"); Sleep(300);
+            Shot("insert-made");
+            Report("「差し込む」で、打っている所に入る", made,
+                ((ValuePattern)Find("内容", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).Current.Value);
+            Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(600);
+            CloseAll();
+
+            string done = "日付は" + slash + "、資料はhttps://example.com/差し込みです。[]以上";
+            Check("貼ると今日の日付とコピー中のものに置き換わり、カーソルが {カーソル} の所に来る", done.Replace("[]", "[続き]"), () =>
+            {
+                OpenSnippet(made);
+                Tap(ENTER); Sleep(900);
+                Type("続き");
+            });
+            Report("登録したものは元のままで、置き換えたものが履歴に入る", made + " / " + done,
+                (Stored().FirstOrDefault(c => c.IsSnippet && c.Text == made)?.Text ?? "なし") + " / " + Stored().First(c => !c.IsSnippet).Text);
+            Check("貼って改行のときは、カーソルを戻さない", done + "\r\n後", () =>
+            {
+                OpenSnippet(made);
+                Down(SHIFT); Tap(ENTER); Up(SHIFT); Sleep(900);
+                CloseAll();
+                Type("後");
+            });
+
+            // 全角で打ったものと、穴埋めといっしょに使うもの
+            string week = "日月火水木金土"[(int)d.DayOfWeek].ToString();
+            foreach (string body in new[] { "｛今日：月日（曜）｝に伺います", "{{宛名}}さま{カーソル}　{今日:和暦}" })
+            {
+                OpenTap();
+                Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+                Invoke("追加"); Sleep(500);
+                ((ValuePattern)Find("内容", ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).SetValue(body);
+                Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(600);
+                CloseAll();
+                if (body.StartsWith("｛"))
+                    Check("全角の ｛ ： ｝ で打っても差し込める", d.Month + "月" + d.Day + "日（" + week + "）に伺います", () =>
+                    {
+                        OpenSnippet(body);
+                        Tap(ENTER); Sleep(900);
+                    });
+                else
+                    Check("穴埋めといっしょでも、入れた後に差し込み、カーソルも戻す", "佐藤さま、　令和" + (d.Year - 2018) + "年" + d.Month + "月" + d.Day + "日", () =>
+                    {
+                        OpenSnippet(body);
+                        Tap(ENTER); Sleep(600);
+                        Type("佐藤"); Sleep(200);
+                        Shot("insert-fill");
+                        Tap(ENTER); Sleep(900);
+                        Type("、");
+                    });
+            }
+        });
+
         Try("大きく表示", () =>
         {
             string lines = string.Join("\r\n", Enumerable.Range(1, 60).Select(i => i + "行目。大きく表示すると、一覧では見えない続きまで読めます。"));
