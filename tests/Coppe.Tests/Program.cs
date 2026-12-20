@@ -550,7 +550,8 @@ internal static class Tests
         Equal("foo,メモ帳", string.Join(",", s.ExcludedApps));
         Equal(ThemeChoice.Dark, s.Theme);
         True(s.BigText, "大きいが残る");
-        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nTheme=7\nBigText=はい\nゴミ");
+        // お試しの版（v0.20.0 の途中）で残った IconLook= は、読み飛ばす
+        File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nTheme=7\nBigText=はい\nIconLook=3\nゴミ");
         s = Settings.Load(path);
         Equal(PanelPosition.Auto, s.Position);
         Equal(ThemeChoice.System, s.Theme);
@@ -1028,6 +1029,19 @@ internal static class Tests
         Equal("12月10日に", ClipText.Ago(new DateTime(2026, 12, 10), now));
         Equal("2025年12月31日に", ClipText.Ago(new DateTime(2025, 12, 31), now));
         Equal("30分前に", ClipText.Ago(new DateTime(2026, 12, 15, 23, 40, 0), new DateTime(2026, 12, 16, 0, 10, 0)));
+
+        // 一覧の右端に出す、短い言い方
+        Equal("今", ClipText.Short(now.AddSeconds(-20), now));
+        Equal("今", ClipText.Short(now.AddSeconds(20), now));      // 時計が戻ったとき
+        Equal("1分", ClipText.Short(now.AddSeconds(-61), now));
+        Equal("59分", ClipText.Short(now.AddMinutes(-59.9), now));
+        Equal("1時間", ClipText.Short(now.AddMinutes(-61), now));
+        Equal("13時間", ClipText.Short(new DateTime(2026, 12, 16, 0, 30, 0), now));
+        Equal("昨日", ClipText.Short(now.AddHours(-20), now));
+        Equal("12/10", ClipText.Short(new DateTime(2026, 12, 10), now));
+        Equal("1/3", ClipText.Short(new DateTime(2026, 1, 3), now));
+        Equal("2025/12/31", ClipText.Short(new DateTime(2025, 12, 31), now));
+        Equal("30分", ClipText.Short(new DateTime(2026, 12, 15, 23, 40, 0), new DateTime(2026, 12, 16, 0, 10, 0)));   // 日をまたいでも、1時間以内なら分
     }
 
     public static void 大きく表示する分を切り出す(string dir)

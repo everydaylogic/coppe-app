@@ -48,6 +48,25 @@
     <SolidColorBrush x:Key="Tint29" Color="#2917202B"/>
     <SolidColorBrush x:Key="Tint30" Color="#3017202B"/>
     <SolidColorBrush x:Key="Tint40" Color="#4017202B"/>
+    <!-- 行の左のアイコン。地（Tile）と絵（Glyph）。種類ごとに色を変えて、絵を覚えなくても見分けられるようにする -->
+    <SolidColorBrush x:Key="TileText" Color="#E8EEF6"/>
+    <SolidColorBrush x:Key="GlyphText" Color="#3F5F8A"/>
+    <SolidColorBrush x:Key="TileUrl" Color="#E3F0F9"/>
+    <SolidColorBrush x:Key="GlyphUrl" Color="#1F6FA8"/>
+    <SolidColorBrush x:Key="TileFiles" Color="#FBEFD9"/>
+    <SolidColorBrush x:Key="GlyphFiles" Color="#9A6414"/>
+    <SolidColorBrush x:Key="TileSnippet" Color="#F6E6DA"/>
+    <SolidColorBrush x:Key="GlyphSnippet" Color="#88512B"/>
+    <SolidColorBrush x:Key="TileImage" Color="#E6F2E8"/>
+    <SolidColorBrush x:Key="GlyphImage" Color="#3D7A4A"/>
+
+    <!-- アイコンの絵。20×20 の中に描く -->
+    <Geometry x:Key="IconText">M5.8,3.5 L11.4,3.5 L14.4,6.5 L14.4,16.5 L5.8,16.5 Z M11.2,3.5 L11.2,6.7 L14.4,6.7 M8,8.6 L10,8.6 M8,11.2 L12.2,11.2 M8,13.8 L12.2,13.8</Geometry>
+    <Geometry x:Key="IconUrl">M8.8,11.2 A2.6,2.6 0 0 0 12.5,11.2 L14.7,9 A2.6,2.6 0 0 0 11,5.3 L10.2,6.1 M11.2,8.8 A2.6,2.6 0 0 0 7.5,8.8 L5.3,11 A2.6,2.6 0 0 0 9,14.7 L9.8,13.9</Geometry>
+    <Geometry x:Key="IconFiles">M3.8,6.2 A1.2,1.2 0 0 1 5,5 L8.4,5 L10,6.8 L15,6.8 A1.2,1.2 0 0 1 16.2,8 L16.2,14.8 A1.2,1.2 0 0 1 15,16 L5,16 A1.2,1.2 0 0 1 3.8,14.8 Z M3.8,8.6 L16.2,8.6</Geometry>
+    <Geometry x:Key="IconSnippet">M10,4.6 L11.6,7.9 L15.2,8.4 L12.6,10.9 L13.2,14.5 L10,12.8 L6.8,14.5 L7.4,10.9 L4.8,8.4 L8.4,7.9 Z</Geometry>
+    <Geometry x:Key="IconImage">M6,5.5 L14,5.5 A1.5,1.5 0 0 1 15.5,7 L15.5,13 A1.5,1.5 0 0 1 14,14.5 L6,14.5 A1.5,1.5 0 0 1 4.5,13 L4.5,7 A1.5,1.5 0 0 1 6,5.5 Z M5,13 L8.2,10 L10.5,12 L12.1,10.6 L15,13 M11.4,8.2 A0.9,0.9 0 1 0 13.2,8.2 A0.9,0.9 0 1 0 11.4,8.2</Geometry>
+    <Geometry x:Key="IconPin">M7.5,4 L12.5,4 M8.5,4 L8.5,8.5 L6,11 L14,11 L11.5,8.5 L11.5,4 M10,11 L10,16</Geometry>
     <!-- BIZ UDPゴシックは、WPF だと p や g の下が欠けるので使わない -->
     <FontFamily x:Key="UiFont">Yu Gothic UI, Meiryo UI, Segoe UI</FontFamily>
     <!-- かんたんモードの大きな文字。UI 用の文字はひらがなが細長く、大きくするとつぶれて見える。Noto は古い Windows にはない -->
@@ -182,57 +201,102 @@
     </Style>
 
     <!-- 行の左端のピン。ピン留めしたものと、選んでいる行、マウスを乗せた行にだけ出す -->
-    <Style x:Key="PinCell" TargetType="Button">
+    <!--
+        行の左。種類のアイコン（画像はサムネイル）を出し、押すとピン留めする。
+        ピン留めしたものは右下に小さいピン。マウスを乗せると、ピンの形に変わる。
+    -->
+    <Style x:Key="TypeCell" TargetType="Button">
         <Setter Property="Focusable" Value="False"/>
-        <Setter Property="Width" Value="30"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
-        <Setter Property="Margin" Value="-8,4,0,4"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="ToolTip" Value="ピン留め"/>
-        <Setter Property="ToolTipService.IsEnabled" Value="False"/>
         <Setter Property="AutomationProperties.Name" Value="ピン留めする"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="Box" Background="Transparent" CornerRadius="5">
-                        <Grid>
-                            <Path x:Name="Pin" Data="M5,2 L11,2 10,7 12.5,9.5 3.5,9.5 6,7 Z M8,9.5 L8,14" Width="16" Height="16" Stroke="{DynamicResource Sub}"
-                                  StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <Grid Background="Transparent">
+                        <Border x:Name="Tile" Width="26" Height="26" CornerRadius="7" Background="{DynamicResource TileText}">
+                            <Path x:Name="Glyph" Data="{DynamicResource IconText}" Stroke="{DynamicResource GlyphText}" Width="20" Height="20"
+                                  StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Image x:Name="Thumb" Source="{Binding Thumb, IsAsync=True}" Width="84" Height="48" Stretch="Uniform" Visibility="Collapsed"/>
+                        <!-- 画像にマウスを乗せたときに出すピン -->
+                        <Border x:Name="ThumbPin" Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Paper}" Opacity="0.92"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                            <Path Data="{DynamicResource IconPin}" Stroke="{DynamicResource Ink}" Width="20" Height="20" StrokeThickness="1.6"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Border>
+                        <!-- ピン留めの印 -->
+                        <Grid x:Name="Badge" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-6,-5" Visibility="Collapsed">
+                            <Ellipse Fill="{DynamicResource Brand}" Stroke="{DynamicResource Paper}" StrokeThickness="1.5"/>
+                            <Path Data="M5.5,4 L10.5,4 M6.3,4 L6.3,6.8 L4.8,8.4 L11.2,8.4 L9.7,6.8 L9.7,4 M8,8.4 L8,12" Stroke="{DynamicResource OnBrand}"
+                                  StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="16" Height="16"/>
                         </Grid>
-                    </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IconKind}" Value="Url">
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource TileUrl}"/>
+                            <Setter TargetName="Glyph" Property="Data" Value="{DynamicResource IconUrl}"/>
+                            <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource GlyphUrl}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IconKind}" Value="Files">
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource TileFiles}"/>
+                            <Setter TargetName="Glyph" Property="Data" Value="{DynamicResource IconFiles}"/>
+                            <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource GlyphFiles}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IconKind}" Value="Snippet">
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource TileSnippet}"/>
+                            <Setter TargetName="Glyph" Property="Data" Value="{DynamicResource IconSnippet}"/>
+                            <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource GlyphSnippet}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IconKind}" Value="Image">
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource TileImage}"/>
+                            <Setter TargetName="Glyph" Property="Data" Value="{DynamicResource IconImage}"/>
+                            <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource GlyphImage}"/>
+                        </DataTrigger>
+                        <!-- いつもの一覧では、画像はサムネイルを出す。大きく表示では横に大きく出すので、アイコンにする -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsImage}" Value="True"/>
+                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="thumb"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Tile" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Thumb" Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
                         <DataTrigger Binding="{Binding IsPinned}" Value="True">
-                            <Setter TargetName="Pin" Property="Visibility" Value="Visible"/>
-                            <Setter TargetName="Pin" Property="Fill" Value="{DynamicResource Sub}"/>
+                            <Setter TargetName="Badge" Property="Visibility" Value="Visible"/>
                             <Setter Property="ToolTip" Value="ピンを外す"/>
                             <Setter Property="AutomationProperties.Name" Value="ピン留めをやめる"/>
                         </DataTrigger>
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
-                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
-                            </MultiDataTrigger.Conditions>
-                            <Setter TargetName="Pin" Property="Visibility" Value="Visible"/>
-                            <Setter Property="ToolTipService.IsEnabled" Value="True"/>
-                        </MultiDataTrigger>
-                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                            <Setter TargetName="Pin" Property="Visibility" Value="Visible"/>
-                            <Setter TargetName="Pin" Property="Stroke" Value="{DynamicResource Ink}"/>
-                        </DataTrigger>
-                        <!-- 開いたときにたまたまマウスの下にあるだけなら、色も説明も出さない -->
+                        <!-- マウスを乗せると、ピンの形に変わる。開いたときにたまたまマウスの下にあるだけなら、変えない -->
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
                                 <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
                                 <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
+                                <Condition Binding="{Binding CanPin}" Value="True"/>
                             </MultiDataTrigger.Conditions>
-                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tint24}"/>
-                            <Setter TargetName="Pin" Property="Stroke" Value="{DynamicResource Ink}"/>
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Tint24}"/>
+                            <Setter TargetName="Glyph" Property="Data" Value="{DynamicResource IconPin}"/>
+                            <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource Ink}"/>
+                            <Setter TargetName="Badge" Property="Visibility" Value="Collapsed"/>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
+                                <Condition Binding="{Binding CanPin}" Value="True"/>
+                                <Condition Binding="{Binding IsImage}" Value="True"/>
+                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="thumb"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="ThumbPin" Property="Visibility" Value="Visible"/>
                         </MultiDataTrigger>
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Tint40}"/>
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Tint40}"/>
                         </Trigger>
                         <!-- 登録したものには、ピンがない -->
                         <DataTrigger Binding="{Binding CanPin}" Value="False">
-                            <Setter TargetName="Pin" Property="Visibility" Value="Collapsed"/>
+                            <Setter Property="ToolTip" Value="{x:Null}"/>
                             <Setter Property="IsHitTestVisible" Value="False"/>
                         </DataTrigger>
                     </ControlTemplate.Triggers>

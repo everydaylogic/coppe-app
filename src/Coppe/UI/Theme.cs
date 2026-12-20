@@ -58,6 +58,16 @@ namespace Coppe.UI
             ("Tint29", 0x29FFFFFF),
             ("Tint30", 0x30FFFFFF),
             ("Tint40", 0x40FFFFFF),
+            ("TileText", 0xFF2C3440),
+            ("GlyphText", 0xFFA9BDD9),
+            ("TileUrl", 0xFF22384A),
+            ("GlyphUrl", 0xFF84BCE8),
+            ("TileFiles", 0xFF3E3220),
+            ("GlyphFiles", 0xFFE3B565),
+            ("TileSnippet", 0xFF3E2C20),
+            ("GlyphSnippet", 0xFFE0A866),
+            ("TileImage", 0xFF23392A),
+            ("GlyphImage", 0xFF8BCB97),
         };
 
         private static bool? _dark;

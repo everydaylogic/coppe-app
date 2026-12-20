@@ -82,6 +82,12 @@ namespace Coppe.UI
         public bool IsImage => Clip.Kind == ClipKind.Image;
         public string Label => Clip.IsSnippet ? Clip.Folder : "";
 
+        /// <summary>行の右端。登録したものはフォルダ名、ほかはコピーした時（開くたびに作り直すので、それで新しくなる）。</summary>
+        public string Corner => Clip.IsSnippet ? Clip.Folder : ClipText.Short(Clip.CopiedUtc.ToLocalTime(), DateTime.Now);
+
+        /// <summary>行の左のアイコンの種類。Text、Url、Files、Snippet、Image。</summary>
+        public string IconKind => Clip.IsSnippet ? "Snippet" : IsImage ? "Image" : Clip.Kind == ClipKind.Url ? "Url" : Clip.Kind == ClipKind.Files ? "Files" : "Text";
+
         /// <summary>2行目も本文の続き。名前を付けたものの「名前と中身」と見分けられるよう、1行目と同じ見た目にする。</summary>
         public bool IsBody => Clip.Title.Length == 0 && (Clip.Kind == ClipKind.Text || Clip.Kind == ClipKind.Url);
 
@@ -158,7 +164,7 @@ namespace Coppe.UI
             {
                 case ClipKind.Image:
                     _primary = "画像";
-                    _secondary = Clip.Width + " × " + Clip.Height + (Clip.IsSnippet ? "" : "　" + TimeText(Clip.CopiedUtc.ToLocalTime(), DateTime.Now));
+                    _secondary = Clip.Width + " × " + Clip.Height;
                     break;
 
                 case ClipKind.Files:
@@ -188,15 +194,6 @@ namespace Coppe.UI
                 _secondary = excerpt;
                 break;
             }
-        }
-
-        /// <summary>画像は見分けにくいので、コピーした時刻を添える。</summary>
-        internal static string TimeText(DateTime time, DateTime now)
-        {
-            string clock = time.ToString("H:mm");
-            if (time.Date == now.Date) return clock;
-            if (time.Date == now.Date.AddDays(-1)) return "昨日 " + clock;
-            return time.Month + "/" + time.Day + " " + clock;
         }
 
         private static bool IsVisible(char c)

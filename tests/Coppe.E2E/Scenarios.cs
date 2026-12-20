@@ -1223,6 +1223,135 @@ internal static partial class Program
         Sleep(300);
         for (int i = 0; i < 5 && PanelVisible(); i++) { Tap(ESC); Sleep(200); }
         Try("画面の色と文字の大きさ", ThemeAndSize);
+        Try("アイコンとコピーした時", IconsAndTimes);
+        Try("大きく表示しても見ていた所のまま", LargeKeepsPlace);
+        Try("タブや下の空いている所をつかんで動かす", DragByTabs);
+    }
+
+    private static string[] ShownNames() => VisibleRows().Select(r => r.Key).ToArray();
+
+    private static string SelectedRow()
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        return panel.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()
+            .FirstOrDefault(i => ((SelectionItemPattern)i.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected)?.Current.Name;
+    }
+
+    private static void LargeKeepsPlace()
+    {
+        CloseAll();
+        for (int i = 1; i <= 15; i++) Copy("位置" + i);
+        Focus();
+        OpenTap(); Sleep(400);
+        for (int i = 0; i < 9; i++) Tap(DOWN);
+        Sleep(300);
+        string chosen = SelectedRow();
+        Console.WriteLine("      選んだ行: " + chosen + "、見えている行: " + string.Join(" ", ShownNames()));
+        Tap(0x20); Sleep(700);
+        Shot("large-keep-chosen");
+        Report("下の方を選んで大きくしても、選んだ行が見えている", true, ShownNames().Contains(chosen));
+        Report("（大きくしても）一番上の行には戻らない", false, ShownNames().Contains("位置15"));
+        Tap(0x20); Sleep(600);
+        Report("元に戻しても、選んだ行が見えている", true, ShownNames().Contains(chosen));
+        CloseAll();
+
+        Focus();
+        OpenTap(); Sleep(400);
+        GetWindowRect(FindWindow(null, "coppe パネル"), out RECT r);
+        SetCursorPos((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2); Sleep(200);
+        for (int i = 0; i < 3; i++) { mouse_event(0x0800, 0, 0, unchecked((uint)-120), UIntPtr.Zero); Sleep(300); }
+        string first = ShownNames().FirstOrDefault();
+        Console.WriteLine("      ホイールの後に見えている行: " + string.Join(" ", ShownNames()));
+        Tap(0x20); Sleep(700);
+        Shot("large-keep-wheel");
+        Report("ホイールで下を見ているときに大きくしても、見ていた行が一番上のまま", first, ShownNames().FirstOrDefault());
+        Tap(0x20); Sleep(400);
+        CloseAll();
+    }
+
+    private static void DragByTabs()
+    {
+        CloseAll();
+        Focus();
+        OpenTap(); Sleep(400);
+        IntPtr panel = FindWindow(null, "coppe パネル");
+        GetWindowRect(panel, out RECT before);
+        System.Windows.Rect tab = Find("テキスト", ControlType.RadioButton).Current.BoundingRectangle;
+        var from = new Point((int)(tab.Left + tab.Width / 2), (int)(tab.Top + tab.Height / 2));
+        Drag(from, new Point(from.X + 80, from.Y + 40)); Drop(); Sleep(500);
+        GetWindowRect(panel, out RECT after);
+        Console.WriteLine("      タブで動いた: " + (after.Left - before.Left) + "," + (after.Top - before.Top));
+        Report("タブの上を押したまま動かすと、パネルが動く", true, after.Left - before.Left > 40 && after.Top - before.Top > 20);
+        Report("（動かしたとき）タブは選ばれない", "True False",
+            ((SelectionItemPattern)Find("すべて", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected + " " +
+            ((SelectionItemPattern)Find("テキスト", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected);
+
+        System.Windows.Rect more = Find("その他", ControlType.Button).Current.BoundingRectangle;
+        GetWindowRect(panel, out before);
+        var blank = new Point((int)more.Right + 40, (int)(more.Top + more.Height / 2));
+        Drag(blank, new Point(blank.X - 60, blank.Y - 30)); Drop(); Sleep(500);
+        GetWindowRect(panel, out after);
+        Console.WriteLine("      下の空いている所で動いた: " + (after.Left - before.Left) + "," + (after.Top - before.Top));
+        Report("下のボタンのない所をつかんでも、パネルが動く", true, after.Left - before.Left < -40 && after.Top - before.Top < -20);
+
+        tab = Find("テキスト", ControlType.RadioButton).Current.BoundingRectangle;
+        Click((int)(tab.Left + tab.Width / 2), (int)(tab.Top + tab.Height / 2)); Sleep(400);
+        Report("動かさずに押せば、今までどおりタブを選ぶ", true,
+            ((SelectionItemPattern)Find("テキスト", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected);
+        Shot("drag-tabs");
+        CloseAll();
+    }
+
+    // ======== 行のアイコンと、コピーした時 ========
+
+    private static void IconsAndTimes()
+    {
+        string ini = Path.Combine(_data, "settings.ini");
+        CloseAll();
+        Copy("https://example.com/icons");
+        Ui(() => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { _exe })); Sleep(400);
+        Copy("アイコンの文");
+        Focus();
+        OpenTap(); Sleep(400);
+        Report("行の右端に、コピーした時（今）が出る", true, PanelTexts().Split('|').Contains("今"));
+        Shot("icons-1");
+
+        // アイコンにマウスを乗せるとピンの形になり、押すとピン留め
+        AutomationElement panelElement = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        AutomationElement[] cells = panelElement.FindAll(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, "ピン留めする"), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
+            .Cast<AutomationElement>().Where(b => !b.Current.IsOffscreen).ToArray();
+        Report("どの行にも、押せるアイコンがある", true, cells.Length >= 3);
+        System.Windows.Rect cell = cells[1].Current.BoundingRectangle;
+        var at = new Point((int)(cell.Left + cell.Width / 2), (int)(cell.Top + cell.Height / 2));
+        SetCursorPos(at.X - 30, at.Y + 4); Sleep(80); SetCursorPos(at.X - 10, at.Y); Sleep(80); SetCursorPos(at.X, at.Y); Sleep(300);
+        Shot("icons-hover");
+        Click(at.X, at.Y); Sleep(500);
+        string file = Path.GetFileName(_exe);
+        Report("アイコンを押すと、貼り付けずにピン留めになる", "True True", Stored().Any(c => c.Pinned && c.Text.Contains(file)) + " " + PanelVisible());
+        SetCursorPos(at.X + 300, at.Y); Sleep(300);
+        Shot("icons-pinned");
+        Invoke("ピン留めをやめる"); Sleep(400);
+        Report("もう一度押すと、ピンが外れる", false, Stored().Any(c => c.Pinned && c.Text.Contains(file)));
+        CloseAll();
+
+        // 見せ方は「行だけ・色付き」に決めた。タブにはアイコンを出さず、幅も広げない
+        Focus();
+        OpenTap(); Sleep(400);
+        Report("タブの名前は「登録済み」、幅はいつもの 440", "True 440", (Find("登録済み", ControlType.RadioButton) != null) + " " + PanelSize().Width);
+        CloseAll();
+        IntPtr settings = SettingsFromTray();
+        Report("設定に、お試しの欄はもうない", false, WindowTexts(settings).Contains("アイコン（お試し）"));
+        Choose(settings, "画面の色", 2);
+        Press(settings, "保存"); Sleep(800);
+        Focus();
+        OpenTap(); Sleep(400);
+        Shot("icons-dark");
+        CloseAll();
+        settings = SettingsFromTray();
+        Choose(settings, "画面の色", 0);
+        Press(settings, "保存"); Sleep(800);
+        Report("お試しの値は、設定に書かれない", false, File.ReadAllText(ini).Contains("IconLook"));
     }
 
     // ======== 画面の色と文字の大きさ ========
@@ -1771,7 +1900,7 @@ internal static partial class Program
             Open(); Row(2); Ui(() => images = Clipboard.ContainsImage() ? 1 : 0);
             Report("写真も押して選べる", 1, images);
 
-            Open(); ((SelectionItemPattern)Find("登録したもの", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); Sleep(400); Shot("easy-empty"); CloseAll();
+            Open(); ((SelectionItemPattern)Find("登録済み", ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Select(); Sleep(400); Shot("easy-empty"); CloseAll();
             _coppe.Kill(); _coppe.WaitForExit();
             using (var store = new ClipStore(_data, DataKey.LoadOrCreate(_data, out _)))
             {
@@ -2500,9 +2629,9 @@ internal static partial class Program
             Check("大きく表示しているときも、乗せた行を貼る", "二", () => { OpenTap(); Tap(0x20); Sleep(600); Hover(Of("二")); Report("乗せた行（大）", "二", Where()); Shot("hover-large"); ClickButton("貼り付け"); });
 
             OpenTap(); Sleep(300);
-            double[] Tabs() => new[] { "すべて", "テキスト", "画像", "URL", "ファイル", "登録したもの" }.Select(n => Find(n, ControlType.RadioButton).Current.BoundingRectangle.Left).ToArray();
+            double[] Tabs() => new[] { "すべて", "テキスト", "画像", "URL", "ファイル", "登録済み" }.Select(n => Find(n, ControlType.RadioButton).Current.BoundingRectangle.Left).ToArray();
             string before = string.Join(",", Tabs());
-            foreach (string n in new[] { "テキスト", "登録したもの", "すべて" })
+            foreach (string n in new[] { "テキスト", "登録済み", "すべて" })
             {
                 System.Windows.Rect b = Find(n, ControlType.RadioButton).Current.BoundingRectangle;
                 Click((int)(b.Left + b.Width / 2), (int)(b.Top + b.Height / 2)); Sleep(400);
