@@ -168,6 +168,12 @@ namespace Coppe.UI
                         continue;
                     }
                 }
+                else if (clip.IsImageFile)
+                {
+                    // 画像ファイルのサムネイル。読めなくても、ファイルとしては書き出せる
+                    try { item.Thumb = _store.ReadThumb(clip); }
+                    catch (Exception e) when (e is IOException || e is InvalidDataException || e is System.Security.Cryptography.CryptographicException) { Log.Write(e); }
+                }
                 yield return item;
             }
         }

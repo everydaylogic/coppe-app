@@ -84,6 +84,16 @@ namespace Coppe.Core
             return clip;
         }
 
+        /// <summary>
+        /// 1つだけコピーした画像ファイルを、サムネイル付きで履歴の先頭に入れる。thumb は EncryptImage の結果を渡す。
+        /// 同じファイルがあれば先頭へ移し、中身が変わっているかもしれないので、サムネイルと大きさを新しくする。
+        /// </summary>
+        public Clip AddImageFile(string path, int width, int height, byte[] encryptedThumb, DateTime utcNow)
+        {
+            var clip = new Clip { Kind = ClipKind.Files, Text = path, Hash = HashText(ClipKind.Files, path), Width = width, Height = height, CopiedUtc = utcNow };
+            return AddOrRaise(clip, null, encryptedThumb);
+        }
+
         /// <summary>画像を履歴の先頭に入れる。png と thumb は EncryptImage の結果を渡す。</summary>
         public Clip AddImage(string hash, int width, int height, byte[] encryptedPng, byte[] encryptedThumb, DateTime utcNow)
         {
@@ -103,17 +113,20 @@ namespace Coppe.Core
                 Clip existing = _clips[index];
                 _clips.RemoveAt(index);
                 existing.CopiedUtc = clip.CopiedUtc;
+                if (existing.Kind == ClipKind.Files && thumb != null)
+                {
+                    File.WriteAllBytes(ThumbPath(existing.Id), thumb);
+                    existing.Width = clip.Width;
+                    existing.Height = clip.Height;
+                }
                 InsertByTime(existing);
                 _staleRecords++;
                 Append(OpPut, existing);
                 return existing;
             }
 
-            if (png != null)
-            {
-                File.WriteAllBytes(ImagePath(clip.Id), png);
-                File.WriteAllBytes(ThumbPath(clip.Id), thumb);
-            }
+            if (png != null) File.WriteAllBytes(ImagePath(clip.Id), png);
+            if (thumb != null) File.WriteAllBytes(ThumbPath(clip.Id), thumb);
             InsertByTime(clip);
             Append(OpPut, clip);
             return clip;
@@ -223,6 +236,12 @@ namespace Coppe.Core
                 File.WriteAllBytes(ImagePath(clip.Id), encryptedPng);
                 File.WriteAllBytes(ThumbPath(clip.Id), encryptedThumb);
             }
+            else if (clip.IsImageFile)
+            {
+                // サムネイルがなければ、ふつうのファイルとして入れる
+                if (encryptedThumb == null) clip.Width = clip.Height = 0;
+                else File.WriteAllBytes(ThumbPath(clip.Id), encryptedThumb);
+            }
             if (clip.IsSnippet) _snippets.Add(clip);
             else InsertByTime(clip);
             Append(OpPut, clip);
@@ -257,6 +276,11 @@ namespace Coppe.Core
                     removed.Png = removed.Thumb = null;     // 画像が読めなければ、戻せない
                 }
             }
+            else if (clip.IsImageFile)
+            {
+                try { removed.Thumb = File.ReadAllBytes(ThumbPath(clip.Id)); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { removed.Thumb = null; }
+            }
             Delete(clip);
             return removed;
         }
@@ -284,6 +308,12 @@ namespace Coppe.Core
                 if (removed.Png == null) return null;
                 File.WriteAllBytes(ImagePath(clip.Id), removed.Png);
                 File.WriteAllBytes(ThumbPath(clip.Id), removed.Thumb);
+            }
+            else if (clip.IsImageFile)
+            {
+                // サムネイルが読めなかったときは、ふつうのファイルとして戻す
+                if (removed.Thumb == null) clip.Width = clip.Height = 0;
+                else File.WriteAllBytes(ThumbPath(clip.Id), removed.Thumb);
             }
             if (clip.IsSnippet)
             {
@@ -361,7 +391,7 @@ namespace Coppe.Core
             switch (filter)
             {
                 case ClipFilter.Text: if (c.Kind != ClipKind.Text) return false; break;
-                case ClipFilter.Image: if (c.Kind != ClipKind.Image) return false; break;
+                case ClipFilter.Image: if (!c.HasThumb) return false; break;     // 画像ファイルは、画像にもファイルにも出す
                 case ClipFilter.Url: if (c.Kind != ClipKind.Url) return false; break;
                 case ClipFilter.Files: if (c.Kind != ClipKind.Files) return false; break;
             }
@@ -398,7 +428,7 @@ namespace Coppe.Core
 
         private void DeleteImageFiles(Clip clip)
         {
-            if (clip.Kind != ClipKind.Image) return;
+            if (!clip.HasThumb) return;
             TryDelete(ImagePath(clip.Id));
             TryDelete(ThumbPath(clip.Id));
         }
@@ -414,7 +444,7 @@ namespace Coppe.Core
         private void DeleteOrphanImages()
         {
             var known = new HashSet<string>(
-                _clips.Concat(_snippets).Where(c => c.Kind == ClipKind.Image).Select(c => c.Id.ToString("N")));
+                _clips.Concat(_snippets).Where(c => c.HasThumb).Select(c => c.Id.ToString("N")));
             foreach (string file in Directory.GetFiles(_imageDir))
                 if (!known.Contains(Path.GetFileNameWithoutExtension(file))) TryDelete(file);
         }

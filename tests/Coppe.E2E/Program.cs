@@ -426,7 +426,11 @@ internal static partial class Program
             + "user_pref('termsofuse.bypassNotification', true);\nuser_pref('datareporting.policy.dataSubmissionEnabled', false);\n"
             + "user_pref('browser.shell.checkDefaultBrowser', false);\n");
         File.WriteAllText(page, "<!doctype html><meta charset=utf-8><title>coppe-page</title><body style='margin:120px 200px'>"
-            + "<textarea autofocus style='width:400px;height:160px;font-size:16px' oninput=\"document.title='coppe-page['+this.value+']'\"></textarea>");
+            + "<textarea autofocus style='width:400px;height:160px;font-size:16px' oninput=\"document.title='coppe-page['+this.value+']'\"></textarea>"
+            // 貼られたものの中身（ファイルの数と形式）を、タイトルで知らせる。文字のときは、すぐ後の oninput が上書きする
+            + "<script>window.addEventListener('keydown',function(e){if(e.ctrlKey&&(e.key=='v'||e.key=='V'))document.title='coppe-key['+document.activeElement.tagName+']';},true);"
+            + "window.addEventListener('paste',function(e){var d=e.clipboardData,t=[];for(var i=0;i<d.types.length;i++)t.push(d.types[i]);"
+            + "document.title='coppe-paste['+d.files.length+':'+(d.files.length?d.files[0].type:'')+':'+t.join('/')+']';},true);</script>");
         Cursor.Position = new Point(1000, 5);
         Process.Start(new ProcessStartInfo(exe, string.Format(arguments, dir, new Uri(page).AbsoluteUri)) { UseShellExecute = false });
         for (int i = 0; i < 40 && !Title().Contains("coppe-page"); i++) Sleep(500);
@@ -449,8 +453,36 @@ internal static partial class Program
             Report(name + " の入力欄に貼れる（" + n + "回目）", true, title.Contains("coppe-page[" + expected + "]"));
             if (!title.Contains("coppe-page[" + expected + "]")) { Console.WriteLine("      タイトル: " + title); break; }
         }
+        // 画像ファイル。エクスプローラーでコピーして貼ったときと、coppe から貼ったときで、ページが受け取るものを比べる
+        string picture = Path.Combine(dir, "ブラウザの写真.png");
+        using (var b = new Bitmap(120, 90)) { using (Graphics g = Graphics.FromImage(b)) g.Clear(Color.Teal); b.Save(picture, ImageFormat.Png); }
+        Ui(() => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { picture })); Sleep(1200);
+        Down(CTRL); Tap('V'); Up(CTRL);
+        string plain = "";
+        for (int i = 0; i < 20 && !plain.Contains("coppe-paste"); i++) { Sleep(150); plain = Title(); }
+        Copy(name + "の写真の後");
+        Down(ALT); Tap('V'); WaitPanel(true); Sleep(500); Tap('V'); Sleep(100); Up(ALT);
+        string viaCoppe = "";
+        for (int i = 0; i < 30 && (!viaCoppe.Contains("coppe-paste") || viaCoppe == plain); i++) { Sleep(150); viaCoppe = Title(); }
+        Shot("browser-" + name + "-picture");
+        Console.WriteLine("      " + name + " 画像ファイル  そのまま: " + plain + "  coppe から: " + viaCoppe);
+        // Edge は、検証用のマシンでは貼り付けの知らせがページに届かず、比べられない（文字の予測が出ているためと思われる）
+        if (plain.Contains("coppe-paste["))
+            Report(name + " に画像ファイルを貼ると、エクスプローラーから貼ったときと同じファイルが届く", Between(plain, "coppe-paste[", ":", 2), Between(viaCoppe, "coppe-paste[", ":", 2));
+        else Console.WriteLine("      " + name + " では、ページが受け取るものを確かめられないので飛ばす");
+
         Down(ALT); Tap(0x73); Up(ALT); Sleep(1000);
         Focus();
+    }
+
+    /// <summary>start の後ろから、区切りの count 個目の手前まで。</summary>
+    private static string Between(string text, string start, string separator, int count)
+    {
+        int at = text.IndexOf(start);
+        if (at < 0) return text;
+        string rest = text.Substring(at + start.Length);
+        string[] parts = rest.Split(new[] { separator }, StringSplitOptions.None);
+        return string.Join(separator, parts.Take(count));
     }
 
     private static string Title()

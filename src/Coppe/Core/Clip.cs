@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 
 namespace Coppe.Core
 {
@@ -35,6 +36,28 @@ namespace Coppe.Core
 
         public string[] FilePaths =>
             Text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+        /// <summary>
+        /// 1つだけコピーした画像ファイル。中身は元の場所にあり、サムネイルだけを持つ。
+        /// Width と Height に画像の大きさがあれば、サムネイルを作れたしるし。
+        /// </summary>
+        public bool IsImageFile => Kind == ClipKind.Files && Width > 0 && Height > 0;
+
+        /// <summary>サムネイルを持っているか。画像と、画像ファイル。</summary>
+        public bool HasThumb => Kind == ClipKind.Image || IsImageFile;
+
+        /// <summary>サムネイルを作る画像ファイルの大きさの上限。これより大きいものは、ふつうのファイルとして扱う。</summary>
+        public const long MaxImageFileBytes = 20L * 1024 * 1024;
+
+        private static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp" };
+
+        /// <summary>名前から見て、サムネイルを作れる画像ファイルか。</summary>
+        public static bool LooksLikeImageFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string ext = Path.GetExtension(path);
+            return ImageExtensions.Any(e => string.Equals(e, ext, StringComparison.OrdinalIgnoreCase));
+        }
 
         public Clip Copy()
         {

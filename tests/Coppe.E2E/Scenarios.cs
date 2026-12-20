@@ -109,6 +109,134 @@ internal static partial class Program
 
     private static string Short(string s) => s == null ? "なし" : s.Length > 60 ? s.Substring(0, 60) + "…(" + s.Length + ")" : s;
 
+    /// <summary>画像ファイルを、色を塗った絵で作る。orientation を渡すと、写真の向き（縦に撮った写真など）を書き込む。</summary>
+    private static string MakePicture(string path, int width, int height, ImageFormat format, ushort orientation = 0)
+    {
+        using (var b = new Bitmap(width, height))
+        {
+            using (Graphics g = Graphics.FromImage(b))
+            {
+                g.Clear(Color.FromArgb(220, 80, 60));
+                g.FillRectangle(Brushes.SteelBlue, 0, 0, width / 3, height / 3);     // 左上に印。向きが分かるように
+            }
+            if (orientation != 0)
+            {
+                var item = (PropertyItem)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(PropertyItem));
+                item.Id = 0x0112; item.Type = 3; item.Len = 2; item.Value = BitConverter.GetBytes(orientation);
+                b.SetPropertyItem(item);
+            }
+            b.Save(path, format);
+        }
+        return path;
+    }
+
+    private static void CopyFiles(params string[] paths)
+    {
+        var list = new System.Collections.Specialized.StringCollection();
+        list.AddRange(paths);
+        Ui(() => Clipboard.SetFileDropList(list));
+        Sleep(1200);
+    }
+
+    /// <summary>履歴（ピン留めの組を除く）の中で、何番目か。</summary>
+    private static int IndexOf(string text) => Stored().Where(c => !c.IsSnippet).ToList().FindIndex(c => c.Text == text);
+
+    private static void Tab(string name)
+    {
+        ((SelectionItemPattern)Find(name, ControlType.RadioButton).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+    }
+
+    private static void ImageFiles()
+    {
+        CloseAll();
+        string dir = Path.Combine(_data, "画像ファイル");
+        Directory.CreateDirectory(dir);
+        string png = MakePicture(Path.Combine(dir, "写真 1.png"), 400, 300, ImageFormat.Png);
+        string jpg = MakePicture(Path.Combine(dir, "縦の写真.JPG"), 1600, 1200, ImageFormat.Jpeg, 6);
+        string broken = Path.Combine(dir, "壊れた.png");
+        File.WriteAllText(broken, "これは画像ではない");
+        string big = Path.Combine(dir, "大きすぎる.png");
+        using (var fs = File.Create(big)) fs.SetLength(21L * 1024 * 1024);
+
+        CopyFiles(jpg);
+        CopyFiles(broken);
+        CopyFiles(big);
+        CopyFiles(png, jpg);
+        CopyFiles(png);
+        List<Clip> clips = Stored();
+        Clip Of(string text) => clips.FirstOrDefault(c => c.Text == text);
+        Report("1つだけコピーした画像ファイルは、大きさとサムネイルを持つ", "True 400x300", Of(png)?.IsImageFile + " " + Of(png)?.Width + "x" + Of(png)?.Height);
+        Report("縦に撮った写真は、向きを直した大きさになる", "True 1200x1600", Of(jpg)?.IsImageFile + " " + Of(jpg)?.Width + "x" + Of(jpg)?.Height);
+        Report("読めない画像ファイルは、ふつうのファイル", "False", Of(broken)?.IsImageFile + "");
+        Report("20MB を超える画像ファイルは、ふつうのファイル", "False", Of(big)?.IsImageFile + "");
+        Report("2つ以上まとめてコピーしたら、ふつうのファイル", "False", Of(png + "\n" + jpg)?.IsImageFile + "");
+
+        // 画像タブにも、ファイルタブにも出る
+        Focus();
+        OpenTap(); Sleep(300);
+        Tab("画像"); Sleep(500);
+        string images = PanelTexts();
+        Shot("imagefile-images");
+        Report("画像タブに出る（ファイル名と大きさ）", "True True True False", images.Contains("写真 1.png") + " " + images.Contains("400 × 300") + " " + images.Contains("縦の写真.JPG") + " " + images.Contains("壊れた.png"));
+        Tab("ファイル"); Sleep(500);
+        string files = PanelTexts();
+        Shot("imagefile-files");
+        Report("ファイルタブにも出る", "True True True", files.Contains("写真 1.png") + " " + files.Contains("壊れた.png") + " " + files.Contains("大きすぎる.png"));
+        // 大きく表示すると、元のファイルから大きく見せる
+        Tab("すべて"); Sleep(300);
+        Tap(0x20); Sleep(1200);
+        Shot("imagefile-large");
+        Tap(0x20); Sleep(300);
+        CloseAll();
+
+        // 貼るときは、ファイルとしても画像としても入れる
+        Copy("画像ファイルの後");
+        Focus();
+        Pick(IndexOf(png)); Sleep(900);
+        Report("貼ると、ファイルが入る", png, Ui(() => Clipboard.GetFileDropList().Cast<string>().FirstOrDefault()));
+        Report("画像としても入る（PNG のまま）", "400x300 True", Ui(() => (Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height : "なし") + " " + Clipboard.ContainsData("PNG")));
+        Copy("写真の後");
+        Focus();
+        Pick(IndexOf(jpg)); Sleep(1200);
+        Report("JPEG は、向きを直したふつうの画像で入る", "1200x1600 False", Ui(() => (Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height : "なし") + " " + Clipboard.ContainsData("PNG")));
+        Copy("壊れたの後");
+        Focus();
+        Pick(IndexOf(broken)); Sleep(900);
+        Report("読めない画像ファイルは、ファイルだけ入る", "1 False", Ui(() => Clipboard.GetFileDropList().Count + " " + Clipboard.ContainsImage()));
+
+        // デスクトップに貼ると、元のファイルがそのまま入る
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        string[] before = Directory.GetFiles(desktop);
+        Copy("デスクトップの前");
+        Down(0x5B); Tap('D'); Up(0x5B); Sleep(1500);
+        Pick(IndexOf(png)); Sleep(2500);
+        string placed = Path.Combine(desktop, Path.GetFileName(png));
+        string[] added = Directory.GetFiles(desktop).Except(before).ToArray();
+        Report("デスクトップには、元のファイルがそのまま1つ入る", "True 1", (File.Exists(placed) && File.ReadAllBytes(placed).SequenceEqual(File.ReadAllBytes(png))) + " " + added.Length);
+        Console.WriteLine("      デスクトップに増えた: " + string.Join(" ", added.Select(Path.GetFileName)));
+        foreach (string f in added) File.Delete(f);
+        Down(0x5B); Tap('D'); Up(0x5B); Sleep(1000);
+        Focus();
+
+        // 元のファイルがなくなっていたら、貼らずに知らせる（サムネイルは残る）
+        string moved = png + ".moved";
+        File.Move(png, moved);
+        Copy("消えた後");
+        Focus();
+        Pick(IndexOf(png)); Sleep(900);
+        Report("元がなくなっていたら、クリップボードを変えない", "消えた後", Ui(() => Clipboard.GetText()));
+        Focus();
+        OpenTap(); Sleep(300);
+        Tab("画像"); Sleep(500);
+        Report("（元がなくても）画像タブには残る", true, PanelTexts().Contains("写真 1.png"));
+        Shot("imagefile-missing");
+        Tab("すべて"); Sleep(300);
+        CloseAll();
+        File.Move(moved, png);
+        Copy("画像ファイルの後1"); Copy("画像ファイルの後2");
+        Check("その後も普通に使える", "画像ファイルの後1", () => Pick(1));
+    }
+
     // ======== 変わったコピー ========
 
     private static void Odd()
@@ -414,6 +542,8 @@ internal static partial class Program
             Down(0x5B); Tap('D'); Up(0x5B); Sleep(1000);
             Focus();
         });
+
+        Try("画像ファイル", ImageFiles);
 
         Try("エクスプローラーの再起動", () =>
         {
