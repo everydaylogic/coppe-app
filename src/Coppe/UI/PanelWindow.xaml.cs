@@ -486,6 +486,7 @@ namespace Coppe.UI
             _ask.Hide();
             ForgetUndo();
             Hide();
+            ThumbCache.Clear();
             if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
             _editing = null;
             SetText(BodyBox, "");

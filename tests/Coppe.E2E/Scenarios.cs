@@ -1267,6 +1267,9 @@ internal static partial class Program
         Monkey(11, 240);
         Monkey(29, 240);
 
+        Try("画像の多い一覧と、大きな画像ファイルの速さ", ImageSpeed);
+        Try("開いたまま、画像ファイルを書き換えてコピーし直す", ImageFileRewritten);
+
         Try("履歴1万件", () =>
         {
             _coppe.Kill(); _coppe.WaitForExit();
@@ -1292,6 +1295,141 @@ internal static partial class Program
             Tap(ESC); Tap(ESC); Sleep(300);
         });
     }
+
+    /// <summary>
+    /// 画像が多いときの速さを測る。パネルが出るまで、大きく表示への切り替え、一覧を送るときの応答、
+    /// 大きな画像ファイルを貼るとき（クリップボードに置き直すまで）、メモリ。
+    /// </summary>
+    private static void ImageSpeed()
+    {
+        var rng = new Random(3);
+        for (int i = 0; i < 60; i++)
+        {
+            int n = i;
+            Ui(() =>
+            {
+                using (var b = new Bitmap(1600, 1000))
+                {
+                    using (Graphics g = Graphics.FromImage(b))
+                    {
+                        g.Clear(Color.FromArgb(40 + n * 3, 120, 200 - n * 2));
+                        for (int k = 0; k < 30; k++)
+                            using (var brush = new SolidBrush(Color.FromArgb(rng.Next(256), rng.Next(256), rng.Next(256))))
+                                g.FillEllipse(brush, rng.Next(1500), rng.Next(900), 40 + rng.Next(200), 40 + rng.Next(200));
+                    }
+                    Clipboard.SetImage(b);
+                }
+            });
+            Sleep(250);
+        }
+        Sleep(2000);
+        Focus();
+        Usage before = Measure();
+        // 応答の時間は、試験のパソコンの混み具合で大きくぶれる。coppe が使った CPU の時間も測る（こちらの方がぶれにくい）
+        TimeSpan Cpu() { _coppe.Refresh(); return _coppe.TotalProcessorTime; }
+        TimeSpan cpuStart = Cpu();
+        for (int i = 0; i < 3; i++) { OpenTimed("画像60件"); Sleep(500); Tap(ESC); Up(ALT); Sleep(400); }
+
+        // 開いたまま、大きく表示と元に戻すを繰り返し、一覧を下へ送る
+        OpenTap(); Sleep(800);
+        long toggle = 0, page = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            Tap(0x20); toggle = Math.Max(toggle, Responds()); Sleep(300);
+        }
+        for (int i = 0; i < 12; i++) { Tap(0x22); page = Math.Max(page, Responds()); Sleep(150); }      // PageDown
+        for (int i = 0; i < 12; i++) { Tap(0x21); page = Math.Max(page, Responds()); Sleep(150); }      // PageUp
+        Shot("image-speed");
+        CloseAll();
+        Console.WriteLine("      画像60件: 開く・大きく表示・一覧を送る間に coppe が使った CPU " + (long)(Cpu() - cpuStart).TotalMilliseconds + "ms");
+        Sleep(2000);
+        Usage after = Measure();
+        Console.WriteLine("      画像60件: 大きく表示の切り替えの応答 最悪 " + toggle + "ms、一覧を送るときの応答 最悪 " + page + "ms");
+        Console.WriteLine("      画像60件: 前 " + before + "\n      画像60件: 後 " + after);
+        Report("画像が多くても、大きく表示や一覧を送るときに固まらない", true, toggle < 700 && page < 700);
+
+        // 大きな画像ファイル（PNG）を貼るとき、クリップボードに置き直すまで
+        string picture = Path.Combine(_data, "big-photo.png");
+        // 写真のように、縮めにくい画像（12MB ほど）
+        using (var b = new Bitmap(2400, 1600, PixelFormat.Format24bppRgb))
+        {
+            BitmapData bits = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.WriteOnly, b.PixelFormat);
+            var pixels = new byte[bits.Stride * b.Height];
+            new Random(9).NextBytes(pixels);
+            Marshal.Copy(pixels, 0, bits.Scan0, pixels.Length);
+            b.UnlockBits(bits);
+            b.Save(picture, ImageFormat.Png);
+        }
+        Console.WriteLine("      大きな画像ファイル " + new FileInfo(picture).Length / 1024 + "KB");
+        long slowest = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            // 画像ファイルを一番上にし、その上に1つ挟む。2つ目（画像ファイル）を貼る
+            Ui(() => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { picture }));
+            Sleep(2500);
+            Copy("間に挟む " + i);
+            Focus();
+            uint seq = GetClipboardSequenceNumber();
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(450); Tap('V'); Sleep(60);
+            TimeSpan cpuPaste = Cpu();
+            var sw = Stopwatch.StartNew();
+            Up(ALT);
+            // 置き直すと番号が進む。置き終わるまで
+            while (sw.ElapsedMilliseconds < 8000 && GetClipboardSequenceNumber() == seq) Sleep(5);
+            long set = sw.ElapsedMilliseconds;
+            Sleep(1500);
+            Console.WriteLine("      大きな画像ファイルを1回貼る間に coppe が使った CPU " + (long)(Cpu() - cpuPaste).TotalMilliseconds + "ms");
+            slowest = Math.Max(slowest, set);
+            bool image = Ui(() => Clipboard.ContainsImage());
+            Console.WriteLine("      大きな画像ファイルを貼るとき、置き直し始めるまで " + set + "ms（画像として入った " + image + "）");
+        }
+        Report("大きな画像ファイルも、遅れずに貼り始める", true, slowest < 3000);
+    }
+
+    /// <summary>パネルを開いたまま、同じ場所の画像ファイルを書き換えてコピーし直すと、サムネイルも新しくなる（取っておいた古い絵を出さない）。</summary>
+    private static void ImageFileRewritten()
+    {
+        string picture = Path.Combine(_data, "rewrite.png");
+        void Paint(Color color)
+        {
+            using (var b = new Bitmap(400, 240))
+            {
+                using (Graphics g = Graphics.FromImage(b)) g.Clear(color);
+                b.Save(picture, ImageFormat.Png);
+            }
+        }
+        // 一覧の一番上の行の、サムネイルの辺りの色。赤が多ければ "赤"、青が多ければ "青"
+        string TopThumb()
+        {
+            AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+            AutomationElement row = panel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+            System.Windows.Rect r = row.Current.BoundingRectangle;
+            var area = new Rectangle((int)r.Left + 30, (int)r.Top + 12, 50, (int)r.Height - 24);
+            using (var b = new Bitmap(area.Width, area.Height))
+            {
+                using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+                long red = 0, blue = 0;
+                for (int y = 0; y < b.Height; y += 2)
+                    for (int x = 0; x < b.Width; x += 2) { Color c = b.GetPixel(x, y); red += c.R - c.B; blue += c.B - c.R; }
+                return red > blue ? "赤" : "青";
+            }
+        }
+        CloseAll();
+        Paint(Color.Red);
+        Ui(() => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { picture }));
+        Sleep(1500);
+        Focus();
+        OpenTap(); Sleep(800);
+        string before = TopThumb();
+        Paint(Color.Blue);
+        Ui(() => Clipboard.SetFileDropList(new System.Collections.Specialized.StringCollection { picture }));
+        Sleep(2000);
+        Shot("thumb-rewritten");
+        Report("開いたまま書き換えてコピーし直すと、サムネイルも新しくなる", "赤 青", before + " " + TopThumb());
+        CloseAll();
+    }
+
+    [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
 
     /// <summary>でたらめな操作を続け、固まらないか、キーが押されたままにならないかを見る。</summary>
     private static void Monkey(int seed, int steps)
@@ -3501,8 +3639,13 @@ internal static partial class Program
             for (int i = 0; i < 100 && !WindowTexts(window).Contains("パスワードが違います"); i++) Sleep(100);
             Report("パスワードが違えば読み込まない", "True 1", WindowTexts(window).Contains("パスワードが違います") + " " + Stored().Count);
             Shot("import");
+            _coppe.Refresh();
+            TimeSpan importCpu = _coppe.TotalProcessorTime;
+            var importTime = Stopwatch.StartNew();
             SetPassword(window, "パスワード", "ひみつの言葉12"); Press(window, "読み込む");
-            Console.WriteLine("      " + DoneText(settings, "BackupDone"));
+            string importDone = DoneText(settings, "BackupDone");
+            _coppe.Refresh();
+            Console.WriteLine("      " + importDone + "\n      読み込みにかかった時間 " + (importTime.ElapsedMilliseconds - 300) + "ms、coppe が使った CPU " + (long)(_coppe.TotalProcessorTime - importCpu).TotalMilliseconds + "ms");
             Press(settings, "戻る"); Sleep(500); CloseAll();
             string Show(IEnumerable<Clip> clips) => string.Join(" / ", clips.Select(c => c.Kind + ":" + c.Title + ":" + c.Folder + ":" + c.Pinned + ":" + c.Text));
             Report("別のPCに、登録したものとピン留めがそろう", Show(before.Where(c => c.IsSnippet || c.Pinned)), Show(Stored().Where(c => c.IsSnippet || c.Pinned)));

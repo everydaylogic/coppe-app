@@ -160,7 +160,7 @@ namespace Coppe.UI
             get
             {
                 if (!HasPicture) return null;
-                try { return ImageTools.FromPng(_store.ReadThumb(Clip)); }
+                try { return ThumbCache.Get(Clip, () => ImageTools.FromPng(_store.ReadThumb(Clip))); }
                 catch (Exception e)
                 {
                     Log.Write(e);

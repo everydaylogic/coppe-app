@@ -831,7 +831,8 @@ internal static class Tests
     private static int Import(ClipStore store, byte[] data, string password)
     {
         int added = 0;
-        Backup.Read(new MemoryStream(data), password, i =>
+        // 画面の読み込みと同じく、確かめてから取り込む
+        Backup.ReadChecked(new MemoryStream(data), password, i =>
         {
             if (store.Import(i.Clip, i.Png == null ? null : store.EncryptImage(i.Png), i.Thumb == null ? null : store.EncryptImage(i.Thumb))) added++;
         });
@@ -888,32 +889,45 @@ internal static class Tests
             for (int i = 0; i < 3; i++) a.SaveSnippet(new Clip { Text = "文" + i });
             data = Export(a, "password1", false);
         }
-        int calls = 0;
-        string Try(byte[] d, string password)
+        // 前からの読み方（Read）と、確かめてから取り込む読み方（ReadChecked）の両方で。
+        // ReadChecked は、壊れていれば1件も渡さない（半分だけ取り込まない）
+        foreach (bool check in new[] { false, true })
         {
-            calls = 0;
-            try { Backup.Read(new MemoryStream(d), password, i => calls++); return "ok"; }
-            catch (Backup.WrongPasswordException) { return "パスワード"; }
-            catch (InvalidDataException) { return "壊れ"; }
+            int calls = 0;
+            string Try(byte[] d, string password)
+            {
+                calls = 0;
+                try
+                {
+                    if (check) Backup.ReadChecked(new MemoryStream(d), password, i => calls++);
+                    else Backup.Read(new MemoryStream(d), password, i => calls++);
+                    return "ok";
+                }
+                catch (Backup.WrongPasswordException) { return "パスワード"; }
+                catch (InvalidDataException) { return check && calls > 0 ? "途中まで渡した" : "壊れ"; }
+            }
+            Equal("ok", Try(data, "password1"));
+            Equal("パスワード", Try(data, "password2"));
+            Equal(0, calls);
+            Equal("壊れ", Try(new byte[0], "password1"));
+            Equal("壊れ", Try(Encoding.ASCII.GetBytes("これは違うファイルです。これは違うファイルです。"), "password1"));
+            int firstRecord = 28 + 4 + BitConverter.ToInt32(data, 28);
+            foreach (int cut in new[] { 10, 27, 30, firstRecord, firstRecord + 2, firstRecord + 50, data.Length - 1 })
+                Equal("壊れ", Try(data.Take(cut).ToArray(), "password1"));
+            byte[] bent = (byte[])data.Clone();
+            bent[firstRecord + 30] ^= 1;
+            Equal("壊れ", Try(bent, "password1"));
+            // 2件目を抜いて、後ろを詰めたもの
+            int secondRecord = firstRecord + 4 + BitConverter.ToInt32(data, firstRecord);
+            Equal("壊れ", Try(data.Take(firstRecord).Concat(data.Skip(secondRecord)).ToArray(), "password1"));
+            // 回数が大きすぎるファイルで固まらない
+            byte[] slow = (byte[])data.Clone();
+            BitConverter.GetBytes(int.MaxValue).CopyTo(slow, 8);
+            Equal("壊れ", Try(slow, "password1"));
         }
-        Equal("ok", Try(data, "password1"));
-        Equal("パスワード", Try(data, "password2"));
-        Equal(0, calls);
-        Equal("壊れ", Try(new byte[0], "password1"));
-        Equal("壊れ", Try(Encoding.ASCII.GetBytes("これは違うファイルです。これは違うファイルです。"), "password1"));
-        int firstRecord = 28 + 4 + BitConverter.ToInt32(data, 28);
-        foreach (int cut in new[] { 10, 27, 30, firstRecord, firstRecord + 2, firstRecord + 50, data.Length - 1 })
-            Equal("壊れ", Try(data.Take(cut).ToArray(), "password1"));
-        byte[] bent = (byte[])data.Clone();
-        bent[firstRecord + 30] ^= 1;
-        Equal("壊れ", Try(bent, "password1"));
-        // 2件目を抜いて、後ろを詰めたもの
-        int secondRecord = firstRecord + 4 + BitConverter.ToInt32(data, firstRecord);
-        Equal("壊れ", Try(data.Take(firstRecord).Concat(data.Skip(secondRecord)).ToArray(), "password1"));
-        // 回数が大きすぎるファイルで固まらない
-        byte[] slow = (byte[])data.Clone();
-        BitConverter.GetBytes(int.MaxValue).CopyTo(slow, 8);
-        Equal("壊れ", Try(slow, "password1"));
+        int count = 0;
+        Equal(3, Backup.ReadChecked(new MemoryStream(data), "password1", i => count++));
+        Equal(3, count);
     }
 
     public static void 画像の文字で探せて再起動しても残る(string dir)

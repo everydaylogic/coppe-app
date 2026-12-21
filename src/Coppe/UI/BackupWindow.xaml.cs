@@ -188,10 +188,8 @@ namespace Coppe.UI
             {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    // 途中で壊れているファイルを半分だけ取り込まないよう、先に最後まで確かめる
-                    Backup.Read(fs, password, item => { });
-                    fs.Position = 0;
-                    return Backup.Read(fs, password, item =>
+                    // 途中で壊れているファイルを半分だけ取り込まないよう、先に最後まで確かめてから取り込む（鍵を作るのは1回）
+                    return Backup.ReadChecked(fs, password, item =>
                     {
                         byte[] png = item.Png == null ? null : _store.EncryptImage(item.Png);
                         byte[] thumb = item.Thumb == null ? null : _store.EncryptImage(item.Thumb);

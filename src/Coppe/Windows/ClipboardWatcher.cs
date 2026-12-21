@@ -354,7 +354,12 @@ namespace Coppe.Windows
         /// </summary>
         public static BitmapSource FromFile(string path, int decodeWidth, out int width, out int height)
         {
-            byte[] data = File.ReadAllBytes(path);
+            return FromBytes(File.ReadAllBytes(path), decodeWidth, out width, out height);
+        }
+
+        /// <summary>FromFile と同じ。もう読んであるファイルの中身から。</summary>
+        public static BitmapSource FromBytes(byte[] data, int decodeWidth, out int width, out int height)
+        {
             int rotation;
             using (var ms = new MemoryStream(data))
             {
