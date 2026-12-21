@@ -485,6 +485,147 @@ internal static partial class Program
         CloseAll();
     }
 
+    /// <summary>登録したもの（名前が「並び」で始まるもの）の並び。</summary>
+    private static string Order() => string.Join(",", Stored().Where(c => c.IsSnippet && c.Title.StartsWith("並び")).Select(c => c.Title.Substring(2)));
+
+    /// <summary>登録したものの行の、左のつまみの真ん中。</summary>
+    private static Point GripOf(string title)
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        AutomationElement row = panel.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, title), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)))
+            ?? throw new Exception("行がない: " + title);
+        AutomationElement grip = row.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "並べ替え"))
+            ?? throw new Exception("つまみがない: " + title);
+        System.Windows.Rect r = grip.Current.BoundingRectangle;
+        return new Point((int)(r.Left + r.Width / 2), (int)(r.Top + r.Height / 2));
+    }
+
+    private static System.Windows.Rect RowRect(string title)
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        return panel.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.NameProperty, title), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))).Current.BoundingRectangle;
+    }
+
+    private static void SnippetReorder()
+    {
+        CloseAll();
+        foreach (string name in new[] { "A", "B", "C", "D" })
+        {
+            Focus();
+            OpenTap();
+            Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+            Invoke("追加"); Sleep(500);
+            SetField("名前", "並び" + name);
+            SetField("内容", "並べ替えの" + name);
+            Down(CTRL); Tap('S'); Up(CTRL); Sleep(500);
+            CloseAll();
+        }
+        Report("（はじめは）登録した順", "A,B,C,D", Order());
+
+        // キーボード：Ctrl+↑↓
+        OpenSnippetTitled("並びD");
+        Down(CTRL); Tap(UP); Up(CTRL); Sleep(400);
+        Down(CTRL); Tap(UP); Up(CTRL); Sleep(400);
+        Report("Ctrl+↑ で、選んだものが上へ動く", "A,D,B,C", Order());
+        Shot("reorder-keys");
+        Down(CTRL); Tap(DOWN); Up(CTRL); Sleep(400);
+        Report("Ctrl+↓ で、下へ動く（選んだままついていく）", "A,B,D,C", Order());
+        CloseAll();
+
+        // 右クリックの「上へ」「下へ」。一番上では「上へ」を出さない
+        OpenSnippetTitled("並びC");
+        Invoke("その他"); Sleep(400);
+        InvokeMenu("上へ（Ctrl+↑）"); Sleep(500);
+        Report("メニューの「上へ」で動く", "A,B,C,D", Order());
+        CloseAll();
+
+        // ドラッグ：D のつまみをつかんで、A の上へ（D を選んで、4件とも見えるようにしてから）
+        OpenSnippetTitled("並びD"); Sleep(300);
+        System.Windows.Rect a = RowRect("並びA");
+        Point grip = GripOf("並びD");
+        // 行の中で少し動かしてから乗せる（開いたときにたまたま下にあるだけでは、形を変えないため）
+        SetCursorPos(grip.X + 60, grip.Y); Sleep(80); SetCursorPos(grip.X + 30, grip.Y); Sleep(80); SetCursorPos(grip.X, grip.Y); Sleep(500);
+        Shot("reorder-grip");      // マウスを乗せると ⋮⋮ になる
+        Drag(grip, new Point(grip.X, (int)a.Top + 4)); Sleep(300);
+        Shot("reorder-drag");
+        Drop(); Sleep(600);
+        Report("つまみをつかんで、A の上へドラッグすると一番上へ", "D,A,B,C", Order());
+        Report("（ドラッグの後も）パネルは開いたまま", true, PanelVisible());
+
+        // 一覧の外で離すと、元に戻す
+        grip = GripOf("並びA");
+        GetWindowRect(FindWindow(null, "coppe パネル"), out RECT panelRect);
+        Drag(grip, new Point(panelRect.Right + 80, grip.Y)); Sleep(200);
+        Drop(); Sleep(500);
+        Report("一覧の外で離すと、動かさない", "D,A,B,C", Order());
+        Shot("reorder-outside");
+        Console.WriteLine("      外で離した後: 開いている " + PanelVisible() + "、見えている行: " + string.Join(" ", ShownNames()));
+        Report("（外で離した後も）パネルは開いたまま", true, PanelVisible());
+
+        // Esc でやめる
+        grip = GripOf("並びA");
+        System.Windows.Rect c = RowRect("並びC");
+        Drag(grip, new Point(grip.X, (int)c.Bottom - 4)); Sleep(200);
+        Tap(ESC); Sleep(200);
+        Drop(); Sleep(500);
+        Report("ドラッグ中に Esc を押すと、動かさない", "D,A,B,C True", Order() + " " + PanelVisible());
+
+        // 一覧の上の端まで持っていって待つと、スクロールして、見えていなかった一番上へ運べる
+        AutomationElement list = AutomationElement.FromHandle(FindWindow(null, "coppe パネル")).FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.List));
+        System.Windows.Rect listRect = list.Current.BoundingRectangle;
+        Console.WriteLine("      端へ運ぶ前に見えている行: " + string.Join(" ", ShownNames()));
+        grip = GripOf("並びC");
+        Drag(grip, new Point(grip.X, (int)listRect.Top + 6));
+        Sleep(3000);
+        Shot("reorder-autoscroll");
+        Drop(); Sleep(600);
+        int at = Stored().Where(x => x.IsSnippet).ToList().FindIndex(x => x.Title == "並びC");
+        Report("一覧の上の端で待つと、スクロールして一番上へ運べる", 0, at);
+        Report("（端へ運んだ後の）並び", "C,D,A,B", Order());
+
+        // 後の試験が一番上の登録を使うので、C を一番下へ戻しておく（Ctrl+↓ を続けて押すと、一番下で止まる）
+        CloseAll();
+        OpenSnippetTitled("並びC");
+        int count = Stored().Count(x => x.IsSnippet);
+        for (int i = 0; i < count + 2; i++) { Down(CTRL); Tap(DOWN); Up(CTRL); Sleep(150); }
+        Sleep(300);
+        Report("Ctrl+↓ を続けると一番下で止まる", count - 1, Stored().Where(x => x.IsSnippet).ToList().FindIndex(x => x.Title == "並びC"));
+
+        // 検索中は並べ替えない（Ctrl+↓ はふつうの ↓ と同じ）
+        Type("並び"); Sleep(500);
+        Down(CTRL); Tap(DOWN); Up(CTRL); Sleep(400);
+        Report("検索中は、Ctrl+↓ でも並べ替えない", "D,A,B,C", Order());
+        Report("検索中は、つまみが出ない", false, PanelHasName("並べ替え"));
+        CloseAll();
+
+        // つまみを押したまま Alt+V で閉じても、次に開いたときの Esc は1回で効く（並べ替えの途中のまま残さない）
+        Focus();
+        OpenTap();
+        Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(500);
+        AutomationElement anyGrip = AutomationElement.FromHandle(FindWindow(null, "coppe パネル")).FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.NameProperty, "並べ替え")).Cast<AutomationElement>().First(g => !g.Current.IsOffscreen);
+        System.Windows.Rect gr = anyGrip.Current.BoundingRectangle;
+        SetCursorPos((int)(gr.Left + gr.Width / 2), (int)(gr.Top + gr.Height / 2)); Sleep(150);
+        mouse_event(2, 0, 0, 0, UIntPtr.Zero); Sleep(200);
+        Down(ALT); Tap('V'); Up(ALT); Sleep(700);
+        mouse_event(4, 0, 0, 0, UIntPtr.Zero); Sleep(300);
+        Report("（つまみを押したまま Alt+V を押すと）パネルは閉じる", false, PanelVisible());
+        Focus();
+        OpenTap(); Sleep(400);
+        Tap(ESC); Sleep(500);
+        Report("つまみを押したまま閉じても、次に開いて Esc 1回で閉じる", false, PanelVisible());
+        CloseAll();
+    }
+
+    private static bool PanelHasName(string name)
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        return panel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name)) != null;
+    }
+
     // ======== 変わったコピー ========
 
     private static void Odd()
@@ -2377,6 +2518,7 @@ internal static partial class Program
         Try("新しく登録と上書き保存", SnippetNewAndOverwrite);
         Try("検索の × と「すべて」で見る", SearchClearAndAll);
         Try("画像として保存", SaveImageFile);
+        Try("登録したものの並べ替え", SnippetReorder);
 
         Try("大きく表示", () =>
         {

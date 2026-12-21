@@ -40,7 +40,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto" MinWidth="98"/>
                 </Grid.ColumnDefinitions>
-                <Button Style="{StaticResource TypeCell}" VerticalAlignment="Top" Margin="0,-2,0,0" Click="OnPinHere"/>
+                <Button Style="{StaticResource TypeCell}" VerticalAlignment="Top" Margin="0,-2,0,0" Click="OnPinHere" PreviewMouseLeftButtonDown="OnGripPress"/>
                 <StackPanel Grid.Column="1">
                     <TextBlock x:Name="Name" ui:Highlight.Text="{Binding Clip.Title}" ui:Highlight.Terms="{Binding Terms}" FontWeight="Bold"
                                TextTrimming="CharacterEllipsis" Margin="0,0,0,3"/>
@@ -264,6 +264,7 @@
 
             <ListBox x:Name="Items" Grid.Row="3" BorderThickness="0" Padding="0" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" Focusable="False"
                      HorizontalContentAlignment="Stretch" SelectionMode="Single" PreviewMouseMove="OnItemsMouseMove"
+                     PreviewMouseLeftButtonUp="OnItemsMouseUp" LostMouseCapture="OnItemsLostCapture"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                      VirtualizingPanel.ScrollUnit="Pixel" PreviewMouseWheel="OnWheel" ScrollViewer.ScrollChanged="OnScrolled">
@@ -322,7 +323,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <!-- 種類のアイコン。画像はサムネイル。押すとピン留め -->
-                            <Button Style="{StaticResource TypeCell}" Tag="thumb" Margin="0,5,12,5" Click="OnPinHere"/>
+                            <Button Style="{StaticResource TypeCell}" Tag="thumb" Margin="0,5,12,5" Click="OnPinHere" PreviewMouseLeftButtonDown="OnGripPress"/>
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,7">
                                 <TextBlock ui:Highlight.Text="{Binding Primary}" ui:Highlight.Terms="{Binding Terms}" TextTrimming="CharacterEllipsis"/>
                                 <TextBlock x:Name="Second" ui:Highlight.Text="{Binding Secondary}" ui:Highlight.Terms="{Binding Terms}" FontSize="12" Margin="0,3,0,0"
@@ -386,6 +387,9 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+            <!-- 登録したものを並べ替えるときの、置く場所の線 -->
+            <Border x:Name="DropLine" Grid.Row="3" Height="2" VerticalAlignment="Top" CornerRadius="1" Background="{DynamicResource Brand}"
+                    IsHitTestVisible="False" Visibility="Collapsed"/>
 
             <!-- 消した直後だけ、一覧の下に重ねて出す。一覧は動かさない -->
             <Grid x:Name="UndoBar" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10" Panel.ZIndex="5" Visibility="Collapsed">

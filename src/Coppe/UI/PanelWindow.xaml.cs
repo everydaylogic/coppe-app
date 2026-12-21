@@ -487,6 +487,7 @@ namespace Coppe.UI
             if (_menu != null) _menu.IsOpen = false;
             _ask.Hide();
             ForgetUndo();
+            StopReorder(false);     // つまみを押したまま閉じても、次に開いたときに残さない
             Hide();
             ThumbCache.Clear();
             if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
@@ -536,6 +537,7 @@ namespace Coppe.UI
             }
             if (pins > 0 && pins < _rows.Count && !_easy) _rows[pins].Boundary = "ピン留め " + pins + "件";
             Items.ItemsSource = _rows;
+            UpdateReorder();
             _homeLater = false;
 
             if (_rows.Count == 0)
@@ -771,6 +773,7 @@ namespace Coppe.UI
 
         private void UpdateHints()
         {
+            UpdateReorder();
             // 短く押して開くだけの人には、キーの案内は要らない。長く押したか、キーを使ったときだけ出す。
             // 「離すと貼り付け」も、離すと本当に貼り付くようになってから出る。
             if (_easy)
@@ -1008,8 +1011,8 @@ namespace Coppe.UI
             SearchNow();
             switch (e.Key)
             {
-                case Key.Down: Move(1); break;
-                case Key.Up: Move(-1); break;
+                case Key.Down: if (ctrl && CanReorder) MoveSelectedSnippet(1); else Move(1); break;
+                case Key.Up: if (ctrl && CanReorder) MoveSelectedSnippet(-1); else Move(-1); break;
                 case Key.PageDown: Move(6); break;
                 case Key.PageUp: Move(-6); break;
                 case Key.Enter:
@@ -1018,7 +1021,8 @@ namespace Coppe.UI
                     break;
                 case Key.Tab: CycleTab((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); break;
                 case Key.Escape:
-                    if (SearchBox.Text.Length > 0) SearchBox.Text = "";
+                    if (_gripRow != null) StopReorder(false);
+                    else if (SearchBox.Text.Length > 0) SearchBox.Text = "";
                     else CloseAndReturn();
                     break;
                 default: if (_easy) return; OnPanelKey(e, ctrl); return;
@@ -1132,6 +1136,8 @@ namespace Coppe.UI
 
         private void OnItemsMouseMove(object sender, MouseEventArgs e)
         {
+            // 並べ替えている間は、一覧に動きを渡さない（選び直したりしないように）
+            if (ReorderMove(e)) { e.Handled = true; return; }
             if (Items.Tag != null) return;
             Point now = e.GetPosition(this);
             if (_mouseAtOpen == null) _mouseAtOpen = now;
@@ -1380,6 +1386,13 @@ namespace Coppe.UI
             menu.Items.Add(new Separator());
             if (!clip.IsSnippet) Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => PinByMouse(clip));
             if (!clip.IsSnippet && CanRegister(clip)) Add("登録する", () => Register(clip));
+            // 登録したものの並べ替え。端では、動かせない向きを出さない
+            if (clip.IsSnippet && CanReorder)
+            {
+                int at = _rows.FindIndex(r => r.Clip == clip);
+                if (at > 0) Add("上へ（Ctrl+↑）", () => MoveSelectedSnippet(-1));
+                if (at >= 0 && at < _rows.Count - 1) Add("下へ（Ctrl+↓）", () => MoveSelectedSnippet(1));
+            }
             Add(_large ? "元の大きさに戻す" : "大きく表示", () => { ToggleLarge(); UpdateHints(); });
             menu.Items.Add(new Separator());
             Add("削除", () => DeleteAsked(clip));
