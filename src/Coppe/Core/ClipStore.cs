@@ -192,6 +192,26 @@ namespace Coppe.Core
             return copy;
         }
 
+        /// <summary>直した画像から、登録したもの用の1件を作る。画像は書き込むが、保存は SaveSnippet で行う。</summary>
+        public Clip NewImageSnippet(string hash, int width, int height, byte[] encryptedPng, byte[] encryptedThumb)
+        {
+            var clip = new Clip { Kind = ClipKind.Image, Text = "", Hash = hash, Width = width, Height = height, IsSnippet = true };
+            File.WriteAllBytes(ImagePath(clip.Id), encryptedPng);
+            File.WriteAllBytes(ThumbPath(clip.Id), encryptedThumb);
+            return clip;
+        }
+
+        /// <summary>登録した画像を、直した画像に置き換える。読み取った文字は、新しい画像から読み直す。保存は SaveSnippet で行う。</summary>
+        public void ReplaceImage(Clip snippet, string hash, int width, int height, byte[] encryptedPng, byte[] encryptedThumb)
+        {
+            File.WriteAllBytes(ImagePath(snippet.Id), encryptedPng);
+            File.WriteAllBytes(ThumbPath(snippet.Id), encryptedThumb);
+            snippet.Hash = hash;
+            snippet.Width = width;
+            snippet.Height = height;
+            snippet.Text = "";
+        }
+
         /// <summary>ToSnippet で作ったものを保存せずにやめる。</summary>
         public void DiscardSnippet(Clip snippet)
         {
