@@ -741,6 +741,8 @@ internal static class Tests
         s.Position = PanelPosition.Center;
         s.Theme = ThemeChoice.Dark;
         s.BigText = true;
+        Equal("", s.ImageFolder);       // はじめは空（ピクチャから選ぶ）
+        s.ImageFolder = @"C:\Users\me\Pictures\資料 = 画像";
         s.ExcludedApps = Settings.ParseApps(new[] { " foo.exe ", "", "FOO", "メモ帳" });
         s.Save(path);
         s.Save(path);
@@ -751,6 +753,7 @@ internal static class Tests
         Equal("foo,メモ帳", string.Join(",", s.ExcludedApps));
         Equal(ThemeChoice.Dark, s.Theme);
         True(s.BigText, "大きいが残る");
+        Equal(@"C:\Users\me\Pictures\資料 = 画像", s.ImageFolder);     // = が入っていても読める
         // お試しの版（v0.20.0 の途中）で残った IconLook= は、読み飛ばす
         File.WriteAllText(path, "Modifiers=0\nKey=あ\nRetentionDays=-3\nPosition=9\nTheme=7\nBigText=はい\nIconLook=3\nゴミ");
         s = Settings.Load(path);
