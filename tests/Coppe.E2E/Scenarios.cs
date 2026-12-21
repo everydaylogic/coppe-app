@@ -199,6 +199,11 @@ internal static partial class Program
         Focus();
         Pick(IndexOf(jpg)); Sleep(1200);
         Report("JPEG は、向きを直したふつうの画像で入る", "1200x1600 False", Ui(() => (Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height : "なし") + " " + Clipboard.ContainsData("PNG")));
+        CopyFiles(png);
+        Focus();
+        Pick(0); Sleep(900);
+        Report("画像ファイルをコピーした直後に、そのまま貼っても、画像としても入る", "400x300 1",
+            Ui(() => (Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height : "なし") + " " + Clipboard.GetFileDropList().Count));
         Copy("壊れたの後");
         Focus();
         Pick(IndexOf(broken)); Sleep(900);
@@ -836,6 +841,18 @@ internal static partial class Program
                     foreach (int k in held) Up(k);
                     WaitPanel(true); Sleep(600); Type("キー1"); Sleep(200); Tap(ENTER);
                 });
+                if ((mods & 4) != 0)
+                {
+                    Check("Shift を含む呼び出しキーでも、押したまま Enter でふつうに貼る " + name, "キー2", () =>
+                    {
+                        foreach (int k in held) Down(k);
+                        Tap(key); WaitPanel(true); Sleep(600); Tap(key); Sleep(150); Tap(ENTER); Sleep(300);
+                        foreach (int k in held) Up(k);
+                        Sleep(300);
+                    });
+                    Report("（貼った後）パネルは閉じている " + name, false, PanelVisible());
+                    CloseAll();
+                }
                 Report("修飾キーが押されたままにならない " + name, "", StuckKeys());
             });
 
@@ -2147,6 +2164,30 @@ internal static partial class Program
                 Type("後");
             });
 
+            // 直してから今回だけ貼るときも、差し込みを置き換える
+            Check("登録したものを直して貼っても、差し込みを置き換え、カーソルも戻す", "日付は" + slash + "です続き。", () =>
+            {
+                OpenSnippet(made);
+                Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+                SetField("内容", "日付は{今日:年/月/日}です{カーソル}。"); Sleep(200);
+                Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(900);
+                Type("続き");
+            });
+            Report("（直して貼っても）登録したものは元のまま", made, Stored().FirstOrDefault(c => c.IsSnippet && c.Text == made)?.Text ?? "なし");
+
+            // 前の仕上がりと同じ文を、自分でコピーし直したら、{コピー中} に使う
+            const string wrap = "[{コピー中}]";
+            OpenTap();
+            Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+            Invoke("追加"); Sleep(500);
+            SetField("内容", wrap);
+            Down(CTRL); Tap('S'); Up(CTRL); Sleep(600);
+            CloseAll();
+            Copy("ABC");
+            Check("{コピー中} にコピーしたものが入る", "[ABC]", () => { OpenSnippet(wrap); Tap(ENTER); Sleep(900); });
+            Copy("[ABC]");
+            Check("前の仕上がりと同じ文でも、自分でコピーし直したら {コピー中} に入る", "[[ABC]]", () => { OpenSnippet(wrap); Tap(ENTER); Sleep(900); });
+
             // 全角で打ったものと、穴埋めといっしょに使うもの
             string week = "日月火水木金土"[(int)d.DayOfWeek].ToString();
             foreach (string body in new[] { "｛今日：月日（曜）｝に伺います", "{{宛名}}さま{カーソル}　{今日:和暦}" })
@@ -2399,6 +2440,11 @@ internal static partial class Program
             CloseAll();
             Open(); Tap(TAB); Sleep(400); Invoke("＋ 登録する"); Sleep(700); Type("空のまま"); Invoke("登録する"); Sleep(300);
             Report("内容が空なら登録しない", "True True", Find("登録する", ControlType.Button) != null && PanelVisible() ? "True " + (Saved("空のまま") == null) : "閉じた");
+            SetField("内容", new string('長', 100001)); Sleep(300);
+            Invoke("登録する"); Sleep(500);
+            Report("10万文字を超えると登録しない（登録すると直すことも消すこともできなくなるため）", "True True",
+                (Find("登録する", ControlType.Button) != null && PanelVisible()) + " " + (Saved("空のまま") == null));
+            SetField("内容", ""); Sleep(200);
             Tap(ESC); Sleep(400); Shot("easy-discard");
             Report("打った後にEscを押すと、確かめる", true, PanelTexts().Contains("変更を保存せずに戻りますか？"));
             Tap(ENTER); Sleep(400);
@@ -3489,6 +3535,20 @@ internal static partial class Program
             Report("履歴だけが消えて、その場に知らせが出る", history + "件を消しました 0 " + kept,
                 done + " " + Stored().Count(c => !c.IsSnippet && !c.Pinned) + " " + Stored().Count(c => c.IsSnippet || c.Pinned));
             Press(settings, "戻る"); Sleep(500); CloseAll();
+        });
+        Try("直している間に履歴を消す", () =>
+        {
+            Copy("直す間に消える");
+            Focus();
+            OpenTap(); Sleep(300);
+            Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+            IntPtr settings = SettingsFromTray();
+            Press(settings, "履歴をすべて消す"); Press(settings, "すべて消す"); Sleep(500);
+            PostMessage(settings, 0x0010, IntPtr.Zero, IntPtr.Zero); Sleep(500);       // 常駐アイコンから開いた設定を閉じる
+            Invoke("戻る"); Sleep(600);
+            Shot("clear-while-editing");
+            Report("直している画面から戻ると、消した履歴は一覧に出ない", false, PanelTexts().Contains("直す間に消える"));
+            CloseAll();
         });
         try { File.Delete(file); } catch (IOException) { }
         string log = Path.Combine(oldData, "error.log");

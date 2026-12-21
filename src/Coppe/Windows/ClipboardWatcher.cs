@@ -49,6 +49,9 @@ namespace Coppe.Windows
         }
 
         /// <summary>今クリップボードにあるのが、この1件そのものか。</summary>
+        /// <summary>自分でコピーして、今クリップボードにあるもの。coppe が貼るために入れたものや、まだ読んでいなければ null。</summary>
+        public Clip Current => _currentClip;
+
         public bool IsCurrent(Clip clip)
         {
             return clip == _currentClip && _currentSequence == Native.GetClipboardSequenceNumber();
