@@ -67,6 +67,26 @@ namespace Coppe.Core
         public static int Read(Stream stream, string password, Action<Item> found)
         {
             var reader = new BinaryReader(stream, Encoding.UTF8);
+            return ReadRecords(reader, stream, ReadHead(reader, password), found);
+        }
+
+        /// <summary>
+        /// 取り込む前の確かめと、取り込みを1回で行う。まず何もせずに最後まで読んで確かめ、壊れていなければ、もう一度読んで1件ずつ渡す。
+        /// 鍵を作る計算（わざと時間がかかる）は1回だけで済む。stream は先頭に戻せるもの（ファイル）。
+        /// </summary>
+        public static int ReadChecked(Stream stream, string password, Action<Item> found)
+        {
+            var reader = new BinaryReader(stream, Encoding.UTF8);
+            RecordCrypto crypto = ReadHead(reader, password);
+            long start = stream.Position;
+            ReadRecords(reader, stream, crypto, item => { });
+            stream.Position = start;
+            return ReadRecords(reader, stream, crypto, found);
+        }
+
+        /// <summary>はじめの印と、鍵を作るための値を読み、鍵を作る。</summary>
+        private static RecordCrypto ReadHead(BinaryReader reader, string password)
+        {
             byte[] magic = reader.ReadBytes(Magic.Length);
             if (!Same(magic, Magic)) throw new InvalidDataException("coppe から書き出したファイルではありません。");
             byte[] head = reader.ReadBytes(20);
@@ -75,8 +95,11 @@ namespace Coppe.Core
             if (iterations < 1 || iterations > MaxIterations) throw Broken();
             var salt = new byte[16];
             Buffer.BlockCopy(head, 4, salt, 0, 16);
-            var crypto = new RecordCrypto(MakeKey(password, salt, iterations));
+            return new RecordCrypto(MakeKey(password, salt, iterations));
+        }
 
+        private static int ReadRecords(BinaryReader reader, Stream stream, RecordCrypto crypto, Action<Item> found)
+        {
             for (int count = 0; ; count++)
             {
                 byte[] size = reader.ReadBytes(4);

@@ -105,10 +105,10 @@ namespace Coppe.Windows
             {
                 var info = new FileInfo(path);
                 if (info.Length > Clip.MaxImageFileBytes) return found;
-                BitmapSource image = ImageTools.FromFile(path, 0, out _, out _);
-                byte[] head = new byte[8];
-                using (var fs = info.OpenRead()) fs.Read(head, 0, 8);
-                if (ImageTools.IsPngHead(head)) add(Native.RegisterClipboardFormat("PNG"), Copy(File.ReadAllBytes(path)));
+                // ファイルは1回だけ読み、絵にするのと PNG のまま渡すのに使い回す（大きな写真で、同じファイルを何度も読まない）
+                byte[] data = File.ReadAllBytes(path);
+                BitmapSource image = ImageTools.FromBytes(data, 0, out _, out _);
+                if (ImageTools.IsPngHead(data)) add(Native.RegisterClipboardFormat("PNG"), Copy(data));
                 add(CF_DIB, Dib(image));
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is NotSupportedException
