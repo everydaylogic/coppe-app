@@ -412,6 +412,44 @@ internal static class Tests
         }
     }
 
+    public static void 消したものはファイルの中にも残らない(string dir)
+    {
+        string other = Path.Combine(dir, "比べる");
+        Directory.CreateDirectory(other);
+        using (var s = new ClipStore(dir, Key))
+        {
+            s.AddText(ClipKind.Text, "残す1", T0);
+            Clip secret = s.AddText(ClipKind.Text, "うっかりコピーしたパスワード", T0.AddMinutes(1));
+            s.AddText(ClipKind.Text, "残す2", T0.AddMinutes(2));
+            s.Delete(secret);
+        }
+        using (var s = new ClipStore(other, Key))
+        {
+            s.AddText(ClipKind.Text, "残す1", T0);
+            s.AddText(ClipKind.Text, "残す2", T0.AddMinutes(2));
+        }
+        // 暗号化されていて中身は読めないので、大きさで比べる。消した記録が残っていれば、その分だけ大きい
+        Equal(new FileInfo(Path.Combine(other, "history.dat")).Length, new FileInfo(Path.Combine(dir, "history.dat")).Length);
+        using (var s = new ClipStore(dir, Key))
+            Equal("残す2,残す1", Texts(s, ClipFilter.All));
+    }
+
+    public static void 履歴をすべて消すと古い記録も書き直して消す(string dir)
+    {
+        string path = Path.Combine(dir, "history.dat");
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip c = s.AddText(ClipKind.Text, "ピン留めする", T0);
+            s.SetPinned(c, true);
+            s.SetPinned(c, false);
+            s.SetPinned(c, true);       // 同じものの記録が何度も足される（起動し直すまで残る）
+            long before = new FileInfo(path).Length;
+            Equal(0, s.ClearHistory());     // 消すものはない
+            True(new FileInfo(path).Length < before, "古い記録がなくなり、小さくなる");
+            Equal("ピン留めする", Texts(s, ClipFilter.All));
+        }
+    }
+
     public static void 画像は上限を超えると古い順に消える(string dir)
     {
         using (var s = new ClipStore(dir, Key))

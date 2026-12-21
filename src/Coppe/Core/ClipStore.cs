@@ -347,11 +347,19 @@ namespace Coppe.Core
             return clip;
         }
 
+        /// <summary>
+        /// 消す。うっかりコピーしたパスワードなどを消したとき、ファイルの中にも残らないよう、消した印を足すのではなく書き直す。
+        /// 書き直せなければ（ほかのソフトがつかんでいたなど）、消した印を足しておき、次に整理するときに消える。
+        /// </summary>
         public void Delete(Clip clip)
         {
             if (!_clips.Remove(clip) && !_snippets.Remove(clip)) return;
-            _staleRecords += 2;
-            Append(OpDelete, clip);
+            try { Compact(); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                _staleRecords += 2;
+                Append(OpDelete, clip);
+            }
             DeleteImageFiles(clip);
         }
 
@@ -367,6 +375,8 @@ namespace Coppe.Core
         public int ClearHistory()
         {
             int count = RemoveAll(c => !c.Pinned);
+            // 消すものがなくても、前に直した文などの古い記録がファイルに残っていれば、書き直して消す
+            if (count == 0 && _staleRecords > 0) Compact();
             // 壊れたときに取っておいた控えにも、消したい内容が入っている
             foreach (string backup in Directory.GetFiles(_dir, "history.dat.broken-*")) TryDelete(backup);
             return count;

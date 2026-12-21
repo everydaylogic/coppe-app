@@ -717,6 +717,8 @@ namespace Coppe.UI
         /// <summary>開いている間に新しいコピーが入った。</summary>
         private void OnAdded()
         {
+            // 自分でコピーし直したものは、前に登録したものの仕上がりと同じ文でも、{コピー中} に使う
+            if (_watcher.Current != null) _filled.Remove(_watcher.Current);
             if (_mode == Mode.Hold && !_usedKey) Reload(_filter);
             else if (_mode == Mode.Hold || _mode == Mode.Open) Reload(_filter, Selected);
         }
@@ -897,7 +899,8 @@ namespace Coppe.UI
                 case Key2.C: PasteAndStay(); break;
                 case Key2.S: ReadScreen(); break;
                 case Key2.Enter:
-                    if (KeySender.IsDown(Native.VK_SHIFT))
+                    // 呼び出すキーに Shift が入っているなら、その Shift は「貼って改行」ではない
+                    if (KeySender.IsDown(Native.VK_SHIFT) && (_settings.Modifiers & Settings.ModShift) == 0)
                     {
                         KeySender.SendNeutralKey();     // Alt+Shift で入力言語が切り替わらないように
                         PasteNewLine();
@@ -1429,7 +1432,8 @@ namespace Coppe.UI
             try
             {
                 await _pasting;     // C で貼っている途中なら、終わってから
-                alreadyThere = !plain && _watcher.IsCurrent(clip);
+                // 画像ファイルは、エクスプローラーがコピーしたままだとファイルしか入っていない。画像としても入れるため、置き直す
+                alreadyThere = !plain && _watcher.IsCurrent(clip) && !clip.IsImageFile;
                 // 他のアプリが使っていれば、固まらずに少し待つ
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
 
@@ -1779,6 +1783,18 @@ namespace Coppe.UI
                 FinishImageEdit(true);
                 return;
             }
+            if (_editingSnippet && _both && Inserts.Has(text))
+            {
+                // 登録したものを直して今回だけ貼るときも、差し込みを置き換える（直した文は、登録したものではなくなるため）
+                if (TooLong(text)) return;
+                string filled = Inserts.Fill(text, DateTime.Now, CopiedNow(), out int cursorBack);
+                if (string.IsNullOrWhiteSpace(filled)) { FocusField(BodyBox); return; }
+                Clip made = _store.AddText(ClipText.IsUrl(filled) ? ClipKind.Url : ClipKind.Text, filled, DateTime.UtcNow);
+                _filled.Add(made);
+                _editing = null;
+                Paste(made, cursorBack: cursorBack);
+                return;
+            }
             if (!_editingSnippet || _both)
             {
                 Clip edited = KeepEdited(text);
@@ -1802,6 +1818,7 @@ namespace Coppe.UI
             string text = BodyBox.Text;
             bool image = _editing.Kind == ClipKind.Image;
             if (!image && string.IsNullOrWhiteSpace(text)) { FocusField(BodyBox); return; }
+            if (!image && TooLong(text)) return;
             if (!named && NameTaken(_editing)) { StartNaming(false); return; }
             if (image && ImageChanged)
             {
@@ -1918,6 +1935,17 @@ namespace Coppe.UI
         /// </summary>
         private bool NameTaken(Clip except) => NameTaken(TitleBox.Text, FolderBox.Text, except);
 
+        /// <summary>
+        /// 登録するには長すぎるか。長すぎるものは「編集」を出さないので、登録すると直すことも消すこともできなくなる（かんたんモード）。
+        /// 長すぎれば知らせて true。
+        /// </summary>
+        private bool TooLong(string text)
+        {
+            if (text.Length <= MaxEditLength) return false;
+            _notify("登録できませんでした", "長すぎます。" + (MaxEditLength / 10000) + "万文字までにしてください。");
+            return true;
+        }
+
         private bool NameTaken(string title, string folder, Clip except)
         {
             title = (title ?? "").Trim();
@@ -2005,6 +2033,7 @@ namespace Coppe.UI
             bool image = source.Kind == ClipKind.Image;
             string text = BodyBox.Text;
             if (!image && string.IsNullOrWhiteSpace(text)) { FocusField(BodyBox); return; }
+            if (!image && TooLong(text)) return;
             Clip made;
             if (!image) made = new Clip { Kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, Text = text };
             else if (ImageChanged)
@@ -2252,6 +2281,9 @@ namespace Coppe.UI
             EditView.Visibility = FillView.Visibility = Visibility.Collapsed;
             _mode = Mode.Open;
             _viewTick = Environment.TickCount;
+            // 直している間に、設定から履歴を消したなど、一覧が変わっているかもしれない。作り直す
+            Clip keep = Selected;
+            Reload(_filter, keep != null && (_store.Clips.Contains(keep) || _store.Snippets.Contains(keep)) ? keep : null);
             UpdateHints();
             FocusField(ListFocus);
         }

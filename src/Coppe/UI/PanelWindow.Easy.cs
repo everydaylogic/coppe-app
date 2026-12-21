@@ -113,6 +113,7 @@ namespace Coppe.UI
             {
                 string text = EasyBodyBox.Text;
                 if (string.IsNullOrWhiteSpace(text)) { FocusField(EasyBodyBox); return; }
+                if (TooLong(text)) { FocusField(EasyBodyBox); return; }
                 clip.Text = text;
                 clip.Kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text;
             }

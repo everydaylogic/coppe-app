@@ -92,6 +92,9 @@ namespace Coppe.Windows
         public void Dispose()
         {
             Kill();
+            // 止めるのを頼んだだけでは、まだ終わっていないことがある。終わってファイルを手放すまで待つ（部品の入れ替えで使う）
+            try { _process.WaitForExit(5000); }
+            catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception) { }
             _process.Dispose();
         }
 

@@ -135,8 +135,9 @@ namespace Coppe.UI
                         written = Backup.Write(fs, password, Items(clips, () => missing++));
                         fs.Flush(true);
                     }
-                    if (File.Exists(path)) File.Delete(path);
-                    File.Move(temp, path);
+                    // 先に消してから名前を変えると、名前を変えられなかったとき（同期ソフトがつかんでいたなど）に両方なくなる。入れ替えは一度に
+                    if (File.Exists(path)) File.Replace(temp, path, null);
+                    else File.Move(temp, path);
                     return written;
                 }
                 catch
