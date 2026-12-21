@@ -61,6 +61,8 @@ namespace Coppe.UI
             EasyEditOk.Content = fresh ? "登録する" : "保存する";
             EasyDelete.Visibility = fresh ? Visibility.Collapsed : Visibility.Visible;
             SetText(EasyNameBox, clip.Title);
+            _easyNamed = false;
+            EasyNameNote.Visibility = Visibility.Collapsed;
             SetText(EasyBodyBox, image ? "" : clip.Text);
             _startTitle = EasyNameBox.Text;
             _startBody = EasyBodyBox.Text;
@@ -101,6 +103,9 @@ namespace Coppe.UI
         }
         private void OnEasyEditOk(object sender, RoutedEventArgs e) => SaveEasy();
 
+        /// <summary>同じ名前があったので、名前を確かめてもらった後。</summary>
+        private bool _easyNamed;
+
         private void SaveEasy()
         {
             Clip clip = _editing;
@@ -110,6 +115,16 @@ namespace Coppe.UI
                 if (string.IsNullOrWhiteSpace(text)) { FocusField(EasyBodyBox); return; }
                 clip.Text = text;
                 clip.Kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text;
+            }
+            // 同じ名前がもうあれば、「〜 2」を入れて、もう一度押してもらう（ふつうの画面と同じ決まり）
+            if (!_easyNamed && NameTaken(EasyNameBox.Text, clip.Folder, clip))
+            {
+                _easyNamed = true;
+                EasyNameBox.Text = FreeName(EasyNameBox.Text, clip.Folder, false, clip);
+                EasyNameNote.Visibility = Visibility.Visible;
+                FocusField(EasyNameBox);
+                EasyNameBox.SelectAll();
+                return;
             }
             clip.Title = EasyNameBox.Text.Trim();
             _store.SaveSnippet(clip);

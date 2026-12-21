@@ -403,6 +403,31 @@ namespace Coppe.Windows
             catch (Exception e) when (e is NotSupportedException || e is InvalidOperationException || e is ArgumentException) { return 0; }
         }
 
+        /// <summary>
+        /// 右回りに degrees 度回してから、width × height にする。
+        /// できあがりは、メモリの中だけの画像（Bgra32）にする。元の読み込み方や形式に関係なく、ほかの所で PNG にできるように。
+        /// </summary>
+        public static BitmapSource TurnAndResize(BitmapSource bitmap, int degrees, int width, int height)
+        {
+            BitmapSource result = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+            if (degrees % 360 != 0)
+            {
+                result = new TransformedBitmap(result, new RotateTransform(degrees));
+                result.Freeze();
+            }
+            if (width != result.PixelWidth || height != result.PixelHeight)
+            {
+                result = new TransformedBitmap(result, new ScaleTransform((double)width / result.PixelWidth, (double)height / result.PixelHeight));
+                result.Freeze();
+            }
+            int stride = result.PixelWidth * 4;
+            var pixels = new byte[(long)stride * result.PixelHeight];
+            result.CopyPixels(pixels, stride, 0);
+            BitmapSource plain = BitmapSource.Create(result.PixelWidth, result.PixelHeight, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+            plain.Freeze();
+            return plain;
+        }
+
         public static BitmapSource Shrink(BitmapSource bitmap, int maxWidth, int maxHeight)
         {
             double scale = Math.Min(1.0, Math.Min((double)maxWidth / bitmap.PixelWidth, (double)maxHeight / bitmap.PixelHeight));

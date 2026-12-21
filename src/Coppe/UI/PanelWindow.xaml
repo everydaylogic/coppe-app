@@ -495,6 +495,39 @@
                      TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="内容"/>
             <Image x:Name="BodyImage" Grid.Row="2" Margin="18,0" Stretch="Uniform" StretchDirection="DownOnly" Visibility="Collapsed"/>
             <StackPanel Grid.Row="3" Margin="18,6,18,18">
+                <!-- 画像を直す：回す、大きさ。元の画像は変えず、直したものを新しく入れる -->
+                <StackPanel x:Name="ImageFields" Visibility="Collapsed" Margin="0,4,0,6">
+                    <DockPanel LastChildFill="False">
+                        <Button x:Name="TurnLeft" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Click="OnTurnLeft" AutomationProperties.Name="左に回す"
+                                ToolTip="Ctrl+← でも回せます">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⟲" FontWeight="Bold" Foreground="{DynamicResource Sub}" Margin="0,0,6,0"/>
+                                <TextBlock Text="左に回す"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TurnRight" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Margin="8,0,0,0" Click="OnTurnRight" AutomationProperties.Name="右に回す"
+                                ToolTip="Ctrl+→ でも回せます">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⟳" FontWeight="Bold" Foreground="{DynamicResource Sub}" Margin="0,0,6,0"/>
+                                <TextBlock Text="右に回す"/>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="ImageOriginal" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,10,0,0">
+                        <TextBlock Text="大きさ" Width="44" FontSize="13" Foreground="{DynamicResource Ink2}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ScaleText" DockPanel.Dock="Right" Width="44" TextAlignment="Right" FontSize="13" VerticalAlignment="Center"/>
+                        <Slider x:Name="ScaleSlider" Minimum="5" Maximum="100" Value="100" SmallChange="5" LargeChange="25" TickFrequency="5"
+                                IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnScaleChanged" AutomationProperties.Name="大きさ"/>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="幅" Width="44" FontSize="13" Foreground="{DynamicResource Ink2}" VerticalAlignment="Center"/>
+                        <TextBox x:Name="WidthBox" Style="{StaticResource Field}" FontSize="13" Padding="6,4" Width="74" TextChanged="OnSizeTyped" AutomationProperties.Name="幅"/>
+                        <TextBlock Text="×" FontSize="13" Foreground="{DynamicResource Sub}" Margin="8,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="高さ" FontSize="13" Foreground="{DynamicResource Ink2}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        <TextBox x:Name="HeightBox" Style="{StaticResource Field}" FontSize="13" Padding="6,4" Width="74" TextChanged="OnSizeTyped" AutomationProperties.Name="高さ"/>
+                    </StackPanel>
+                </StackPanel>
                 <DockPanel LastChildFill="False" MinHeight="30">
                     <Button x:Name="BlankButton" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Click="OnInsertBlank" AutomationProperties.Name="入力欄を入れる"
                             ToolTip="貼り付けるときに入力する場所を作ります（宛名や日付など）">
@@ -515,6 +548,7 @@
                 <DockPanel LastChildFill="False" Margin="0,6,0,0">
                     <Button Style="{StaticResource Plain}" Click="OnEditCancel" ToolTip="Escキーでも戻ります">戻る</Button>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="EditNew" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditNew" Visibility="Collapsed"/>
                         <Button x:Name="EditSave" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnEditSave"
                                 ToolTip="貼り付けずに、一覧の一番上に入れます">保存</Button>
                         <Button x:Name="EditOk" Style="{StaticResource Main}" Click="OnEditOk"/>
@@ -544,6 +578,8 @@
                     <TextBox x:Name="EasyNameBox" Style="{StaticResource Field}" FontSize="21" Padding="11,9" AutomationProperties.Name="名前"/>
                     <TextBlock x:Name="EasyNameExample" Style="{StaticResource Example}" FontSize="21" Margin="14,0" Text="例：自宅の住所"/>
                 </Grid>
+                <TextBlock x:Name="EasyNameNote" DockPanel.Dock="Top" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource Ink2}" TextWrapping="Wrap"
+                           Margin="0,8,0,0" Visibility="Collapsed" Text="同じ名前があります。この名前で登録しますか？"/>
                 <DockPanel DockPanel.Dock="Top" Margin="0,14,0,6" MinHeight="40">
                     <Button x:Name="EasyPaste" DockPanel.Dock="Right" Style="{StaticResource Plain}" Height="40" FontSize="17" FontWeight="Bold" Padding="14,0"
                             Background="{DynamicResource Soft}" BorderThickness="0" Click="OnEasyPaste">さっきコピーしたものを入れる</Button>

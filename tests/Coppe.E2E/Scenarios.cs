@@ -237,6 +237,249 @@ internal static partial class Program
         Check("その後も普通に使える", "画像ファイルの後1", () => Pick(1));
     }
 
+    private static AutomationElement TryFind(string name, ControlType type, int wait)
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        var condition = new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name), new PropertyCondition(AutomationElement.ControlTypeProperty, type));
+        for (int waited = 0; ; waited += 100, Thread.Sleep(100))
+        {
+            if (panel.FindFirst(TreeScope.Descendants, condition) is AutomationElement found) return found;
+            if (waited >= wait) return null;
+        }
+    }
+
+    private static string FieldValue(string name) => ((ValuePattern)Find(name, ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).Current.Value;
+    private static void SetField(string name, string value) => ((ValuePattern)Find(name, ControlType.Edit).GetCurrentPattern(ValuePattern.Pattern)).SetValue(value);
+
+    /// <summary>左上に青い印がある画像か。回したときの向きを見る。どの角にあるかを返す。</summary>
+    private static string MarkCorner(Image image)
+    {
+        using (var b = new Bitmap(image))
+        {
+            bool Blue(int x, int y) { Color c = b.GetPixel(x, y); return c.B > 120 && c.R < 120; }
+            int w = b.Width - 3, h = b.Height - 3;
+            return Blue(2, 2) ? "左上" : Blue(w, 2) ? "右上" : Blue(2, h) ? "左下" : Blue(w, h) ? "右下" : "なし";
+        }
+    }
+
+    private static void ImageEdit()
+    {
+        CloseAll();
+        string dir = Path.Combine(_data, "画像を直す");
+        Directory.CreateDirectory(dir);
+        string png = MakePicture(Path.Combine(dir, "直す写真.png"), 400, 300, ImageFormat.Png);
+        Ui(() => { using (var b = new Bitmap(png)) Clipboard.SetImage(b); });
+        Sleep(1200);
+
+        Focus();
+        OpenTap(); Sleep(300);
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(700);
+        Shot("imageedit-open");
+        Report("画像の編集を開くと、回すボタンと大きさが出る", "True True 400 300",
+            (Find("右に回す", ControlType.Button) != null) + " " + (Find("大きさ", ControlType.Slider) != null) + " " + FieldValue("幅") + " " + FieldValue("高さ"));
+        ((RangeValuePattern)Find("大きさ", ControlType.Slider).GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(50); Sleep(300);
+        Report("大きさを 50% にすると、幅と高さが半分", "200 150 True", FieldValue("幅") + " " + FieldValue("高さ") + " " + PanelTexts().Contains("50%"));
+        SetField("幅", "100"); Sleep(300);
+        Report("幅を打つと、高さが縦横の比率どおりに決まる", "75 25%", FieldValue("高さ") + " " + (PanelTexts().Contains("25%") ? "25%" : "?"));
+        SetField("高さ", "６０"); Sleep(300);
+        Report("全角の数字で高さを打っても、幅が決まる", "80", FieldValue("幅"));
+        SetField("幅", "5000"); Sleep(300);
+        Report("元より大きくはしない", "300 100%", FieldValue("高さ") + " " + (PanelTexts().Contains("100%") ? "100%" : "?"));
+        SetField("幅", "200"); Sleep(300);
+        Invoke("右に回す"); Sleep(400);
+        Report("右に回すと、幅と高さが入れ替わる", "150 200", FieldValue("幅") + " " + FieldValue("高さ"));
+        Shot("imageedit-turned");
+        Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(1800);
+        Report("貼ると、直した画像が入る（150×200、印が右上）", "150x200 右上",
+            Ui(() => Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height + " " + MarkCorner(i) : "なし"));
+        List<Clip> clips = Stored();
+        Report("元の画像も、一覧に残る", "True True",
+            clips.Any(c => c.Kind == ClipKind.Image && c.Width == 400 && c.Height == 300) + " " + clips.Any(c => c.Kind == ClipKind.Image && c.Width == 150 && c.Height == 200));
+
+        // 画像ファイルも直せる。保存は、貼らずに一覧の一番上へ
+        CopyFiles(png);
+        Focus();
+        OpenTap(); Sleep(300);
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(700);
+        Down(CTRL); Tap(0x25); Up(CTRL); Sleep(400);     // Ctrl+← で左に回す
+        Report("Ctrl+← で左に回せる", "300 400", FieldValue("幅") + " " + FieldValue("高さ"));
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(1500);
+        clips = Stored();
+        Report("画像ファイルを直して保存すると、画像として一番上に入り、ファイルも残る", "Image 300x400 左下 True",
+            clips[0].Kind + " " + clips[0].Width + "x" + clips[0].Height + " " + Ui(() => Clipboard.GetImage() is Image i ? MarkCorner(i) : "なし") + " " + clips.Any(c => c.IsImageFile && c.Text == png));
+        Report("（保存したら）一覧に戻る", false, TryFind("右に回す", ControlType.Button, 300) != null);
+        CloseAll();
+
+        // 何も直さなければ保存できない。直してから Esc なら確かめる
+        Focus();
+        OpenTap(); Sleep(300);
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(700);
+        Report("何も直していないときは、保存は押せない", false, Find("保存", ControlType.Button).Current.IsEnabled);
+        Invoke("左に回す"); Sleep(300);
+        Tap(ESC); Sleep(500);
+        Report("直してから戻ろうとすると、確かめる", true, TryFind("保存せずに戻る", ControlType.Button, 1500) != null);
+        Shot("imageedit-ask");
+        Invoke("保存せずに戻る"); Sleep(500);
+        Report("（確かめた後）元の画像は変わらない", "300x400", Stored()[0].Width + "x" + Stored()[0].Height);
+        CloseAll();
+    }
+
+    /// <summary>登録したものの一覧で、名前が title の1件を選んだところまで。後から入れたものほど下に並ぶ。</summary>
+    private static void OpenSnippetTitled(string title)
+    {
+        int index = Stored().Where(c => c.IsSnippet).ToList().FindIndex(c => c.Title == title);
+        if (index < 0) throw new Exception("登録が見つからない: " + title);
+        OpenTap();
+        Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+        for (int i = 0; i < index; i++) { Tap(DOWN); Sleep(80); }
+        Sleep(200);
+    }
+
+    private static Clip Snippet(string title) => Stored().FirstOrDefault(c => c.IsSnippet && c.Title == title);
+
+    private static void SnippetNewAndOverwrite()
+    {
+        CloseAll();
+        // ---- 文の登録 ----
+        Focus();
+        OpenTap();
+        Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+        Invoke("追加"); Sleep(500);
+        SetField("名前", "あいさつ");
+        SetField("内容", "定型文A");
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(600);
+        CloseAll();
+
+        OpenSnippetTitled("あいさつ");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+        Shot("snippet-edit-buttons");
+        Report("登録したものの編集には、新しく登録・上書き保存・貼り付けが並ぶ", "True True True",
+            (TryFind("新しく登録", ControlType.Button, 500) != null) + " " + (TryFind("上書き保存", ControlType.Button, 500) != null) + " " + (TryFind("貼り付け", ControlType.Button, 500) != null));
+        Report("何も直していないときは、上書き保存は押せない", false, Find("上書き保存", ControlType.Button).Current.IsEnabled);
+        SetField("内容", "定型文B"); Sleep(200);
+        Down(CTRL); Down(SHIFT); Tap('S'); Up(SHIFT); Up(CTRL); Sleep(500);
+        Shot("snippet-naming");
+        Report("名前とカテゴリが元のままなら、名前を確かめる（〜のコピー）", "あいさつのコピー True", FieldValue("名前") + " " + PanelTexts().Contains("名前を確かめてから登録します"));
+        Tap(ENTER); Sleep(700);
+        Report("Enter で、別の1件として登録し、元は変わらない", "定型文A 定型文B", Snippet("あいさつ")?.Text + " " + Snippet("あいさつのコピー")?.Text);
+        CloseAll();
+
+        OpenSnippetTitled("あいさつ");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+        SetField("内容", "定型文C"); Sleep(200);
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(600);
+        Report("上書き保存すると、登録が書き換わり、数は増えない", "定型文C 2", Snippet("あいさつ")?.Text + " " + Stored().Count(c => c.IsSnippet && c.Title.StartsWith("あいさつ")));
+        CloseAll();
+
+        OpenSnippetTitled("あいさつ");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+        SetField("名前", "あいさつ（夜）"); Sleep(200);
+        Invoke("新しく登録"); Sleep(700);
+        Report("名前を変えてあれば、確かめずにすぐ登録する", "定型文C あいさつ True",
+            Snippet("あいさつ（夜）")?.Text + " " + (Snippet("あいさつ") != null ? "あいさつ" : "なし") + " " + (TryFind("上書き保存", ControlType.Button, 300) == null));
+        CloseAll();
+
+        OpenSnippetTitled("あいさつ");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+        Invoke("新しく登録"); Sleep(500);
+        Report("「〜のコピー」がもうあれば、番号を付ける", "あいさつのコピー 2", FieldValue("名前"));
+        Tap(ESC); Sleep(400);
+        Report("名前の確かめで Esc なら、直していた画面に戻り、名前も元に戻る", "あいさつ True", FieldValue("名前") + " " + (TryFind("上書き保存", ControlType.Button, 300) != null));
+        Tap(ESC); Sleep(400);
+        Report("（何も直していなければ）もう一度 Esc で一覧に戻る", true, TryFind("上書き保存", ControlType.Button, 300) == null);
+        CloseAll();
+
+        // 名前を変えても、同じカテゴリにその名前がもうあれば確かめる（番号を付ける）
+        OpenSnippetTitled("あいさつ");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+        SetField("名前", "あいさつ（夜）"); Sleep(200);
+        Invoke("新しく登録"); Sleep(500);
+        Report("付けた名前がもうあれば、番号を付けて確かめる", "あいさつ（夜） 2", FieldValue("名前"));
+        Tap(ENTER); Sleep(700);
+        Report("（確かめた名前で）登録される", "定型文C", Snippet("あいさつ（夜） 2")?.Text);
+        CloseAll();
+
+        OpenSnippetTitled("あいさつのコピー");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+        SetField("名前", "あいさつ"); Sleep(200);
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(500);
+        Shot("snippet-naming-save");
+        Report("上書き保存で、ほかと同じ名前にすると確かめる（ボタンは「保存」）", "あいさつ 2 True",
+            FieldValue("名前") + " " + (TryFind("保存", ControlType.Button, 300) != null));
+        Tap(ESC); Sleep(400);
+        Report("Esc で戻ると、打った名前に戻る", "あいさつ", FieldValue("名前"));
+        SetField("名前", "あいさつ（朝）"); Sleep(200);
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(600);
+        Report("重ならない名前なら、そのまま上書き保存", "定型文B False", Snippet("あいさつ（朝）")?.Text + " " + (Snippet("あいさつのコピー") != null));
+        CloseAll();
+
+        Focus();
+        OpenTap();
+        Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+        Invoke("追加"); Sleep(500);
+        SetField("名前", "あいさつ（朝）");
+        SetField("内容", "おはようございます");
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(500);
+        Report("初めて登録するときも、名前がもうあれば確かめる", "あいさつ（朝） 2", FieldValue("名前"));
+        Tap(ENTER); Sleep(700);
+        Report("（確かめた名前で）初めての登録もできる", "おはようございます", Snippet("あいさつ（朝） 2")?.Text);
+        CloseAll();
+
+        // ---- 画像の登録 ----
+        string dir = Path.Combine(_data, "登録の画像");
+        Directory.CreateDirectory(dir);
+        string png = MakePicture(Path.Combine(dir, "地図.png"), 400, 300, ImageFormat.Png);
+        Ui(() => { using (var b = new Bitmap(png)) Clipboard.SetImage(b); });
+        Sleep(1200);
+        Focus();
+        OpenTap(); Sleep(300);
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(700);
+        Invoke("右に回す"); Sleep(300);
+        Shot("image-edit-register");
+        Down(CTRL); Down(SHIFT); Tap('S'); Up(SHIFT); Up(CTRL); Sleep(1500);
+        Report("履歴の画像を直して「登録」すると、登録する画面になる", true, PanelTexts().Contains("登録する"));
+        SetField("名前", "地図");
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(700);
+        Report("直した画像が登録される（300×400）", "Image 300x400", Snippet("地図")?.Kind + " " + Snippet("地図")?.Width + "x" + Snippet("地図")?.Height);
+        Report("直した画像は、コピーの一覧にも入る", true, Stored().Any(c => !c.IsSnippet && c.Kind == ClipKind.Image && c.Width == 300 && c.Height == 400));
+        CloseAll();
+
+        OpenSnippetTitled("地図");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(700);
+        Report("登録した画像も、回したり大きさを変えたりできる", "True 300 400", (TryFind("右に回す", ControlType.Button, 500) != null) + " " + FieldValue("幅") + " " + FieldValue("高さ"));
+        ((RangeValuePattern)Find("大きさ", ControlType.Slider).GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(50); Sleep(300);
+        Shot("snippet-image-edit");
+        Report("小さくすると、上書きで元に戻せないことを知らせる", true, PanelTexts().Contains("上書きすると、元の大きさには戻せません。"));
+        Down(CTRL); Down(SHIFT); Tap('S'); Up(SHIFT); Up(CTRL); Sleep(500);
+        Report("（画像も）名前が元のままなら、名前を確かめる", "地図のコピー", FieldValue("名前"));
+        Tap(ENTER); Sleep(1500);
+        Report("小さくした画像を、別の1件として登録し、元は変わらない", "150x200 300x400",
+            Snippet("地図のコピー")?.Width + "x" + Snippet("地図のコピー")?.Height + " " + Snippet("地図")?.Width + "x" + Snippet("地図")?.Height);
+        CloseAll();
+
+        OpenSnippetTitled("地図");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(700);
+        Down(CTRL); Tap(0x25); Up(CTRL); Sleep(300);
+        Down(CTRL); Tap('S'); Up(CTRL); Sleep(1500);
+        Report("画像を上書き保存すると、登録した画像が置き換わり、数は増えない", "400x300 2",
+            Snippet("地図")?.Width + "x" + Snippet("地図")?.Height + " " + Stored().Count(c => c.IsSnippet && c.Title.StartsWith("地図")));
+        // 置き換えた画像を貼って、向きを見る
+        CloseAll();
+        OpenSnippetTitled("地図");
+        Tap(ENTER); Sleep(1200);
+        Report("（上書きした画像を貼ると）印が左上", "400x300 左上", Ui(() => Clipboard.GetImage() is Image i ? i.Width + "x" + i.Height + " " + MarkCorner(i) : "なし"));
+        CloseAll();
+
+        // カテゴリが違えば、同じ名前でも並ぶ所が違うので確かめない
+        OpenSnippetTitled("あいさつ");
+        Down(CTRL); Tap('E'); Up(CTRL); Sleep(600);
+        ((ValuePattern)Find("カテゴリ", ControlType.ComboBox).GetCurrentPattern(ValuePattern.Pattern)).SetValue("仕事"); Sleep(200);
+        Invoke("新しく登録"); Sleep(700);
+        Report("カテゴリが違えば、同じ名前でもすぐ登録する", "仕事 True",
+            Stored().FirstOrDefault(c => c.IsSnippet && c.Title == "あいさつ" && c.Folder == "仕事")?.Folder + " " + (TryFind("上書き保存", ControlType.Button, 300) == null));
+        CloseAll();
+    }
+
     // ======== 変わったコピー ========
 
     private static void Odd()
@@ -544,6 +787,7 @@ internal static partial class Program
         });
 
         Try("画像ファイル", ImageFiles);
+        Try("画像を直す", ImageEdit);
 
         Try("エクスプローラーの再起動", () =>
         {
@@ -1932,6 +2176,8 @@ internal static partial class Program
             }
         });
 
+        Try("新しく登録と上書き保存", SnippetNewAndOverwrite);
+
         Try("大きく表示", () =>
         {
             string lines = string.Join("\r\n", Enumerable.Range(1, 60).Select(i => i + "行目。大きく表示すると、一覧では見えない続きまで読めます。"));
@@ -2143,6 +2389,14 @@ internal static partial class Program
                 Row(3);
             });
             Report("名前と内容が残る", "090-0000-0000", Saved("花子の電話")?.Text);
+            Open(); Tap(TAB); Sleep(400); Invoke("＋ 登録する"); Sleep(700);
+            Type("花子の電話"); Invoke("さっきコピーしたものを入れる"); Sleep(300);
+            Invoke("登録する"); Sleep(500); Shot("easy-same-name");
+            Report("同じ名前があれば、「〜 2」を入れて確かめる", "花子の電話 2 True False",
+                FieldValue("名前") + " " + PanelTexts().Contains("同じ名前があります。この名前で登録しますか？") + " " + (Saved("花子の電話 2") != null));
+            Invoke("登録する"); Sleep(600);
+            Report("もう一度押すと、その名前で登録する", "090-0000-0000 1", Saved("花子の電話 2")?.Text + " " + Stored().Count(c => c.IsSnippet && c.Title == "花子の電話"));
+            CloseAll();
             Open(); Tap(TAB); Sleep(400); Invoke("＋ 登録する"); Sleep(700); Type("空のまま"); Invoke("登録する"); Sleep(300);
             Report("内容が空なら登録しない", "True True", Find("登録する", ControlType.Button) != null && PanelVisible() ? "True " + (Saved("空のまま") == null) : "閉じた");
             Tap(ESC); Sleep(400); Shot("easy-discard");
@@ -3010,7 +3264,8 @@ internal static partial class Program
                 OpenTap(); Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
                 Report("登録したものには「編集」だけを出す", "True False", PanelButtons().Contains("編集") + " " + PanelButtons().Contains("登録内容を変える"));
                 ClickButton("編集"); Sleep(300); Shot("edit-registered");
-                Report("「保存」と「貼り付け」の両方がある", "True True", PanelButtons().Split('|').Contains("保存") + " " + PanelButtons().Split('|').Contains("貼り付け"));
+                Report("「上書き保存」「新しく登録」「貼り付け」がある", "True True True",
+                    PanelButtons().Split('|').Contains("上書き保存") + " " + PanelButtons().Split('|').Contains("新しく登録") + " " + PanelButtons().Split('|').Contains("貼り付け"));
                 Type("。"); Down(CTRL); Tap(ENTER); Up(CTRL);
             });
             Report("登録したものは元のまま", true, Stored().Any(c => c.IsSnippet && c.Text == "一番新しい"));

@@ -13,6 +13,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Coppe.Core;
 using Coppe.Windows;
@@ -857,8 +858,8 @@ namespace Coppe.UI
         private static bool IsText(Clip clip) => clip.Kind == ClipKind.Text || clip.Kind == ClipKind.Url;
         private static bool CanRegister(Clip clip) => clip.IsSnippet ? clip.Text.Length <= MaxEditLength : clip.Kind == ClipKind.Image || CanEdit(clip);
         private static bool CanEdit(Clip clip) => IsText(clip) && clip.Text.Length <= MaxEditLength;
-        /// <summary>「編集」を出すか。登録したものは画像でも、名前とカテゴリを直せる。</summary>
-        private static bool CanEditItem(Clip clip) => clip.IsSnippet ? CanRegister(clip) : CanEdit(clip);
+        /// <summary>「編集」を出すか。登録したものは画像でも、名前とカテゴリを直せる。履歴の画像（画像ファイルも）は、回したり大きさを変えたりできる。</summary>
+        private static bool CanEditItem(Clip clip) => clip.IsSnippet ? CanRegister(clip) : CanEdit(clip) || clip.HasThumb;
 
         /// <summary>キーを送れる相手がいないので、クリップボードに入れるだけにする。</summary>
         private bool CopyOnly => CopyOnlyFor(Selected);
@@ -969,8 +970,13 @@ namespace Coppe.UI
             if (OnEasyKey(e, ctrl)) return;
             if (_mode == Mode.Edit)
             {
+                bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
                 if (e.Key == Key.Escape) CancelEdit();
+                else if (_naming && (e.Key == Key.Enter || (e.Key == Key.S && ctrl))) FinishNaming();
+                else if (_naming) return;
+                else if (ImageEditing && ctrl && (e.Key == Key.Left || e.Key == Key.Right)) Turn(e.Key == Key.Left ? -90 : 90);
                 else if (e.Key == Key.Enter && ctrl) FinishEdit();
+                else if (e.Key == Key.S && ctrl && shift) EditNewPressed();
                 else if (e.Key == Key.S && ctrl) { if (_both) SaveRegistered(); else if (_editingSnippet) FinishEdit(); else SaveEdit(); }
                 else return;
                 e.Handled = true;
@@ -1653,12 +1659,20 @@ namespace Coppe.UI
             if (clip == null || !CanEditItem(clip)) return;
             ForgetUndo();
             string ok = CopyOnly ? "コピー" : "貼り付け";
+            if (!clip.IsSnippet && clip.HasThumb)
+            {
+                EditImage(clip, ok);
+                return;
+            }
             if (clip.IsSnippet)
             {
-                // 直して保存すると登録が変わり、貼り付けなら今回だけ。画像は直す中身がないので、保存だけ
+                // 上書き保存すると登録が変わり、新しく登録なら別の1件、貼り付けなら今回だけ。画像も回したり縮めたりできる
                 bool image = clip.Kind == ClipKind.Image;
-                StartEdit(clip, true, "登録したものを編集", image ? "保存" : ok, !image);
-                EditNote.Text = ok + "だけなら、登録は変わりません。";
+                if (image && !LoadImage(clip)) return;
+                _snippetNote = ok + "だけなら、登録は変わりません。";
+                StartEdit(clip, true, "登録したものを編集", ok, true);
+                EditNote.Text = _snippetNote;
+                if (image) ShowImageEdit(null);
                 return;
             }
             bool read = clip == _readClip;
@@ -1684,7 +1698,10 @@ namespace Coppe.UI
             _editing = clip;
             _editingSnippet = snippet;
             _both = both;
-            bool image = clip.Kind == ClipKind.Image;
+            _naming = false;
+            bool image = clip.HasThumb;
+            if (!image || (snippet && !both)) _imageFull = _imagePreview = null;      // 新しく登録する画像は、名前とカテゴリだけ
+            ImageFields.Visibility = image && _imageFull != null ? Visibility.Visible : Visibility.Collapsed;
 
             BlankButton.Visibility = InsertButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
             EditTitle.Text = title;
@@ -1692,8 +1709,16 @@ namespace Coppe.UI
             EditNote.Visibility = !snippet || both ? Visibility.Visible : Visibility.Collapsed;
             // 新しく登録するときは「保存」だけ。それ以外は、保存と貼り付けを並べる
             EditSave.Visibility = !snippet || both ? Visibility.Visible : Visibility.Collapsed;
-            EditSave.ToolTip = both ? "登録した内容を書き換えます" : "貼り付けずに、一覧の一番上に入れます";
-            EditKeys.Text = "Ctrl+S で保存" + (!snippet || both ? "　 Ctrl+Enter で" + ok : "");
+            EditSave.Content = both ? "上書き保存" : "保存";
+            EditSave.ToolTip = both ? "登録した内容を書き換えます（Ctrl+S）" : "貼り付けずに、一覧の一番上に入れます";
+            // 登録したものは「新しく登録」で別の1件に。履歴の画像は、直してそのまま「登録」できる
+            EditNew.Visibility = both || (!snippet && image) ? Visibility.Visible : Visibility.Collapsed;
+            EditNew.Content = both ? "新しく登録" : "登録";
+            EditNew.ToolTip = both ? "元の登録は残して、別の1件として登録します（Ctrl+Shift+S）" : "直した画像を登録します（Ctrl+Shift+S）";
+            _okLabel = ok;
+            // 登録したものは、入力欄・差し込むのボタンと並ぶので、1つだけ出す（ほかはボタンに乗せると出る）
+            EditKeys.Text = both ? "Ctrl+S で上書き保存" : "Ctrl+S で保存" + (!snippet ? "　 Ctrl+Enter で" + ok : "");
+            EditOk.ToolTip = "Ctrl+Enter";
             SnippetFields.Visibility = snippet ? Visibility.Visible : Visibility.Collapsed;
             SetText(TitleBox, clip.Title);
             FolderBox.ItemsSource = _store.Folders.ToList();
@@ -1709,7 +1734,7 @@ namespace Coppe.UI
             EditView.Visibility = Visibility.Visible;
 
             ActivatePanel();
-            FocusField(image ? TitleBox : BodyBox);
+            FocusField(!image ? BodyBox : snippet ? (FrameworkElement)TitleBox : ScaleSlider);
             FollowIme();
             BodyBox.CaretIndex = BodyBox.Text.Length;
         }
@@ -1732,7 +1757,7 @@ namespace Coppe.UI
             box.IsUndoEnabled = true;
         }
 
-        private void OnEditOk(object sender, RoutedEventArgs e) => FinishEdit();
+        private void OnEditOk(object sender, RoutedEventArgs e) { if (_naming) FinishNaming(); else FinishEdit(); }
         private void OnEditCancel(object sender, RoutedEventArgs e) => CancelEdit();
 
         private void FinishEdit()
@@ -1747,6 +1772,11 @@ namespace Coppe.UI
                 _editing = null;
                 EditView.Visibility = Visibility.Collapsed;
                 StartFill(text, name);
+                return;
+            }
+            if (ImageEditing)
+            {
+                FinishImageEdit(true);
                 return;
             }
             if (!_editingSnippet || _both)
@@ -1766,11 +1796,20 @@ namespace Coppe.UI
             if (EditSave.IsEnabled && EditSave.Visibility == Visibility.Visible) SaveSnippet();
         }
 
-        private void SaveSnippet()
+        /// <param name="named">名前を確かめた後。同じ名前があっても、そのまま保存する。</param>
+        private async void SaveSnippet(bool named = false)
         {
             string text = BodyBox.Text;
             bool image = _editing.Kind == ClipKind.Image;
             if (!image && string.IsNullOrWhiteSpace(text)) { FocusField(BodyBox); return; }
+            if (!named && NameTaken(_editing)) { StartNaming(false); return; }
+            if (image && ImageChanged)
+            {
+                Clip editing = _editing;
+                EditedImage bits = await BuildEdited();
+                if (bits == null || _editing != editing) return;
+                _store.ReplaceImage(editing, bits.Hash, bits.Width, bits.Height, bits.Png, bits.Thumb);
+            }
             if (!image)
             {
                 _editing.Text = text;
@@ -1780,6 +1819,12 @@ namespace Coppe.UI
             _editing.Folder = FolderBox.Text.Trim();
             Clip saved = _editing;
             _store.SaveSnippet(saved);
+            ShowSavedSnippet(saved);
+        }
+
+        /// <summary>登録したものの一覧に戻って、保存したものを選ぶ。</summary>
+        private void ShowSavedSnippet(Clip saved)
+        {
             BackToList();
             if (_folder != null && saved.Folder != _folder) _folder = null;
             _loading = true;
@@ -1805,6 +1850,11 @@ namespace Coppe.UI
         private void SaveEdit()
         {
             if (!EditSave.IsEnabled || EditSave.Visibility != Visibility.Visible) return;
+            if (ImageEditing)
+            {
+                FinishImageEdit(false);
+                return;
+            }
             Clip edited = KeepEdited(BodyBox.Text);
             BackToList();
             _loading = true;
@@ -1831,13 +1881,14 @@ namespace Coppe.UI
         private void CheckChanged()
         {
             if (_editing == null) return;
-            bool filled = _editing.Kind == ClipKind.Image || !string.IsNullOrWhiteSpace(BodyBox.Text);
-            EditSave.IsEnabled = filled && (_both ? Edited : BodyBox.Text != _editing.Text);
+            bool filled = _editing.HasThumb || !string.IsNullOrWhiteSpace(BodyBox.Text);
+            EditSave.IsEnabled = filled && (_both ? Edited : ImageEditing ? ImageChanged : BodyBox.Text != _editing.Text);
             EditOk.IsEnabled = filled;
+            EditNew.IsEnabled = filled;
         }
 
         /// <summary>開いたときから、何か変えたか。</summary>
-        private bool Edited => _editing != null && (BodyBox.Text != _startBody
+        private bool Edited => _editing != null && (BodyBox.Text != _startBody || ImageChanged
             || (_editingSnippet && (TitleBox.Text != _startTitle || FolderBox.Text != _startFolder)));
 
         private void OnEditSave(object sender, RoutedEventArgs e)
@@ -1846,18 +1897,354 @@ namespace Coppe.UI
             else SaveEdit();
         }
 
+        // ---- 新しく登録 ----
+
+        private bool _naming, _namingAdds;
+        private Visibility _namingNewShown, _namingSaveShown;
+        private string _okLabel = "", _snippetNote = "", _namingFrom = "", _namingNote = "", _namingKeys = "";
+
+        private void OnEditNew(object sender, RoutedEventArgs e) => EditNewPressed();
+
+        private void EditNewPressed()
+        {
+            if (EditNew.Visibility != Visibility.Visible || !EditNew.IsEnabled || _naming) return;
+            if (_both) RegisterNew(false);
+            else RegisterEditedImage();
+        }
+
+        /// <summary>
+        /// 同じカテゴリに、同じ名前の登録がもうあるか。並ぶと見分けにくいので、そのときは名前を確かめる。
+        /// except は、上書きするときの自分自身（自分とは重ならない）。名前がなければ、中身で見分けられるので確かめない。
+        /// </summary>
+        private bool NameTaken(Clip except) => NameTaken(TitleBox.Text, FolderBox.Text, except);
+
+        private bool NameTaken(string title, string folder, Clip except)
+        {
+            title = (title ?? "").Trim();
+            folder = (folder ?? "").Trim();
+            return title.Length > 0 && _store.Snippets.Any(s => s != except && s.Title.Trim() == title && s.Folder.Trim() == folder);
+        }
+
+        /// <summary>
+        /// 重ならない名前の案。元の名前のまま新しく登録するなら「地図のコピー」、自分で付けた名前なら「地図 2」。
+        /// それも重なれば「地図のコピー 2」「地図 3」のように、空いている番号を付ける。
+        /// </summary>
+        private string FreeName(bool copy) => FreeName(TitleBox.Text, FolderBox.Text, copy, _editing);
+
+        private string FreeName(string title, string folder, bool copy, Clip except)
+        {
+            title = (title ?? "").Trim();
+            folder = (folder ?? "").Trim();
+            var used = new HashSet<string>(_store.Snippets.Where(s => s != except && s.Folder.Trim() == folder).Select(s => s.Title.Trim()));
+            if (copy)
+            {
+                string name = title + "のコピー";
+                if (!used.Contains(name)) return name;
+                title = name;
+            }
+            for (int i = 2; ; i++)
+                if (!used.Contains(title + " " + i)) return title + " " + i;
+        }
+
+        /// <summary>
+        /// 名前を確かめる。名前の欄を重ならない案にして、そのまま Enter で登録（保存）できるようにする。
+        /// adding は「新しく登録」から。そうでなければ、上書き保存か、初めての登録。
+        /// </summary>
+        private void StartNaming(bool adding)
+        {
+            _naming = true;
+            _namingAdds = adding;
+            _namingFrom = TitleBox.Text;
+            _namingNote = EditNote.Text;
+            _namingKeys = EditKeys.Text;
+            _namingNewShown = EditNew.Visibility;
+            _namingSaveShown = EditSave.Visibility;
+            bool same = TitleBox.Text.Trim() == _startTitle.Trim() && FolderBox.Text.Trim() == _startFolder.Trim();
+            TitleBox.Text = FreeName(adding && same);
+            EditNew.Visibility = EditSave.Visibility = Visibility.Collapsed;
+            string verb = adding || !_store.Snippets.Contains(_editing) ? "登録" : "保存";
+            EditOk.Content = verb + (verb == "登録" ? "する" : "");
+            EditOk.IsEnabled = true;
+            EditNote.Text = "同じカテゴリに同じ名前があるので、名前を確かめてから" + verb + "します。";
+            EditKeys.Text = "Enter で" + verb + "　 Esc で戻る";
+            FocusField(TitleBox);
+            TitleBox.SelectAll();
+        }
+
+        /// <summary>確かめた名前で、登録（保存）する。</summary>
+        private void FinishNaming()
+        {
+            if (_namingAdds) RegisterNew(true);
+            else
+            {
+                _naming = false;
+                SaveSnippet(true);
+            }
+        }
+
+        /// <summary>名前の確かめをやめて、直していた画面に戻る。直した中身はそのまま。</summary>
+        private void StopNaming()
+        {
+            _naming = false;
+            TitleBox.Text = _namingFrom;
+            EditNew.Visibility = _namingNewShown;
+            EditSave.Visibility = _namingSaveShown;
+            EditOk.Content = _okLabel;
+            EditNote.Text = _namingNote;
+            EditKeys.Text = _namingKeys;
+            CheckChanged();
+            FocusField(_editing != null && _editing.HasThumb ? (FrameworkElement)TitleBox : BodyBox);
+        }
+
+        /// <summary>直したものを、元の登録とは別の1件として登録する。元の登録は変えない。</summary>
+        private async void RegisterNew(bool named)
+        {
+            if (_editing == null) return;
+            if (!named && NameTaken(null)) { StartNaming(true); return; }
+            Clip source = _editing;
+            bool image = source.Kind == ClipKind.Image;
+            string text = BodyBox.Text;
+            if (!image && string.IsNullOrWhiteSpace(text)) { FocusField(BodyBox); return; }
+            Clip made;
+            if (!image) made = new Clip { Kind = ClipText.IsUrl(text) ? ClipKind.Url : ClipKind.Text, Text = text };
+            else if (ImageChanged)
+            {
+                EditedImage bits = await BuildEdited();
+                if (bits == null || _editing != source) return;
+                made = _store.NewImageSnippet(bits.Hash, bits.Width, bits.Height, bits.Png, bits.Thumb);
+            }
+            else made = _store.ToSnippet(source);
+            made.Title = TitleBox.Text.Trim();
+            made.Folder = FolderBox.Text.Trim();
+            _store.SaveSnippet(made);
+            _naming = false;
+            ShowSavedSnippet(made);
+        }
+
+        /// <summary>履歴の画像を直して、そのまま登録する。直した画像は一覧にも入れて、登録する画面へ進む。</summary>
+        private async void RegisterEditedImage()
+        {
+            Clip source = _editing, target = source;
+            if (ImageChanged || source.Kind != ClipKind.Image)
+            {
+                EditedImage bits = await BuildEdited();
+                if (bits == null || _editing != source) return;
+                target = _store.AddImage(bits.Hash, bits.Width, bits.Height, bits.Png, bits.Thumb, DateTime.UtcNow);
+            }
+            _editing = null;
+            _imageFull = _imagePreview = null;
+            EditSnippet(_store.ToSnippet(target), "登録する");
+        }
+
         /// <summary>変えたのに戻ろうとしたら、確かめる。うっかり押して、打った文が消えないように。</summary>
         private void CancelEdit()
         {
+            if (_naming) { StopNaming(); return; }
             if (!Edited) { BackToList(); return; }
             bool fresh = _editingSnippet && !_store.Snippets.Contains(_editing);
             _ask.Show("変更を保存せずに戻りますか？", fresh ? "入力した内容は、保存されません。" : "直した内容は、保存されません。",
                 null, "編集を続ける", "保存せずに戻る", true, BackToList);
         }
 
+        // ---- 画像を直す ----
+
+        private BitmapSource _imageFull, _imagePreview;
+        private int _turn, _outWidth, _outHeight;
+        private bool _sizing;
+
+        /// <summary>画像（画像ファイルも、登録したものの画像も）を直している。新しく登録する画像は、名前とカテゴリだけ。</summary>
+        private bool ImageEditing => _editing != null && _editing.HasThumb && _imageFull != null;
+
+        /// <summary>回したか、大きさを変えたか。</summary>
+        private bool ImageChanged => ImageEditing && (_turn != 0 || _outWidth != Turned.Width || _outHeight != Turned.Height);
+
+        /// <summary>回した後の、元の大きさ。</summary>
+        private Size Turned => _turn % 180 == 0
+            ? new Size(_imageFull.PixelWidth, _imageFull.PixelHeight)
+            : new Size(_imageFull.PixelHeight, _imageFull.PixelWidth);
+
+        private void EditImage(Clip clip, string ok)
+        {
+            if (!LoadImage(clip)) return;
+            StartEdit(clip, false, "画像を直す", ok);
+            EditNote.Text = "元の画像も、一覧に残ります。";
+            ShowImageEdit(null);
+        }
+
+        /// <summary>直すために、元の大きさで読む。画像ファイルは元のファイルから。読めなければ知らせて false。</summary>
+        private bool LoadImage(Clip clip)
+        {
+            BitmapSource full;
+            try
+            {
+                if (clip.IsImageFile)
+                {
+                    string path = clip.FilePaths[0];
+                    if (!System.IO.File.Exists(path))
+                    {
+                        _notify("開けませんでした", "元のファイルが見つかりません。移動か削除された可能性があります。");
+                        return false;
+                    }
+                    full = ImageTools.FromFile(path, 0, out _, out _);
+                }
+                else full = ImageTools.FromPng(_store.ReadImage(clip));
+            }
+            catch (Exception e)
+            {
+                Log.Write(e);
+                _notify("開けませんでした", "画像を読み込めませんでした。");
+                return false;
+            }
+            _imageFull = full;
+            _imagePreview = ImageTools.Shrink(full, 900, 900);
+            _turn = 0;
+            _outWidth = full.PixelWidth;
+            _outHeight = full.PixelHeight;
+            return true;
+        }
+
+        private void OnTurnLeft(object sender, RoutedEventArgs e) => Turn(-90);
+        private void OnTurnRight(object sender, RoutedEventArgs e) => Turn(90);
+
+        /// <summary>回す。大きさの割合はそのまま、幅と高さが入れ替わる。</summary>
+        private void Turn(int degrees)
+        {
+            if (!ImageEditing) return;
+            double scale = (double)_outWidth / Turned.Width;
+            _turn = ((_turn + degrees) % 360 + 360) % 360;
+            Size size = Turned;
+            _outWidth = Math.Max(1, (int)Math.Round(size.Width * scale));
+            _outHeight = Math.Max(1, (int)Math.Round(size.Height * scale));
+            ShowImageEdit(null);
+        }
+
+        private void OnScaleChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (_sizing || !ImageEditing) return;
+            double scale = ScaleSlider.Value / 100;
+            Size size = Turned;
+            _outWidth = Math.Max(1, (int)Math.Round(size.Width * scale));
+            _outHeight = Math.Max(1, (int)Math.Round(size.Height * scale));
+            ShowImageEdit(ScaleSlider);
+        }
+
+        /// <summary>幅か高さを打ったら、縦横の比率を保って、もう一方を決める。元より大きくはしない。</summary>
+        private void OnSizeTyped(object sender, TextChangedEventArgs e)
+        {
+            if (_sizing || !ImageEditing) return;
+            var box = (TextBox)sender;
+            string digits = new string(box.Text.Trim().Select(c => c >= '０' && c <= '９' ? (char)(c - '０' + '0') : c).ToArray());     // 全角の数字でも
+            if (!int.TryParse(digits, out int typed) || typed < 1) return;
+            Size size = Turned;
+            bool width = box == WidthBox;
+            double scale = Math.Min(1.0, typed / (width ? size.Width : size.Height));
+            _outWidth = width ? Math.Min(typed, (int)size.Width) : Math.Max(1, (int)Math.Round(size.Width * scale));
+            _outHeight = width ? Math.Max(1, (int)Math.Round(size.Height * scale)) : Math.Min(typed, (int)size.Height);
+            ShowImageEdit(box);
+        }
+
+        /// <summary>直した様子を見せる。skip は、今さわっている欄（打っている途中の数字を書き換えないように）。</summary>
+        private void ShowImageEdit(FrameworkElement skip)
+        {
+            _sizing = true;
+            try
+            {
+                Size size = Turned;
+                double scale = _outWidth / size.Width;
+                if (skip != ScaleSlider) ScaleSlider.Value = Math.Max(5, Math.Round(scale * 20) * 5);
+                ScaleText.Text = Math.Round(scale * 100) + "%";
+                if (skip != WidthBox) WidthBox.Text = _outWidth.ToString();
+                if (skip != HeightBox) HeightBox.Text = _outHeight.ToString();
+                ImageOriginal.Text = "元の大きさ " + _imageFull.PixelWidth + " × " + _imageFull.PixelHeight;
+                BitmapSource shown = _imagePreview;
+                if (_turn != 0)
+                {
+                    shown = new TransformedBitmap(_imagePreview, new RotateTransform(_turn));
+                    shown.Freeze();
+                }
+                BodyImage.Source = shown;
+                AutomationProperties.SetName(BodyImage, "直した画像 " + _outWidth + " × " + _outHeight);
+                // 登録したものを小さくして上書きすると、元の大きさには戻せない
+                if (_editingSnippet && _both && !_naming)
+                    EditNote.Text = _snippetNote + (_outWidth < size.Width ? "\n上書きすると、元の大きさには戻せません。" : "");
+            }
+            finally { _sizing = false; }
+            CheckChanged();
+        }
+
+        private sealed class EditedImage
+        {
+            public string Hash;
+            public int Width, Height;
+            public byte[] Png, Thumb;
+        }
+
+        /// <summary>直した画像を作る。作っている間は、ボタンをもう一度押せないようにする。作れなければ知らせて null。</summary>
+        private async Task<EditedImage> BuildEdited()
+        {
+            BitmapSource full = _imageFull;
+            int turn = _turn, width = _outWidth, height = _outHeight;
+            EditOk.IsEnabled = EditSave.IsEnabled = EditNew.IsEnabled = false;
+            try
+            {
+                // 回して縮めるのは、読み込んだ画面の側で。できあがった画像を、別の所で PNG にする
+                BitmapSource result = ImageTools.TurnAndResize(full, turn, width, height);
+                return await Task.Run(() => new EditedImage
+                {
+                    Hash = ImageTools.PixelHash(result),
+                    Width = result.PixelWidth,
+                    Height = result.PixelHeight,
+                    Png = _store.EncryptImage(ImageTools.ToPng(result)),
+                    Thumb = _store.EncryptImage(ImageTools.ToPng(ImageTools.Shrink(result, 240, 160))),
+                });
+            }
+            catch (Exception e)
+            {
+                Log.Write(e);
+                _notify("直せませんでした", "画像を作れませんでした。");
+                CheckChanged();
+                return null;
+            }
+            finally { ImageTools.ReleaseMemoryLater(); }
+        }
+
+        /// <summary>直した画像を新しく履歴に入れて、貼るか、一覧に戻る。元の画像はそのまま残す。</summary>
+        private async void FinishImageEdit(bool paste)
+        {
+            Clip editing = _editing;
+            if (!ImageChanged)
+            {
+                if (!paste) return;
+                _editing = null;
+                _imageFull = _imagePreview = null;
+                Paste(editing);
+                return;
+            }
+            EditedImage bits = await BuildEdited();
+            if (bits == null) return;
+            Clip made = _store.AddImage(bits.Hash, bits.Width, bits.Height, bits.Png, bits.Thumb, DateTime.UtcNow);
+            if (_editing != editing) return;        // 作っている間に、ほかの操作に移った（直したものは一覧に入っている）
+            _imageFull = _imagePreview = null;
+            if (paste)
+            {
+                _editing = null;
+                Paste(made);
+                return;
+            }
+            BackToList();
+            _loading = true;
+            SearchBox.Text = "";
+            TabAll.IsChecked = true;
+            _loading = false;
+            Reload(ClipFilter.All, made);
+            _afterRead = true;
+            _pasting = PutOnClipboard(_pasting, made);
+        }
+
         /// <summary>編集をやめて、元の一覧（検索の途中ならその続き）に戻る。</summary>
         private void BackToList()
         {
+            _imageFull = _imagePreview = null;
             if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
             _editing = null;
             ClearFill();

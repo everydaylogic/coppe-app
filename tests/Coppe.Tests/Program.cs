@@ -379,6 +379,39 @@ internal static class Tests
         Equal("昭和64年", Inserts.Era(new DateTime(1989, 1, 7)));
     }
 
+    public static void 直した画像を登録したり置き換えたりできる(string dir)
+    {
+        Guid id, copyId;
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip made = s.NewImageSnippet("h1", 40, 30, s.EncryptImage(new byte[] { 1 }), s.EncryptImage(new byte[] { 2 }));
+            made.Title = "地図";
+            s.SaveSnippet(made);
+            id = made.Id;
+            True(made.IsSnippet && s.Snippets.Contains(made), "登録された");
+            Equal("40x30", made.Width + "x" + made.Height);
+            True(s.ReadImage(made).SequenceEqual(new byte[] { 1 }) && s.ReadThumb(made).SequenceEqual(new byte[] { 2 }), "画像が読める");
+            // 新しく登録（写し）は、元とは別の画像を持つ
+            Clip copy = s.ToSnippet(made);
+            copy.Title = "地図のコピー";
+            s.SaveSnippet(copy);
+            copyId = copy.Id;
+            // 元を置き換えても、写しは変わらない
+            made.Text = "読み取った文字";
+            s.ReplaceImage(made, "h2", 20, 15, s.EncryptImage(new byte[] { 3 }), s.EncryptImage(new byte[] { 4 }));
+            s.SaveSnippet(made);
+            Equal("", made.Text);       // 新しい画像から読み直す
+            True(s.ReadImage(copy).SequenceEqual(new byte[] { 1 }), "写しは元のまま");
+        }
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip made = s.Snippets.Single(c => c.Id == id), copy = s.Snippets.Single(c => c.Id == copyId);
+            Equal("20x15 h2 40x30", made.Width + "x" + made.Height + " " + made.Hash + " " + copy.Width + "x" + copy.Height);
+            True(s.ReadImage(made).SequenceEqual(new byte[] { 3 }) && s.ReadThumb(made).SequenceEqual(new byte[] { 4 }), "置き換えた画像が、再起動後も読める");
+            Equal(2, s.Snippets.Count);
+        }
+    }
+
     public static void 画像は上限を超えると古い順に消える(string dir)
     {
         using (var s = new ClipStore(dir, Key))
