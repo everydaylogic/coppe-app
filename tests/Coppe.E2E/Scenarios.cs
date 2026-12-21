@@ -846,8 +846,12 @@ internal static partial class Program
                 Copy("のぞき見1"); Copy("のぞき見2");
                 long pasted = 0;
                 Ui(() => { _box.KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.V) pasted = _snoopClock.ElapsedMilliseconds; }; });
-                int missed = 0; long slowest = 0;
-                for (int i = 0; i < 60; i++)
+                const int rounds = 60;
+                // 貼れなかったときを2つに分ける。
+                // ・coppe が防げたもの：Ctrl+V を送った時に、ほかのアプリがもう開いていた（送る前に確かめれば待てた）。Ctrl+V が届かなかったときも
+                // ・防げないもの：Ctrl+V を送った後、貼り付け先が読むまでの数 ms に、ほかのアプリが割り込んだ
+                int avoidable = 0, unavoidable = 0; long slowest = 0;
+                for (int i = 0; i < rounds; i++)
                 {
                     Focus(); Ui(() => _box.Text = "");
                     Down(ALT); Tap('V'); WaitPanel(true); Sleep(450); Tap('V'); Sleep(60);
@@ -859,14 +863,26 @@ internal static partial class Program
                     while (time.ElapsedMilliseconds < 2500 && !Ui(() => _box.Text).StartsWith("のぞき見")) Sleep(10);
                     if (time.ElapsedMilliseconds >= 2500)
                     {
-                        missed++;
-                        lock (_snoops) Console.WriteLine("      貼れない: 離した" + up + " Ctrl+V" + pasted + " 読んだ " + string.Join(" ", _snoops) + " 中身 " + Ui(() => Clipboard.GetText()) + " パネル " + PanelVisible());
+                        string[] reads;
+                        lock (_snoops) reads = _snoops.ToArray();
+                        long at = pasted;
+                        // 記録は「知った時刻/開いた時刻-閉じた時刻」
+                        bool held = reads.Any(r =>
+                        {
+                            string[] t = r.TrimEnd('x').Split('/', '-');
+                            return t.Length == 3 && long.Parse(t[1]) < at && long.Parse(t[2]) >= at;
+                        });
+                        bool ours = at == 0 || held;
+                        if (ours) avoidable++; else unavoidable++;
+                        Console.WriteLine("      貼れない（" + (ours ? "coppe が防げた" : "防げない") + "）: 離した" + up + " Ctrl+V" + at + " 読んだ " + string.Join(" ", reads) + " 中身 " + Ui(() => Clipboard.GetText()) + " パネル " + PanelVisible());
                     }
                     else slowest = Math.Max(slowest, time.ElapsedMilliseconds);
                 }
-                Console.WriteLine("      すぐ読みに来るアプリがいるとき: 貼れない " + missed + "/60 一番遅い " + slowest + "ms");
-                // 4つが毎回一斉に読むのは極端な条件。貼り付け先が読む瞬間にぴったり重なるのは coppe では防げないので、1回までは許す
-                Report("すぐ読みに来るアプリがいても、遅れずに貼れる", true, missed <= 1 && slowest < 600);
+                Console.WriteLine("      すぐ読みに来るアプリがいるとき: 貼れない " + (avoidable + unavoidable) + "/" + rounds +
+                    "（coppe が防げた " + avoidable + "、防げない " + unavoidable + "） 一番遅い " + slowest + "ms");
+                // 4つが毎回一斉に読むのは極端な条件。Ctrl+V を送った後の割り込みは coppe では防げないので、2回までは許す。
+                // Ctrl+V を送った時にもう開いていたものは、送る前に待てば防げるので、1回も許さない
+                Report("すぐ読みに来るアプリがいても、遅れずに貼れる", true, avoidable == 0 && unavoidable <= 2 && slowest < 600);
             });
 
             Copy("貼る前"); Copy("最後");

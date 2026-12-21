@@ -159,6 +159,7 @@ namespace Coppe.Windows
         [DllImport("shell32.dll", EntryPoint = "DragQueryFileW", CharSet = CharSet.Unicode)]
         public static extern uint DragQueryFile(IntPtr drop, uint index, System.Text.StringBuilder path, uint length);
         [DllImport("user32.dll")] public static extern bool CloseClipboard();
+        [DllImport("user32.dll")] public static extern IntPtr GetOpenClipboardWindow();
         [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
         [DllImport("user32.dll", EntryPoint = "RegisterClipboardFormatW", CharSet = CharSet.Unicode)] public static extern uint RegisterClipboardFormat(string name);
         [DllImport("user32.dll")] public static extern bool IsClipboardFormatAvailable(uint format);
