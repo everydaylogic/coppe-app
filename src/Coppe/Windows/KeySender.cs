@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -61,6 +62,7 @@ namespace Coppe.Windows
             foreach (int vk in ModifierKeys)
                 if (IsDown(vk)) inputs.Add(Key((ushort)vk, true));
             AddPaste(inputs, enter);
+            await WhileClipboardOpenAsync();
             bool sent = Send(inputs.ToArray());
             if (ime)
             {
@@ -84,6 +86,7 @@ namespace Coppe.Windows
             var inputs = new List<Native.INPUT> { Key(VK_UNASSIGNED, false), Key(VK_UNASSIGNED, true) };
             foreach (ushort vk in held) inputs.Add(Key(vk, true));
             AddPaste(inputs, enter);
+            await WhileClipboardOpenAsync();
             bool sent = Send(inputs.ToArray());
 
             // すぐ戻すと、受け取ったときに Alt も押されていると見なすアプリがある
@@ -103,6 +106,35 @@ namespace Coppe.Windows
             if (ime) ImeState.TurnOn(target);
             return sent;
         }
+
+        /// <summary>
+        /// Ctrl+V を送る直前に、クリップボードが少しの間（4ms）続けて空いているのを見てから送る。開いているアプリがいれば、閉じるまで待つ（最長 150ms）。
+        /// 空いたと見てから送るまでの間（貼り付け先を前に出す、日本語入力を確定するなど）に、変わったと知ったアプリが読みに来ていることがある。
+        /// メモ帳などの入力欄は、開けないと貼り付けをあきらめてしまう。
+        /// 読みに来るアプリは、開けなければ少し待ってやり直す。その待ちと coppe の待ちは、Windows の同じ時計の刻み（約15ms）で
+        /// 一緒に目覚めるので、目覚めてすぐ送ると、ちょうど開かれた所に当たる。間を空けずに見続けて、目覚めた相手が開くのを捕まえる。
+        /// 開いているかを見るだけで、自分では開かない（開くと、読みに来たアプリの邪魔をする）。
+        /// 窓を持たずに開くアプリは見えないが、それは書いた後の確かめ（ClipboardWriter）で待っている。
+        /// </summary>
+        private static async Task WhileClipboardOpenAsync()
+        {
+            var waited = Stopwatch.StartNew();
+            var quiet = Stopwatch.StartNew();
+            while (waited.ElapsedMilliseconds < 150)
+            {
+                if (Native.GetOpenClipboardWindow() != IntPtr.Zero)
+                {
+                    await Task.Delay(1);
+                    quiet.Restart();
+                    continue;
+                }
+                if (quiet.Elapsed.TotalMilliseconds >= QuietMilliseconds) return;
+                System.Threading.Thread.SpinWait(500);
+            }
+        }
+
+        /// <summary>送る前に、続けて空いているのを見る時間。</summary>
+        private const double QuietMilliseconds = 4;
 
         private static void AddPaste(List<Native.INPUT> inputs, bool enter)
         {
