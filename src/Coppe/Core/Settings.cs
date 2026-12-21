@@ -46,6 +46,9 @@ namespace Coppe.Core
         public bool BigText { get; set; }
         public bool Welcomed { get; set; }
 
+        /// <summary>「画像として保存」で最後に保存したフォルダ。次はここから選べるように。空なら「ピクチャ」。</summary>
+        public string ImageFolder { get; set; } = "";
+
         public string HotkeyText => ModifierText + "+" + Key;
 
         /// <summary>「Altを押したまま V」</summary>
@@ -112,6 +115,9 @@ namespace Coppe.Core
                     case "Welcomed":
                         s.Welcomed = value == "1";
                         break;
+                    case "ImageFolder":
+                        s.ImageFolder = value;
+                        break;
                 }
             }
             return s;
@@ -132,6 +138,7 @@ namespace Coppe.Core
                 "Theme=" + Theme,
                 "BigText=" + (BigText ? "1" : "0"),
                 "Welcomed=" + (Welcomed ? "1" : "0"),
+                "ImageFolder=" + (ImageFolder ?? "").Replace("\r", "").Replace("\n", ""),
             }, new UTF8Encoding(false));
             if (File.Exists(path)) File.Replace(temp, path, null);
             else File.Move(temp, path);

@@ -232,6 +232,7 @@ namespace Coppe.UI
         /// <summary>呼び出しキーが押されたとき。</summary>
         public void OnHotkey()
         {
+            if (FrontSaveDialog()) return;
             int tick = Environment.TickCount;
             if (_mode == Mode.Open) { CloseAndReturn(); return; }
             if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
@@ -267,6 +268,7 @@ namespace Coppe.UI
         /// <summary>常駐アイコンなどから開く。貼り付け先はないので、選ぶとコピーだけする。</summary>
         public void OpenAtMouse()
         {
+            if (FrontSaveDialog()) return;
             if (Writing) { ForegroundWindow.Activate(_hwnd); return; }
             HidePanel();
             _usedKey = _heldLong = _justPasted = _plainNext = false;
@@ -544,6 +546,11 @@ namespace Coppe.UI
                     : "まだありません";
                 EmptyBox.Visibility = Visibility.Visible;
                 EmptyAdd.Visibility = snippets && !_easy && query.Trim().Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                // ほかのタブで見つからないときは、「すべて」にあるかを数えて、そちらへ移れるようにする
+                int elsewhere = !_easy && filter != ClipFilter.All && query.Trim().Length > 0 ? _store.Find(ClipFilter.All, query, null).Count() : 0;
+                EmptyAll.Content = "「すべて」で見る（" + elsewhere + "件）";
+                EmptyAll.Visibility = elsewhere > 0 ? Visibility.Visible : Visibility.Collapsed;
+                if (elsewhere > 0) EmptyText.Text = "このタブには見つかりませんでした";
                 UpdateHints();
                 return;
             }
@@ -1061,6 +1068,24 @@ namespace Coppe.UI
             SearchHint.Visibility = SearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             // 日本語の変換中も含めて、打っている間は検索欄を広く使う
             SideButtons.Visibility = SearchHint.Visibility;
+            SearchClear.Visibility = SearchBox.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>検索欄の ×。打った文字を消して、続けて打てるよう検索欄に戻る。</summary>
+        private void OnSearchClear(object sender, RoutedEventArgs e)
+        {
+            if (_mode == Mode.Hold) KeepOpen();
+            SearchBox.Text = "";
+            FocusField(SearchBox);
+        }
+
+        /// <summary>このタブで見つからなかったとき、同じ言葉のまま「すべて」で探す。</summary>
+        private void OnSearchAll(object sender, RoutedEventArgs e)
+        {
+            if (_mode == Mode.Hold) KeepOpen();
+            TabAll.IsChecked = true;
+            FocusField(SearchBox);
+            SearchBox.CaretIndex = SearchBox.Text.Length;
         }
 
         private void OnSearchChanged(object sender, TextChangedEventArgs e)
@@ -1350,6 +1375,7 @@ namespace Coppe.UI
             if (clip.Kind == ClipKind.Url) Add("ブラウザで開く", () => OpenUrl(clip));
             if (clip.Kind == ClipKind.Image && !string.IsNullOrWhiteSpace(clip.Text))
                 Add("画像の中の文字を" + (CopyOnly ? "コピー" : "貼り付け"), () => Paste(_store.AddText(ClipText.IsUrl(clip.Text) ? ClipKind.Url : ClipKind.Text, clip.Text, DateTime.UtcNow)));
+            if (clip.Kind == ClipKind.Image) Add("画像として保存…", () => SaveImage(clip));
             menu.Items.Add(new Separator());
             if (!clip.IsSnippet) Add(clip.Pinned ? "ピンを外す" : "ピン留め", () => PinByMouse(clip));
             if (!clip.IsSnippet && CanRegister(clip)) Add("登録する", () => Register(clip));

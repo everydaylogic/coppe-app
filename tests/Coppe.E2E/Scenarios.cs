@@ -2218,6 +2218,8 @@ internal static partial class Program
         });
 
         Try("新しく登録と上書き保存", SnippetNewAndOverwrite);
+        Try("検索の × と「すべて」で見る", SearchClearAndAll);
+        Try("画像として保存", SaveImageFile);
 
         Try("大きく表示", () =>
         {
@@ -3714,6 +3716,116 @@ internal static partial class Program
             });
         });
         Report("修飾キーが残らない", "", StuckKeys());
+    }
+
+    /// <summary>パネルの中に、その名前のボタンがあるか（待たずに見る）。</summary>
+    private static AutomationElement PanelButton(string name)
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        return panel.FindFirst(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.NameProperty, name)));
+    }
+
+    private static void SearchClearAndAll()
+    {
+        CloseAll();
+        Copy("見積りのメモ");
+        CopyImage();
+        Focus();
+        OpenTap(); Sleep(300);
+        Report("（何も打っていないときは）× が出ない", true, PanelButton("検索を消す") == null);
+        Type("見積り"); Sleep(500);
+        Report("文字を打つと、検索欄に × が出る", true, PanelButton("検索を消す") != null);
+        Shot("search-clear");
+        Invoke("検索を消す"); Sleep(400);
+        Report("× を押すと、検索が消える", "", SearchText());
+        Report("（消した後は）× が隠れる", true, PanelButton("検索を消す") == null);
+        Type("見積"); Sleep(400);
+        Report("× の後、そのまま続けて打てる", "見積", SearchText());
+        CloseAll();
+
+        // 画像のタブでは見つからないが、「すべて」にはある
+        OpenTap(); Sleep(300);
+        Tap(TAB); Tap(TAB); Sleep(400);
+        Type("見積り"); Sleep(600);
+        Shot("search-elsewhere");
+        Report("ほかのタブで見つからなければ、「すべて」で見るボタンが出る（件数つき）", true, PanelButton("「すべて」で見る（1件）") != null);
+        Invoke("「すべて」で見る（1件）"); Sleep(600);
+        AutomationElement all = Find("すべて", ControlType.RadioButton);
+        Report("押すと「すべて」に移り、同じ言葉のまま探す", "True 見積り", ((SelectionItemPattern)all.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected + " " + SearchText());
+        Report("（「すべて」では）見つかったものが出る", true, ShownNames().Contains("見積りのメモ"));
+        Type("ぽぽぽ"); Sleep(500);
+        Report("「すべて」で見つからないときは、ボタンは出ない", false, PanelTexts().Contains("「すべて」で見る"));
+        CloseAll();
+    }
+
+    private static void SaveImageFile()
+    {
+        CloseAll();
+        string folder = Path.Combine(Path.GetTempPath(), "coppe-save-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(folder);
+        CopyImage();
+        Copy("保存の試しの文");
+
+        // 文字の行には出ない
+        Focus();
+        OpenTap(); Sleep(300);
+        Invoke("その他"); Sleep(500);
+        Report("文字の行のメニューには「画像として保存…」がない", false, MenuNames().Contains("画像として保存…"));
+        Tap(ESC); Sleep(200);
+        CloseAll();
+
+        IntPtr Ask()
+        {
+            Focus();
+            OpenTap(); Sleep(300);
+            Tap(TAB); Tap(TAB); Sleep(500);      // 画像のタブ
+            Invoke("その他"); Sleep(500);
+            AutomationElement item = AutomationElement.RootElement.FindFirst(TreeScope.Descendants, new AndCondition(
+                new PropertyCondition(AutomationElement.NameProperty, "画像として保存…"), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem)))
+                ?? throw new Exception("メニューに「画像として保存…」がない");
+            System.Windows.Rect r = item.Current.BoundingRectangle;
+            Click((int)(r.Left + r.Width / 2), (int)(r.Top + r.Height / 2));     // 保存の画面は待つので、押すのはマウスで
+            return WaitWindow("画像を保存する場所を選ぶ");
+        }
+
+        // やめると、何も作らず、パネルに戻る
+        Ask();
+        Shot("save-dialog");
+        // 保存の画面を開いている間に Alt+V を押しても、パネルは閉じず、保存の画面が前に出る
+        Down(ALT); Tap('V'); Sleep(100); Up(ALT); Sleep(600);
+        IntPtr saveDialog = FindWindow(null, "画像を保存する場所を選ぶ");
+        Report("保存の画面を開いている間に Alt+V を押しても、パネルは閉じない", "True True True",
+            PanelVisible() + " " + (saveDialog != IntPtr.Zero) + " " + (GetForegroundWindow() == saveDialog));
+        Tap(ESC); Sleep(800);
+        // Alt を離すと、画面によってはキーの案内に移るだけのことがある。そのときはもう一度
+        if (FindWindow(null, "画像を保存する場所を選ぶ") != IntPtr.Zero) { Tap(ESC); Sleep(800); }
+        Report("保存の画面でやめると、パネルは開いたまま", true, PanelVisible());
+        CloseAll();
+
+        // 場所と名前を入れて保存する
+        string file = Path.Combine(folder, "保存した画像.png");
+        Ask();
+        Down(CTRL); Tap('A'); Up(CTRL);
+        Type(file); Sleep(200); Tap(ENTER);
+        for (int i = 0; i < 50 && !File.Exists(file); i++) Sleep(100);
+        Sleep(500);
+        string size = "なし";
+        if (File.Exists(file)) using (var b = new Bitmap(file)) size = b.Width + "x" + b.Height;
+        Report("画像として保存すると、PNG のファイルができる", "320x200", size);
+        Report("（保存した後も）パネルは開いたまま", true, PanelVisible());
+        // 一時フォルダは短い名前（RUNNER~1）と長い名前のどちらでも書かれうるので、中のファイルで確かめる
+        string remembered = File.ReadAllLines(Path.Combine(_data, "settings.ini")).FirstOrDefault(l => l.StartsWith("ImageFolder="))?.Substring(12) ?? "";
+        Report("保存したフォルダを覚えておく", true, remembered.Length > 0 && File.Exists(Path.Combine(remembered, "保存した画像.png")));
+        CloseAll();
+    }
+
+    /// <summary>今開いている右クリックのメニューの項目。</summary>
+    private static string[] MenuNames()
+    {
+        return AutomationElement.RootElement.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem))
+            .Cast<AutomationElement>().Select(m => m.Current.Name).ToArray();
     }
 
     private static string SearchText()

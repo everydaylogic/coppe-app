@@ -239,11 +239,16 @@
                                 Icon="M1,4.5 L1,1 L4.5,1 M11.5,1 L15,1 L15,4.5 M15,11.5 L15,15 L11.5,15 M4.5,15 L1,15 L1,11.5 M5,5 L11,5 M8,5 L8,11.5"/>
                 </StackPanel>
                 <Grid PreviewMouseLeftButtonDown="OnSearchPress">
-                    <TextBox x:Name="SearchBox" Height="34" InputMethod.IsInputMethodEnabled="True" Style="{StaticResource SearchField}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
+                    <TextBox x:Name="SearchBox" Height="34" Padding="33,6,32,6" InputMethod.IsInputMethodEnabled="True" Style="{StaticResource SearchField}" TextChanged="OnSearchChanged" AutomationProperties.Name="検索"/>
                     <Path x:Name="SearchIcon" Data="M6.5,1.5 A5,5 0 1 1 6.49,1.5 M10.2,10.2 L14.5,14.5" Width="16" Height="16" Margin="10,0,0,0" IsHitTestVisible="False"
                           HorizontalAlignment="Left" VerticalAlignment="Center" Stroke="{DynamicResource Sub}" StrokeThickness="1.5" StrokeEndLineCap="Round"/>
                     <ContentControl x:Name="SearchCap" Style="{StaticResource Cap}" Content="F" Margin="8,0,0,0" HorizontalAlignment="Left" Visibility="Collapsed"/>
                     <TextBlock x:Name="SearchHint" Text="検索" FontSize="13" Foreground="{DynamicResource Sub}" IsHitTestVisible="False" Margin="36,0,0,0" VerticalAlignment="Center"/>
+                    <!-- 打った文字を消す。文字があるときだけ出す -->
+                    <Button x:Name="SearchClear" Style="{StaticResource Quiet}" Padding="0" Width="26" Height="26" Margin="0,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Click="OnSearchClear" ToolTip="検索を消す（Esc）" AutomationProperties.Name="検索を消す" Visibility="Collapsed">
+                        <Path Data="M4,4 L12,12 M12,4 L4,12" Width="16" Height="16" Stroke="{DynamicResource Sub}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
                 </Grid>
             </DockPanel>
 
@@ -402,6 +407,8 @@
                 <TextBlock x:Name="EmptyText" Foreground="{DynamicResource Sub}" TextAlignment="Center" TextWrapping="Wrap" LineHeight="24" IsHitTestVisible="False"/>
                 <!-- 登録したものが1つもないときは、ここから始められるように -->
                 <Button x:Name="EmptyAdd" Style="{StaticResource Main}" HorizontalAlignment="Center" Margin="0,16,0,0" Focusable="False" Click="OnAddSnippet">＋ 登録する</Button>
+                <!-- このタブでは見つからなくても、「すべて」にはあるとき -->
+                <Button x:Name="EmptyAll" Style="{StaticResource Plain}" HorizontalAlignment="Center" Margin="0,14,0,0" Focusable="False" Click="OnSearchAll" Visibility="Collapsed"/>
             </StackPanel>
 
             <!-- ボタンのない所をつかんでも、パネルが動く -->
