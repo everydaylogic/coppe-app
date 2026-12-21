@@ -176,6 +176,20 @@ namespace Coppe.Core
             Append(OpPut, snippet);
         }
 
+        /// <summary>
+        /// 登録したものの並びを変える。moving を target の前（after なら後ろ）へ動かす。
+        /// 並びは保存ファイルの中の順番なので、書き直して残す。書き直せなければ、次に整理するときに残る。
+        /// </summary>
+        public bool MoveSnippet(Clip moving, Clip target, bool after)
+        {
+            if (moving == null || target == null || moving == target || !_snippets.Contains(moving) || !_snippets.Contains(target)) return false;
+            _snippets.Remove(moving);
+            _snippets.Insert(_snippets.IndexOf(target) + (after ? 1 : 0), moving);
+            try { Compact(); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { _staleRecords += 1; }
+            return true;
+        }
+
         /// <summary>履歴の1件を登録したもの用に複製する。保存は SaveSnippet で行う。</summary>
         public Clip ToSnippet(Clip source)
         {

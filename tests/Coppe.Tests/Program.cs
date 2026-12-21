@@ -465,6 +465,26 @@ internal static class Tests
         Equal("*" + new string('あ', Inserts.PreviewLength - 1) + "…", Show(Inserts.Preview("{コピー中}", now, emoji)));
     }
 
+    public static void 登録したものの並びを変えると起動し直しても残る(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            foreach (string t in new[] { "A", "B", "C", "D" }) s.SaveSnippet(new Clip { Kind = ClipKind.Text, Text = t });
+            Clip a = s.Snippets[0], c = s.Snippets[2], d = s.Snippets[3];
+            True(s.MoveSnippet(d, a, false), "D を A の前へ");
+            Equal("D,A,B,C", string.Join(",", s.Snippets.Select(x => x.Text)));
+            True(s.MoveSnippet(d, c, true), "D を C の後ろへ（一番下）");
+            Equal("A,B,C,D", string.Join(",", s.Snippets.Select(x => x.Text)));
+            True(s.MoveSnippet(a, c, false), "A を C の前へ");
+            Equal("B,A,C,D", string.Join(",", s.Snippets.Select(x => x.Text)));
+            True(!s.MoveSnippet(a, a, true), "自分の所へは動かさない");
+            Clip history = s.AddText(ClipKind.Text, "履歴", T0);
+            True(!s.MoveSnippet(history, a, true), "履歴は動かさない");
+        }
+        using (var s = new ClipStore(dir, Key))
+            Equal("B,A,C,D", string.Join(",", s.Snippets.Select(x => x.Text)));
+    }
+
     public static void 画像は上限を超えると古い順に消える(string dir)
     {
         using (var s = new ClipStore(dir, Key))

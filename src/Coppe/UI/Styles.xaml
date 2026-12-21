@@ -69,6 +69,7 @@
     <Geometry x:Key="IconFiles" po:Freeze="True">M3.8,6.2 A1.2,1.2 0 0 1 5,5 L8.4,5 L10,6.8 L15,6.8 A1.2,1.2 0 0 1 16.2,8 L16.2,14.8 A1.2,1.2 0 0 1 15,16 L5,16 A1.2,1.2 0 0 1 3.8,14.8 Z M3.8,8.6 L16.2,8.6</Geometry>
     <Geometry x:Key="IconSnippet" po:Freeze="True">M10,4.6 L11.6,7.9 L15.2,8.4 L12.6,10.9 L13.2,14.5 L10,12.8 L6.8,14.5 L7.4,10.9 L4.8,8.4 L8.4,7.9 Z</Geometry>
     <Geometry x:Key="IconImage" po:Freeze="True">M6,5.5 L14,5.5 A1.5,1.5 0 0 1 15.5,7 L15.5,13 A1.5,1.5 0 0 1 14,14.5 L6,14.5 A1.5,1.5 0 0 1 4.5,13 L4.5,7 A1.5,1.5 0 0 1 6,5.5 Z M5,13 L8.2,10 L10.5,12 L12.1,10.6 L15,13 M11.4,8.2 A0.9,0.9 0 1 0 13.2,8.2 A0.9,0.9 0 1 0 11.4,8.2</Geometry>
+    <Geometry x:Key="IconGrip" po:Freeze="True">M7.5,4.6 L7.5,5.4 M12.5,4.6 L12.5,5.4 M7.5,9.6 L7.5,10.4 M12.5,9.6 L12.5,10.4 M7.5,14.6 L7.5,15.4 M12.5,14.6 L12.5,15.4</Geometry>
     <Geometry x:Key="IconPin" po:Freeze="True">M7.5,4 L12.5,4 M8.5,4 L8.5,8.5 L6,11 L14,11 L11.5,8.5 L11.5,4 M10,11 L10,16</Geometry>
     <!-- BIZ UDPゴシックは、WPF だと p や g の下が欠けるので使わない -->
     <FontFamily x:Key="UiFont">Yu Gothic UI, Meiryo UI, Segoe UI</FontFamily>
@@ -230,6 +231,12 @@
                             <Path Data="{StaticResource IconPin}" Stroke="{DynamicResource Ink}" Width="20" Height="20" StrokeThickness="1.6"
                                   StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                         </Border>
+                        <!-- 登録した画像にマウスを乗せたときに出すつまみ -->
+                        <Border x:Name="GripOver" Width="26" Height="26" CornerRadius="7" Background="{DynamicResource Paper}" Opacity="0.92"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                            <Path Data="{StaticResource IconGrip}" Stroke="{DynamicResource Ink}" Width="20" Height="20" StrokeThickness="2.2"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Border>
                         <!-- ピン留めの印 -->
                         <Grid x:Name="Badge" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-6,-5" Visibility="Collapsed">
                             <Ellipse Fill="{DynamicResource Brand}" Stroke="{DynamicResource Paper}" StrokeThickness="1.5"/>
@@ -304,6 +311,40 @@
                             <Setter Property="ToolTip" Value="{x:Null}"/>
                             <Setter Property="IsHitTestVisible" Value="False"/>
                         </DataTrigger>
+                        <!-- 並べ替えられる間は、登録したものの左がつまみになる。マウスを乗せると ⋮⋮ の形に変わる -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding CanPin}" Value="False"/>
+                                <Condition Binding="{Binding (ui:Reorder.Enabled), RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="IsHitTestVisible" Value="True"/>
+                            <Setter Property="Cursor" Value="SizeAll"/>
+                            <Setter Property="ToolTip" Value="つかんで動かすと、並べ替えられます（Ctrl+↑↓ でも）"/>
+                            <Setter Property="AutomationProperties.Name" Value="並べ替え"/>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
+                                <Condition Binding="{Binding CanPin}" Value="False"/>
+                                <Condition Binding="{Binding (ui:Reorder.Enabled), RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Tile" Property="Background" Value="{DynamicResource Tint24}"/>
+                            <Setter TargetName="Glyph" Property="Data" Value="{StaticResource IconGrip}"/>
+                            <Setter TargetName="Glyph" Property="Stroke" Value="{DynamicResource Ink}"/>
+                            <Setter TargetName="Glyph" Property="StrokeThickness" Value="2.2"/>
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="moved"/>
+                                <Condition Binding="{Binding CanPin}" Value="False"/>
+                                <Condition Binding="{Binding (ui:Reorder.Enabled), RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True"/>
+                                <Condition Binding="{Binding HasPicture}" Value="True"/>
+                                <Condition Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="thumb"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="GripOver" Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

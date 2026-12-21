@@ -17,7 +17,7 @@ using System.Windows.Forms;
 // 実行中はキーボードとクリップボードを占有するので、普段使いのPCでは動かさないこと。
 internal static partial class Program
 {
-    private const int ALT = 0x12, CTRL = 0x11, SHIFT = 0x10, ENTER = 0x0D, TAB = 0x09, ESC = 0x1B, DOWN = 0x28;
+    private const int ALT = 0x12, CTRL = 0x11, SHIFT = 0x10, ENTER = 0x0D, TAB = 0x09, ESC = 0x1B, DOWN = 0x28, UP = 0x26;
 
     private static string _exe, _shots, _data;
     private static Process _coppe;
