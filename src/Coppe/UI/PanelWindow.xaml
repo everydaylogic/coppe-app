@@ -278,9 +278,13 @@
                                     <StackPanel>
                                         <!-- ピン留めと、それ以外の境目 -->
                                         <Button x:Name="Border" Style="{StaticResource PinLine}" Content="{Binding Boundary}" Click="OnPinLine" Visibility="Collapsed"/>
-                                        <Border x:Name="Box" Background="Transparent" CornerRadius="7" Margin="8,0" Padding="10,0">
-                                            <ContentPresenter/>
-                                        </Border>
+                                        <Grid Margin="8,0">
+                                            <Border x:Name="Box" Background="Transparent" CornerRadius="7" Padding="10,0">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <!-- 開いたまま続けて貼ったとき、貼った行を一瞬だけ濃くする -->
+                                            <Border x:Name="Flash" CornerRadius="7" Background="{DynamicResource Brand}" Opacity="0" IsHitTestVisible="False"/>
+                                        </Grid>
                                     </StackPanel>
                                     <ControlTemplate.Triggers>
                                         <DataTrigger Binding="{Binding HasBoundary}" Value="True">
@@ -439,6 +443,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Border Background="{DynamicResource Paper}" Padding="18,18,18,10" MouseLeftButtonDown="OnDragBar">
                 <TextBlock x:Name="FillTitle" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
@@ -449,7 +454,10 @@
                     <TextBlock x:Name="FillBody" FontSize="16" TextWrapping="Wrap" LineHeight="27"/>
                 </ScrollViewer>
             </Border>
-            <DockPanel Grid.Row="2" Margin="18,14,18,18" LastChildFill="False">
+            <!-- 差し込み（{今日} など）があるときだけ出す -->
+            <TextBlock x:Name="FillNote" Grid.Row="2" Margin="20,8,18,0" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" Visibility="Collapsed"
+                       Text="点線の所は、貼るときの日付や時刻、コピー中のものに置き換わります"/>
+            <DockPanel Grid.Row="3" Margin="18,14,18,18" LastChildFill="False">
                 <TextBlock x:Name="FillHint" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center"/>
                 <Button x:Name="FillOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Click="OnFillOk"/>
                 <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="0,0,10,0" Click="OnFillCancel">戻る</Button>

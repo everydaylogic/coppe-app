@@ -1901,6 +1901,14 @@ internal static partial class Program
     // ======== 穴埋め、大きく表示、書き出しと読み込み ========
 
     /// <summary>パネルに出ている文字を全部つなげる。</summary>
+    /// <summary>入力して貼る画面の、文と説明の文字。後ろに隠れている一覧の文字は入れない。</summary>
+    private static string FillTexts()
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        return string.Join("|", new[] { "FillBody", "FillNote" }.Select(id =>
+            panel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id))?.Current.Name ?? ""));
+    }
+
     private static string PanelTexts()
     {
         AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
@@ -2084,6 +2092,11 @@ internal static partial class Program
                 CloseAll();
             });
             Check("やめた後、元のアプリにそのまま打てる", "ok", () => Type("ok"));
+            OpenTap();
+            Down(SHIFT); Tap(TAB); Up(SHIFT); Sleep(300);
+            Tap(ENTER); Sleep(600);
+            Report("差し込みのない穴埋めでは、点線の説明は出ない", "True False", FillTexts().Contains("お世話になっております") + " " + FillTexts().Contains("点線の所は"));
+            CloseAll();
             Check("入力せずに貼り付けることもできる", "{{宛名}}さま　お世話になっております。", () =>
             {
                 OpenTap();
@@ -2190,6 +2203,7 @@ internal static partial class Program
 
             // 全角で打ったものと、穴埋めといっしょに使うもの
             string week = "日月火水木金土"[(int)d.DayOfWeek].ToString();
+            string fillShown = "";
             foreach (string body in new[] { "｛今日：月日（曜）｝に伺います", "{{宛名}}さま{カーソル}　{今日:和暦}" })
             {
                 OpenTap();
@@ -2211,10 +2225,15 @@ internal static partial class Program
                         Tap(ENTER); Sleep(600);
                         Type("佐藤"); Sleep(200);
                         Shot("insert-fill");
+                        fillShown = FillTexts();
                         Tap(ENTER); Sleep(900);
                         Type("、");
                     });
             }
+            Console.WriteLine("      入力して貼る画面の文字: " + fillShown);
+            Report("入力して貼る画面では、差し込みの所に今の中身を見せる（{カーソル} は見せない）", "True False False",
+                fillShown.Contains("令和" + (d.Year - 2018) + "年" + d.Month + "月" + d.Day + "日") + " " + fillShown.Contains("{今日") + " " + fillShown.Contains("カーソル"));
+            Report("（差し込みがあるときは）点線の所の説明が出る", true, fillShown.Contains("点線の所は"));
         });
 
         Try("新しく登録と上書き保存", SnippetNewAndOverwrite);
@@ -3347,6 +3366,49 @@ internal static partial class Program
         ((ValuePattern)box.GetCurrentPattern(ValuePattern.Pattern)).SetValue(text);
     }
 
+    /// <summary>選んでいる行の明るさを見張りながら act を行う。「はじめ 一番暗い 最後」を返す。</summary>
+    private static string WatchFlash(Action act)
+    {
+        AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        AutomationElement row = panel.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()
+            .First(i => ((SelectionItemPattern)i.GetCurrentPattern(SelectionItemPattern.Pattern)).Current.IsSelected);
+        System.Windows.Rect r = row.Current.BoundingRectangle;
+        var area = new Rectangle((int)r.Left + 14, (int)r.Top + 4, (int)r.Width - 28, (int)r.Height - 8);
+        SetCursorPos(area.Right + 200, area.Top);       // マウスの色が混ざらないように
+        Sleep(200);
+        int calm = Shade(area), darkest = calm;
+        Shot("flash-before");
+        act();
+        var clock = Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 1300) { darkest = Math.Min(darkest, Shade(area)); Sleep(10); }
+        Sleep(300);
+        Shot("flash-after");
+        return calm + " " + darkest + " " + Shade(area);
+    }
+
+    /// <summary>
+    /// はっきり暗くなって（20以上）、その後、濃いままで残っていない（はじめより暗くない）。
+    /// 貼った後は、パネルが文字カーソルをよけて少し下へ動くので、見ている場所が行の境目にずれ、はじめより明るくなることがある。
+    /// </summary>
+    private static bool Flashed(string watch)
+    {
+        int[] v = watch.Split(' ').Select(int.Parse).ToArray();
+        return v[0] - v[1] >= 20 && v[2] >= v[0] - 4;
+    }
+
+    /// <summary>画面のその場所の、平均の明るさ（0〜255）。</summary>
+    private static int Shade(Rectangle area)
+    {
+        using (var b = new Bitmap(area.Width, area.Height))
+        {
+            using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+            long sum = 0, count = 0;
+            for (int y = 0; y < b.Height; y += 3)
+                for (int x = 0; x < b.Width; x += 3) { Color c = b.GetPixel(x, y); sum += c.R + c.G + c.B; count++; }
+            return (int)(sum / (3 * count));
+        }
+    }
+
     private static void HoldOpen()
     {
         Down(ALT); Tap('V'); WaitPanel(true); Sleep(600);
@@ -3410,6 +3472,24 @@ internal static partial class Program
             Report("（メニューから）貼った後もパネルは開いたまま", "True True", staying);
             Report("（開いたまま）キーが残らない", "", StuckKeys());
             Check("Cの直後に離せば、二重に貼らない", "さん\r\n", () => { HoldOpen(); Tap('C'); Sleep(700); Up(ALT); Sleep(400); });
+            // 開いたまま続けて貼ると、貼った行が一瞬だけ濃くなり、すぐ元に戻る
+            string flash = "";
+            Check("Cで貼ると、貼った行が一瞬濃くなる（貼るのは1回）", "さん\r\n", () =>
+            {
+                HoldOpen();
+                flash = WatchFlash(() => Tap('C'));
+                Up(ALT); Sleep(400);
+            });
+            Console.WriteLine("      行の明るさ（C）: " + flash);
+            Report("（C で）行が濃くなり、元に戻る", true, Flashed(flash));
+            Check("開いたまま Shift+Enter でも、貼った行が一瞬濃くなる", "さん\r\n", () =>
+            {
+                OpenTap(); Sleep(400);
+                flash = WatchFlash(() => { Down(SHIFT); Tap(ENTER); Up(SHIFT); });
+                CloseAll();
+            });
+            Console.WriteLine("      行の明るさ（Shift+Enter）: " + flash);
+            Report("（Shift+Enter で）行が濃くなり、元に戻る", true, Flashed(flash));
             Check("手早く続けても、順番どおりに全部貼れる", "さん\r\nに\r\nいち\r\nhttps://example.com/access", () =>
             {
                 HoldOpen();

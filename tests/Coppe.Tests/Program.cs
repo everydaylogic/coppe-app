@@ -450,6 +450,21 @@ internal static class Tests
         }
     }
 
+    public static void 入力して貼る画面では差し込みの中身を見せる(string dir)
+    {
+        var now = new DateTime(2026, 12, 21, 9, 5, 0);
+        string Show(List<Inserts.Piece> pieces) => string.Join("|", pieces.Select(p => (p.Insert ? (p.Missing ? "!" : "*") : "") + p.Text));
+        Equal("*12月21日（月）|に伺います。|*9:05|、資料は|*見積書| です。",
+            Show(Inserts.Preview("{今日:月日（曜）}に伺います。{時刻}、資料は{コピー中}{カーソル} です。", now, "見積書")));
+        Equal("宛名 |!（コピーなし）", Show(Inserts.Preview("宛名 {コピー中}", now, "")));
+        Equal("{今日:へんな書き方} と {{宛名}}", Show(Inserts.Preview("{今日:へんな書き方} と {{宛名}}", now, "x")));
+        Equal("*" + new string('あ', Inserts.PreviewLength) + "…", Show(Inserts.Preview("｛コピー中｝", now, new string('あ', 5000))));
+        Equal("", Show(Inserts.Preview("{カーソル}", now, "")));
+        // 切れ目に絵文字（2つで1文字）があっても、半分に切らない
+        string emoji = new string('あ', Inserts.PreviewLength - 1) + "😀" + "続き";
+        Equal("*" + new string('あ', Inserts.PreviewLength - 1) + "…", Show(Inserts.Preview("{コピー中}", now, emoji)));
+    }
+
     public static void 画像は上限を超えると古い順に消える(string dir)
     {
         using (var s = new ClipStore(dir, Key))

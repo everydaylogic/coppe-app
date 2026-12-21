@@ -1500,6 +1500,7 @@ namespace Coppe.UI
         private async Task PasteOneMore(Task before, Clip clip, IntPtr target)
         {
             HoldKeyboard.IPause hold = null;
+            Clip picked = clip;
             await before;
             // 開いたままのときは、貼り付け先に移って貼り、パネルに戻ってくる
             bool open = _mode == Mode.Open;
@@ -1524,6 +1525,7 @@ namespace Coppe.UI
                 hold = _mode == Mode.Hold ? _keys.Pause() : null;
                 bool sent = hold != null ? await KeySender.PasteWhileHeldAsync(target, hold, enter) : await KeySender.PasteIntoAsync(target, enter);
                 if (!sent) _notify("貼り付けできませんでした", "貼り付けたい場所で、もう一度お試しください。");
+                else FlashRow(picked);
                 await Task.Delay(150);      // 貼り付け先が読み終える前に、次のものに置き換えない
                 FollowCaret(target);
                 if (clip.Kind == ClipKind.Image) ImageTools.ReleaseMemoryLater();
@@ -1538,6 +1540,24 @@ namespace Coppe.UI
                 hold?.Dispose();
                 if (open) BackToPanel(focused);
             }
+        }
+
+        /// <summary>
+        /// 開いたまま続けて貼ったとき、貼った行を一瞬だけ濃くする。貼ったことが、貼り付け先を見なくても分かるように。
+        /// 一覧が作り直されて、その行がもう見えていなければ、何もしない。
+        /// </summary>
+        private void FlashRow(Clip clip)
+        {
+            if (_mode != Mode.Hold && _mode != Mode.Open) return;
+            ClipRow row = _rows.FirstOrDefault(r => r.Clip == clip);
+            if (row == null || !(Items.ItemContainerGenerator.ContainerFromItem(row) is ListBoxItem item)) return;
+            if (!(item.Template?.FindName("Flash", item) is Border flash)) return;
+            var blink = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(380) };
+            blink.KeyFrames.Add(new LinearDoubleKeyFrame(0.3, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(60))));
+            blink.KeyFrames.Add(new LinearDoubleKeyFrame(0.3, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(180))));
+            blink.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(380))));
+            blink.Completed += (s, e) => flash.BeginAnimation(OpacityProperty, null);
+            flash.BeginAnimation(OpacityProperty, blink);
         }
 
         private void BackToPanel(IInputElement focused)
@@ -2371,9 +2391,22 @@ namespace Coppe.UI
         private void WriteFill()
         {
             FillBody.Inlines.Clear();
+            // 差し込みの中身は、この画面を開いた時のもの。貼るときは、貼る時の中身に置き換える
+            DateTime now = DateTime.Now;
+            string copied = CopiedNow();
+            bool inserts = false;
             foreach (Blanks.Part part in Blanks.Split(_fillText))
             {
-                if (part.Name == null) { FillBody.Inlines.Add(new Run(part.Text)); continue; }
+                if (part.Name == null)
+                {
+                    foreach (Inserts.Piece piece in Inserts.Preview(part.Text, now, copied))
+                    {
+                        if (!piece.Insert) { FillBody.Inlines.Add(new Run(piece.Text)); continue; }
+                        inserts = true;
+                        FillBody.Inlines.Add(InsertRun(piece));
+                    }
+                    continue;
+                }
                 // 欄の左は、余白ではなく空白で空ける。折り返して行の始まりに来たときは消えるので、上下の行と左端がそろう
                 string before = (FillBody.Inlines.LastInline as Run)?.Text;
                 if (before == null ? FillBody.Inlines.Count > 0 : !before.EndsWith("\n")) FillBody.Inlines.Add(new Run(" "));
@@ -2386,6 +2419,18 @@ namespace Coppe.UI
                 else FillBody.Inlines.Add(new InlineUIContainer(MakeBlank(part.Name)) { BaselineAlignment = BaselineAlignment.Center });
                 FillBody.Inlines.Add(new Run(" ") { FontSize = 8 });
             }
+            FillNote.Visibility = inserts ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>差し込みの所。点線の下線と薄い地で、自分で打った文と見分けられるようにする。</summary>
+        private Run InsertRun(Inserts.Piece piece)
+        {
+            var run = new Run(piece.Text);
+            run.SetResourceReference(TextElement.BackgroundProperty, "Surface");
+            if (piece.Missing) run.SetResourceReference(TextElement.ForegroundProperty, "Sub");
+            var pen = new Pen((Brush)FindResource("Sub"), 1) { DashStyle = DashStyles.Dot };
+            run.TextDecorations = new TextDecorationCollection { new TextDecoration(TextDecorationLocation.Underline, pen, 2, TextDecorationUnit.FontRecommended, TextDecorationUnit.Pixel) };
+            return run;
         }
 
         private Grid MakeBlank(string name)

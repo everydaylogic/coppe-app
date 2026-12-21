@@ -69,6 +69,44 @@ namespace Coppe.Core
             return filled;
         }
 
+        /// <summary>見せるための一切れ。差し込みの所は Insert が true で、Text はその時の中身。</summary>
+        public sealed class Piece
+        {
+            public string Text;
+            public bool Insert;
+            /// <summary>{コピー中} で、コピーしているものがないとき。</summary>
+            public bool Missing;
+        }
+
+        /// <summary>{コピー中} を見せるときの長さの上限。長い文をコピーしていても、画面が埋まらないように。</summary>
+        public const int PreviewLength = 200;
+
+        /// <summary>
+        /// 入力して貼る画面で見せるために、文を差し込みの所とそれ以外に分ける。差し込みの所は、その時の中身にする。
+        /// {カーソル} は見せない。{コピー中} が空なら「（コピーなし）」。知らない書き方は、そのままの文字。
+        /// </summary>
+        public static List<Piece> Preview(string text, DateTime now, string copied)
+        {
+            var pieces = new List<Piece>();
+            if (string.IsNullOrEmpty(text)) return pieces;
+            int start = 0;
+            void Plain(int end) { if (end > start) pieces.Add(new Piece { Text = text.Substring(start, end - start) }); }
+            foreach (Match m in Pattern.Matches(text))
+            {
+                string value = Value(m, now, copied ?? "");
+                if (value == null) continue;
+                Plain(m.Index);
+                start = m.Index + m.Length;
+                if (m.Groups[1].Value == Cursor) continue;
+                bool missing = m.Groups[1].Value == Copied && value.Length == 0;
+                if (missing) value = "（コピーなし）";
+                else if (value.Length > PreviewLength) value = ClipText.Head(value, PreviewLength) + "…";     // 絵文字を半分に切らない
+                pieces.Add(new Piece { Text = value, Insert = true, Missing = missing });
+            }
+            Plain(text.Length);
+            return pieces;
+        }
+
         /// <summary>
         /// 文字カーソルを、この文字の並びの頭まで戻すのに ← を何回押すか。
         /// 改行（\r\n）は1回、絵文字のような2つで1文字のものも1回。
