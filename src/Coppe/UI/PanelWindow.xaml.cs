@@ -119,7 +119,12 @@ namespace Coppe.UI
             _keys.Cancelled += HidePanel;
 
             _hwnd = new WindowInteropHelper(this).EnsureHandle();
-            HwndSource.FromHwnd(_hwnd).AddHook(WndProc);
+            HwndSource source = HwndSource.FromHwnd(_hwnd);
+            source.AddHook(WndProc);
+            // GPU を使わずに描く。GPU を通すと、隠してまた出したときに、最初に全体を描いた分が画面から失われ、
+            // 後で変わった所だけが見えて、残りは後ろの窓が透けることがある（試験用のパソコンで、開いた回の約2.5%）。
+            // 描き直しを頼む方法では、直るまで欠けて見え、Alt を離すとまた欠けた。小さな窓なので、GPU なしでも十分に速い
+            source.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
             int round = 2;  // DWMWCP_ROUND
             Native.DwmSetWindowAttribute(_hwnd, 33, ref round, sizeof(int));
             PaintFrame();

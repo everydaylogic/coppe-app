@@ -3181,6 +3181,57 @@ internal static partial class Program
     }
 
     /// <summary>ピン留めの境目と、マウスでの付け外し、スクロールの量。</summary>
+    /// <summary>
+    /// パネルを何度開いても、欠けずに全部描かれる。
+    /// 隠してまた出したときに、一部しか描かれず後ろの窓が透けることがあった（開いた回の約2.5%。Alt を押したままでは約0.7%）。
+    /// たまにしか起きないので、何度も開いて確かめる。
+    /// </summary>
+    private static void PanelPainted()
+    {
+        CloseAll();
+        Focus();
+        OpenTap();
+        GetWindowRect(FindWindow(null, "coppe パネル"), out RECT r);
+        CloseAll(); Sleep(300);
+        // パネルの左端の余白は、行を選んでいても、いつも地の色（白）。白くない所が、描かれていない所
+        string Look()
+        {
+            var line = new StringBuilder();
+            using (var b = new Bitmap(1, r.Bottom - r.Top))
+            {
+                using (Graphics g = Graphics.FromImage(b)) g.CopyFromScreen(r.Left + 4, r.Top, 0, 0, b.Size);
+                for (int y = 60; y < b.Height - 50; y += 10) { Color c = b.GetPixel(0, y); line.Append(c.R + c.G + c.B > 750 ? '.' : '#'); }
+            }
+            return line.ToString();
+        }
+        string behind = Look();
+        Report("（試験の用意）パネルの後ろは白くないので、欠けていれば分かる", true, behind.Count(c => c == '#') >= 15);
+
+        int bad = 0;
+        void Check(string when, int round)
+        {
+            string seen = Look();
+            if (!seen.Contains('#')) return;
+            Console.WriteLine("      欠け " + when + " " + round + "回目 " + seen);
+            if (++bad <= 2) Shot("panel-partial");
+        }
+        for (int i = 1; i <= 100; i++)
+        {
+            Focus(); OpenTap();
+            Check("短く押して開いた", i);
+            CloseAll(); Sleep(100);
+        }
+        for (int i = 1; i <= 40; i++)
+        {
+            Focus();
+            Down(ALT); Tap('V'); WaitPanel(true); Sleep(600);
+            Check("押したまま", i);
+            Tap('X'); Sleep(100); Up(ALT); Sleep(200);
+            CloseAll();
+        }
+        Report("パネルを140回開いても、欠けずに全部描かれる", 0, bad);
+    }
+
     private static void Pins()
     {
         string First() => VisibleRows()[0].Key;
@@ -3193,6 +3244,7 @@ internal static partial class Program
         StartCoppe();
         CloseAll();
         foreach (string t in new[] { "いち", "に", "さん", "よん", "ご" }) Copy(t);
+        Try("パネルが欠けずに描かれる", PanelPainted);
         Try("少ない件数", () =>
         {
             Focus(); Ui(() => _box.Text = "");
