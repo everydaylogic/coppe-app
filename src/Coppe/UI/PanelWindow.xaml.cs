@@ -129,6 +129,8 @@ namespace Coppe.UI
             Native.DwmSetWindowAttribute(_hwnd, 33, ref round, sizeof(int));
             PaintFrame();
             Theme.Changed += PaintFrame;
+            // 中の画像も、初めて出るときに同じ知らせを上げてくる。パネルそのものの拡大率が変わったときだけ
+            DpiChanged += (s, e) => { if (e.OriginalSource == this) DropReorder(); };
             SetActivatable(false);
 
             _frontWatch = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -492,7 +494,7 @@ namespace Coppe.UI
             if (_menu != null) _menu.IsOpen = false;
             _ask.Hide();
             ForgetUndo();
-            StopReorder(false);     // つまみを押したまま閉じても、次に開いたときに残さない
+            DropReorder();      // 行をつかんだまま閉じても、次に開いたときに残さない
             Hide();
             ThumbCache.Clear();
             if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
@@ -523,6 +525,7 @@ namespace Coppe.UI
 
         private void Reload(ClipFilter filter, Clip keep = null)
         {
+            DropReorder();
             _filter = filter;
             bool snippets = filter == ClipFilter.Snippets;
             if (snippets) BuildFolderChips();
@@ -627,6 +630,7 @@ namespace Coppe.UI
             ScrollViewer scroller = Scroller;
             if (scroller == null) return;
             e.Handled = true;
+            SettleRows();
             int lines = SystemParameters.WheelScrollLines;
             double notch = lines < 0 ? scroller.ViewportHeight : lines * (_easy ? 28 : _large ? 30 : 17);
             scroller.ScrollToVerticalOffset(scroller.VerticalOffset - notch * e.Delta / 120);
@@ -639,6 +643,7 @@ namespace Coppe.UI
         {
             if ((_mode != Mode.Hold && _mode != Mode.Open) || _easy) return;
             if (!_large && Selected == null) return;
+            DropReorder();
             // 今見えている所のまま大きくする。選んでいる行が見えていればその行、見えていなければ一番上に見えている行を、同じ高さに保つ
             ScrollViewer scroll = ListScroll();
             ClipRow anchor = null;
@@ -975,6 +980,14 @@ namespace Coppe.UI
 
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            // 行を動かしている間は、Esc でやめるだけ。ほかのキーで、一覧が変わったり消えたりしないように
+            if (_reordering)
+            {
+                if (e.Key == Key.Escape) StopReorder(false);
+                e.Handled = true;
+                return;
+            }
+            SettleRows();
             if (IsAltKey(e)) { e.Handled = true; return; }
             if (_ask.IsOpen)
             {
@@ -1026,7 +1039,7 @@ namespace Coppe.UI
                     break;
                 case Key.Tab: CycleTab((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); break;
                 case Key.Escape:
-                    if (_gripRow != null) StopReorder(false);
+                    if (_gripRow != null) StopReorder(false);       // 押しただけで、まだ動かしていない
                     else if (SearchBox.Text.Length > 0) SearchBox.Text = "";
                     else CloseAndReturn();
                     break;
@@ -1167,6 +1180,8 @@ namespace Coppe.UI
             // 1回目で行の高さが変わり、2回目が隣の行に当たることがあるので、1回目の行を使う
             bool twice = e.ClickCount == 2 && _clickedRow != null && unchecked(now - _clickedTick) <= Native.GetDoubleClickTime();
             _pressedRow = twice ? _clickedRow : null;
+            // 登録したものは、行のどこでもつかんで並べ替えられる。続けて押した2回目でも、動かせば貼り付けずに並べ替える
+            if (twice || fresh) Grip((ClipRow)row, e, new Size(RowGrip, RowGrip));
             if (twice || !fresh) return;
             _clickedRow = row;
             _clickedTick = now;

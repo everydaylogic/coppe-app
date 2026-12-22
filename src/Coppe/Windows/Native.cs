@@ -76,6 +76,9 @@ namespace Coppe.Windows
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
         [DllImport("user32.dll")] public static extern int GetMessagePos();
         [DllImport("user32.dll")] public static extern int GetDoubleClickTime();
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] private static extern bool SystemParametersInfo(uint action, uint param, out int value, uint flags);
+        /// <summary>Windows の設定の「アニメーション効果」が入っているか（SPI_GETCLIENTAREAANIMATION）。</summary>
+        public static bool AnimationsOn() => !SystemParametersInfo(0x1042, 0, out int on, 0) || on != 0;
         [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
 
         [StructLayout(LayoutKind.Sequential)]

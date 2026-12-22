@@ -387,9 +387,14 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <!-- 登録したものを並べ替えるときの、置く場所の線 -->
-            <Border x:Name="DropLine" Grid.Row="3" Height="2" VerticalAlignment="Top" CornerRadius="1" Background="{DynamicResource Brand}"
-                    IsHitTestVisible="False" Visibility="Collapsed"/>
+            <!-- 登録したものを並べ替えるときの、つかんで浮かせた行（絵にして、一覧の上に重ねる） -->
+            <Canvas x:Name="LiftLayer" Grid.Row="3" ClipToBounds="True" IsHitTestVisible="False" Visibility="Collapsed">
+                <Image x:Name="Lifted" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor">
+                    <Image.RenderTransform>
+                        <TranslateTransform/>
+                    </Image.RenderTransform>
+                </Image>
+            </Canvas>
 
             <!-- 消した直後だけ、一覧の下に重ねて出す。一覧は動かさない -->
             <Grid x:Name="UndoBar" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,10" Panel.ZIndex="5" Visibility="Collapsed">

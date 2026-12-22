@@ -34,6 +34,7 @@ internal static partial class Program
             case "easy": Easy(); break;
             case "pins": Pins(); break;
             case "mouse": MouseOnly(); break;
+            case "lift": Lift(); break;
             case "copies": StartCoppe(); Copies(200); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
@@ -571,7 +572,7 @@ internal static partial class Program
         Shot("reorder-grip");      // マウスを乗せると ⋮⋮ になる
         Report("つまみに乗せても、カーソルはふつうの矢印", "矢印", CursorName());
         Drag(grip, new Point(grip.X, (int)a.Top + 4)); Sleep(300);
-        Report("動かしている間も、カーソルはふつうの矢印", "矢印", CursorName());
+        Report("動かしている間は、握った手のカーソル", true, CursorName().StartsWith("ほか"));
         Shot("reorder-drag");
         Drop(); Sleep(600);
         Report("つまみをつかんで、A の上へドラッグすると一番上へ", "D,A,B,C", Order());
@@ -3193,11 +3194,26 @@ internal static partial class Program
     /// <summary>一覧に見えている行を、上から順に。</summary>
     private static List<KeyValuePair<string, Rectangle>> VisibleRows()
     {
+        // スクロールしている間は、読む直前に部品が片付けられて読めないことがある。読み直す
+        for (int i = 0; ; i++)
+        {
+            try { return ReadRows(); }
+            catch (Exception e) when (i < 5 && (e is ElementNotAvailableException || e is InvalidOperationException)) { Sleep(30); }
+        }
+    }
+
+    private static List<KeyValuePair<string, Rectangle>> ReadRows()
+    {
         AutomationElement panel = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
         var list = panel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.List));
         System.Windows.Rect frame = list.Current.BoundingRectangle;
-        return list.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)).Cast<AutomationElement>()
-            .Select(e => new { e.Current.Name, Box = e.Current.BoundingRectangle })
+        // 1回の問い合わせでまとめて読む。1行ずつ読むと、スクロールしている間は、読んでいるうちに位置が進んだり行がなくなったりする
+        var ask = new CacheRequest();
+        ask.Add(AutomationElement.NameProperty);
+        ask.Add(AutomationElement.BoundingRectangleProperty);
+        AutomationElementCollection rows;
+        using (ask.Activate()) rows = list.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+        return rows.Cast<AutomationElement>().Select(e => new { e.Cached.Name, Box = e.Cached.BoundingRectangle })
             .Where(e => !e.Box.IsEmpty && e.Box.Bottom > frame.Top + 8 && e.Box.Top < frame.Bottom - 8)
             .OrderBy(e => e.Box.Top)
             .Select(e => new KeyValuePair<string, Rectangle>(e.Name, new Rectangle((int)e.Box.Left, (int)e.Box.Top, (int)e.Box.Width, (int)e.Box.Height))).ToList();

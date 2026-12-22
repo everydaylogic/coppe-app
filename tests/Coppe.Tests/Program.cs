@@ -1300,6 +1300,52 @@ internal static class Tests
         for (int i = 1; i < 8; i++) ClipText.Part("😀😀😀さ😀", ClipText.Terms("さ"), 1, i);
     }
 
+    public static void 行をつかんで動かすときの置き場所(string dir)
+    {
+        // 高さ50の行が5つ、0 から並ぶ
+        (double, double)[] five = { (0, 50), (50, 50), (100, 50), (150, 50), (200, 50) };
+        int At(int from, double top) => RowLift.DropIndex(from, 0, five, top, top + 50);
+        Equal(1, At(1, 50));                // 動かしていない
+        Equal(1, At(1, 74));                // 下の行の真ん中までは、そのまま
+        Equal(3, At(1, 76));                // 越えたら、2 の後ろ
+        Equal(5, At(1, 200));               // 一番下
+        Equal(1, At(1, 26));
+        Equal(0, At(1, 24));                // 0 の真ん中を越えたら、その前
+        Equal(0, At(4, 0));
+        Equal(5, At(0, 200));
+
+        // 高さの違う行。背の高い行（100〜300）は、その真ん中を越えたら入れ替わる
+        (double, double)[] tall = { (0, 50), (50, 50), (100, 200) };
+        Equal(1, RowLift.DropIndex(1, 0, tall, 149, 199));
+        Equal(3, RowLift.DropIndex(1, 0, tall, 151, 201));
+
+        // つかんだ行がスクロールで見えなくなり、部品のある行が 10〜14 だけのとき
+        Equal(10, RowLift.DropIndex(2, 10, five, -40, 10));
+        Equal(12, RowLift.DropIndex(2, 10, five, 30, 80));
+        Equal(15, RowLift.DropIndex(2, 10, five, 200, 250));
+        Equal(15, RowLift.DropIndex(20, 10, five, 240, 290));
+        Equal(12, RowLift.DropIndex(20, 10, five, 80, 130));
+        Equal(10, RowLift.DropIndex(20, 10, five, 0, 50));
+
+        // よける量。1 を 3 の後ろへ（置く場所 4）動かすと、2 と 3 が上へ詰める
+        Equal("0 0 -50 -50 0", string.Join(" ", Enumerable.Range(0, 5).Select(i => RowLift.Shift(i, 1, 4, 50))));
+        Equal("0 50 50 0 0", string.Join(" ", Enumerable.Range(0, 5).Select(i => RowLift.Shift(i, 3, 1, 50))));
+        Equal("0 0 0 0 0", string.Join(" ", Enumerable.Range(0, 5).Select(i => RowLift.Shift(i, 2, 2, 50))));
+        Equal("0 0 0 0 0", string.Join(" ", Enumerable.Range(0, 5).Select(i => RowLift.Shift(i, 2, 3, 50))));
+    }
+
+    public static void ポインターの設定が標準かを見分ける(string dir)
+    {
+        True(PointerLook.IsStandard(null, null), "設定なし");
+        True(PointerLook.IsStandard(32, ""), "空");
+        True(PointerLook.IsStandard(32, @"C:\Windows\cursors\aero_arrow.cur"), "標準");
+        True(PointerLook.IsStandard(32, @"%SystemRoot%\cursors\AERO_ARROW.CUR"), "大文字");
+        True(!PointerLook.IsStandard(48, @"C:\Windows\cursors\aero_arrow.cur"), "大きくしている");
+        True(!PointerLook.IsStandard(32, @"C:\Users\a\AppData\Local\Microsoft\Windows\Cursors\arrow_eoa.cur"), "色を変えている");
+        True(!PointerLook.IsStandard(32, @"C:\Windows\cursors\aero_arrow_xl.cur"), "特大の配色");
+        True(!PointerLook.IsStandard(32, @"C:\Windows\cursors\arrow_r.cur"), "黒の配色");
+    }
+
     public static void 一万件でも検索が速い(string dir)
     {
         using (var s = new ClipStore(dir, Key))
