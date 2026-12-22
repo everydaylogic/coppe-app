@@ -508,6 +508,27 @@ internal static partial class Program
             new PropertyCondition(AutomationElement.NameProperty, title), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem))).Current.BoundingRectangle;
     }
 
+    [DllImport("user32.dll")] private static extern IntPtr GetCursor();
+    [DllImport("user32.dll", EntryPoint = "LoadCursorW")] private static extern IntPtr LoadCursorOf(IntPtr instance, IntPtr name);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr process);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+
+    /// <summary>
+    /// パネルが今出しているマウスカーソルの形。試験用のパソコンにはマウスがなく、画面のカーソルは隠れているので、
+    /// パネルのスレッドにつないで、そこが持っているカーソルを読む。
+    /// </summary>
+    private static string CursorName()
+    {
+        uint mine = GetCurrentThreadId(), panel = GetWindowThreadProcessId(FindWindow(null, "coppe パネル"), IntPtr.Zero);
+        if (!AttachThreadInput(mine, panel, true)) return "つなげない";
+        IntPtr now = GetCursor();
+        AttachThreadInput(mine, panel, false);
+        if (now == LoadCursorOf(IntPtr.Zero, (IntPtr)32512)) return "矢印";
+        if (now == LoadCursorOf(IntPtr.Zero, (IntPtr)32646)) return "十字の矢印";
+        return "ほか " + now;
+    }
+
     private static void SnippetReorder()
     {
         CloseAll();
@@ -548,7 +569,9 @@ internal static partial class Program
         // 行の中で少し動かしてから乗せる（開いたときにたまたま下にあるだけでは、形を変えないため）
         SetCursorPos(grip.X + 60, grip.Y); Sleep(80); SetCursorPos(grip.X + 30, grip.Y); Sleep(80); SetCursorPos(grip.X, grip.Y); Sleep(500);
         Shot("reorder-grip");      // マウスを乗せると ⋮⋮ になる
+        Report("つまみに乗せても、カーソルはふつうの矢印", "矢印", CursorName());
         Drag(grip, new Point(grip.X, (int)a.Top + 4)); Sleep(300);
+        Report("動かしている間も、カーソルはふつうの矢印", "矢印", CursorName());
         Shot("reorder-drag");
         Drop(); Sleep(600);
         Report("つまみをつかんで、A の上へドラッグすると一番上へ", "D,A,B,C", Order());

@@ -318,7 +318,6 @@
                                 <Condition Binding="{Binding (ui:Reorder.Enabled), RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True"/>
                             </MultiDataTrigger.Conditions>
                             <Setter Property="IsHitTestVisible" Value="True"/>
-                            <Setter Property="Cursor" Value="SizeAll"/>
                             <Setter Property="ToolTip" Value="つかんで動かすと、並べ替えられます（Ctrl+↑↓ でも）"/>
                             <Setter Property="AutomationProperties.Name" Value="並べ替え"/>
                         </MultiDataTrigger>
