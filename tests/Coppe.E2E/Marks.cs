@@ -142,6 +142,7 @@ internal static partial class Program
         Try("選んで直す", MarksPick);
         Try("切り抜く", MarksCrop);
         Try("回しても、付いてくる", MarksTurn);
+        Try("取り消す・やり直す", MarksUndo);
         Try("戻るとき", MarksLeave);
         Try("描いている間の速さ", MarksSpeed);
         Try("暗い画面、大きい文字、拡大した画面", MarksLook);
@@ -380,6 +381,66 @@ internal static partial class Program
             if (!(Clipboard.GetImage() is Image i)) return "画像がない";
             using (var b = new Bitmap(i)) return (Math.Abs(b.Width - 500) <= 3 && Math.Abs(b.Height - 700) <= 3) + " " + ColorAt(b, b.Width - 50, 250) + " " + ColorAt(b, b.Width - 150, 100) + " " + ColorAt(b, b.Width - 150, 250);
         }));
+    }
+
+    private static void MarksUndo()
+    {
+        const int W = 1200, H = 700;
+        void Ctrl(int key) { Down(CTRL); Tap(key); Up(CTRL); Sleep(300); }
+        string State() => MarkCount() + " " + FieldValue("幅") + "x" + FieldValue("高さ") + (Find("取り消す", ControlType.Button).Current.IsEnabled ? " 戻せる" : " 戻せない");
+        CopyPlaces(Path.Combine(_data, "描く画像.png"));
+        OpenPictureEdit();
+        Report("開いたときは、取り消すが押せない", "四角 0、矢印 0 1200x700 戻せない", State());
+        Point empty = OnImage(1000, 600, W, H);
+        Click(empty.X, empty.Y); Sleep(300);
+        DragOn(300, 200, 600, 400, W, H);
+        Point line = OnImage(450, 200, W, H);
+        DragOn(450, 200, 450, 300, W, H);       // 線をつかんで下へ動かす
+        Tap(0x2E); Sleep(300);                  // 消す
+        PickTool("切り抜く");
+        DragOn(200, 100, 800, 600, W, H);
+        Invoke("右に回す"); Sleep(300);
+        // スライダーのつまみを引く。途中で何度も変わっても、戻すのは1回
+        System.Windows.Rect slider = Find("大きさ", ControlType.Slider).Current.BoundingRectangle;
+        Drag(new Point((int)slider.Right - 6, (int)(slider.Top + slider.Height / 2)), new Point((int)(slider.Left + slider.Width / 2), (int)(slider.Top + slider.Height / 2))); Sleep(200); Drop(); Sleep(300);
+        string shrunk = FieldValue("幅");
+        Report("（いろいろ変えた）", "四角 0、矢印 0、切り抜きあり True", MarkCount() + " " + (int.Parse(shrunk) < 400));
+        SetCursorPos(5, 5); Sleep(200);
+        Shot("marks-undo");
+        Click((int)Find("四角", ControlType.RadioButton).Current.BoundingRectangle.Left + 20, (int)Find("四角", ControlType.RadioButton).Current.BoundingRectangle.Top + 12); Sleep(300);
+        Ctrl('Z');
+        string a = State();
+        Ctrl('Z');
+        string b = State();
+        Ctrl('Z');
+        Report("Ctrl+Z で、縮める、回す、切り抜く、の順に1つずつ戻る", "500x600 600x500 1200x700", string.Join(" ", new[] { a, b, State() }.Select(t => t.Split(' ').First(x => x.Contains("x")))));
+        Report("（切り抜きを戻すと）切り抜いていない", "四角 0、矢印 0 1200x700 戻せる", State());
+        Invoke("取り消す"); Sleep(300);
+        Report("ボタンでも戻せて、消した四角が戻る", "四角 1、矢印 0 1200x700 戻せる", State());
+        Ctrl('Z'); Ctrl('Z');
+        Report("動かした分、描いた分も戻る", "四角 0、矢印 0 1200x700 戻せない", State());
+        Report("（全部戻したら）保存は押せない", false, Find("保存", ControlType.Button).Current.IsEnabled);
+        Ctrl('Z');
+        Ctrl('Y'); Ctrl('Y');
+        Report("Ctrl+Y でやり直せる", "四角 1、矢印 0 1200x700 戻せる", State());
+        // 動かした後の場所に描かれているか、貼って見る
+        Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(1500);
+        Report("やり直したものを貼ると、動かした後の場所にある", "1200x700 赤 地", Pasted(p => ColorAt(p, 450, 300) + " " + ColorAt(p, 450, 200)));
+
+        // 幅の欄に打っている間の Ctrl+Z は、その欄のもの。描いたものは消えない
+        CopyPlaces(Path.Combine(_data, "描く画像.png"));
+        OpenPictureEdit();
+        DragOn(300, 200, 600, 400, W, H);
+        System.Windows.Rect width = Find("幅", ControlType.Edit).Current.BoundingRectangle;
+        Click((int)(width.Left + 30), (int)(width.Top + width.Height / 2)); Sleep(300);
+        Ctrl('A'); Tap('6'); Tap('0'); Tap('0'); Sleep(300);
+        Report("（幅を打つ）", "四角 1、矢印 0 600x350 戻せる", State());
+        Ctrl('Z');
+        Report("幅の欄の Ctrl+Z では、描いたものは消えない", "四角 1、矢印 0", MarkCount());
+        Ctrl('A'); Tap('6'); Tap('0'); Tap('0'); Sleep(300);
+        Invoke("取り消す"); Sleep(300);
+        Report("打った数字は、ボタンでまとめて1回で戻る", "四角 1、矢印 0 1200x700 戻せる", State());
+        LeaveAll();
     }
 
     private static void MarksLeave()

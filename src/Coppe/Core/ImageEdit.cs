@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Coppe.Core
 {
@@ -68,7 +69,87 @@ namespace Coppe.Core
 
         public readonly List<Mark> Marks = new List<Mark>();
 
-        public ImageEdit(int width, int height) { Width = width; Height = height; }
+        public ImageEdit(int width, int height)
+        {
+            Width = width;
+            Height = height;
+            _last = new State(this);
+        }
+
+        // ---- 取り消す・やり直す ----
+
+        /// <summary>ある時点の、直した中身の控え。画像は入っていないので軽い。</summary>
+        private sealed class State
+        {
+            private readonly int _turn;
+            private readonly double _shrink;
+            private readonly Frame? _crop;
+            private readonly List<Mark> _marks;
+
+            public State(ImageEdit e)
+            {
+                _turn = e.Turn;
+                _shrink = e.Shrink;
+                _crop = e.Crop;
+                _marks = e.Marks.Select(m => m.Copy()).ToList();
+            }
+
+            public void Restore(ImageEdit e)
+            {
+                e.Turn = _turn;
+                e.Shrink = _shrink;
+                e.Crop = _crop;
+                e.Marks.Clear();
+                e.Marks.AddRange(_marks.Select(m => m.Copy()));
+            }
+
+            public bool Same(ImageEdit e) => _turn == e.Turn && _shrink == e.Shrink && Same(_crop, e.Crop) && _marks.Count == e.Marks.Count
+                && _marks.Zip(e.Marks, (a, b) => a.Kind == b.Kind && a.Color == b.Color && Same(a.A, b.A) && Same(a.B, b.B)).All(same => same);
+
+            private static bool Same(Frame? a, Frame? b) =>
+                a is Frame x && b is Frame y ? Same(x.TopLeft, y.TopLeft) && Same(x.BottomRight, y.BottomRight) : a == null && b == null;
+            private static bool Same(Spot a, Spot b) => a.X == b.X && a.Y == b.Y;
+        }
+
+        private readonly Stack<State> _undo = new Stack<State>(), _redo = new Stack<State>();
+        private State _last;        // いちばん新しい区切り
+
+        /// <summary>
+        /// ここまでを1回分として区切る。つかんで離したときや、ボタンを押したときに呼ぶ。
+        /// 前の区切りから何も変わっていなければ、何もしない（押しただけ、やめたとき）。
+        /// </summary>
+        public void Commit()
+        {
+            if (_last.Same(this)) return;
+            _undo.Push(_last);
+            _redo.Clear();
+            _last = new State(this);
+        }
+
+        public bool CanUndo => _undo.Count > 0 || !_last.Same(this);
+        public bool CanRedo => _redo.Count > 0 && _last.Same(this);
+
+        /// <summary>1回分戻す。区切っていない分（打っている途中の数字など）があれば、それも1回と数える。</summary>
+        public bool Undo()
+        {
+            Commit();
+            return Step(_undo, _redo);
+        }
+
+        public bool Redo()
+        {
+            Commit();
+            return Step(_redo, _undo);
+        }
+
+        private bool Step(Stack<State> from, Stack<State> to)
+        {
+            if (from.Count == 0) return false;
+            to.Push(_last);
+            _last = from.Pop();
+            _last.Restore(this);
+            return true;
+        }
 
         /// <summary>回した後の、切り抜く前の大きさ。</summary>
         public int TurnedWidth => Turn % 180 == 0 ? Width : Height;

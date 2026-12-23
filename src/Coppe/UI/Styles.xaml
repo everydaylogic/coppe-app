@@ -51,9 +51,10 @@
     <SolidColorBrush x:Key="Tint29" Color="#2917202B"/>
     <SolidColorBrush x:Key="Tint30" Color="#3017202B"/>
     <SolidColorBrush x:Key="Tint40" Color="#4017202B"/>
-    <!-- 行の左のアイコン。地（Tile）と絵（Glyph）。種類ごとに色を変えて、絵を覚えなくても見分けられるようにする -->
-    <SolidColorBrush x:Key="TileText" Color="#E8EEF6"/>
-    <SolidColorBrush x:Key="GlyphText" Color="#3F5F8A"/>
+    <!-- 行の左のアイコン。地（Tile）と絵（Glyph）。種類ごとに色を変えて、絵を覚えなくても見分けられるようにする。
+         いちばん多い文字は灰色にして、色の付いたほかの種類が目に入るようにする -->
+    <SolidColorBrush x:Key="TileText" Color="#ECECEB"/>
+    <SolidColorBrush x:Key="GlyphText" Color="#4A4A4C"/>
     <SolidColorBrush x:Key="TileUrl" Color="#E3F0F9"/>
     <SolidColorBrush x:Key="GlyphUrl" Color="#1F6FA8"/>
     <SolidColorBrush x:Key="TileFiles" Color="#FBEFD9"/>

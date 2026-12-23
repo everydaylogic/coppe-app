@@ -1013,6 +1013,8 @@ namespace Coppe.UI
                 else if (_naming) return;
                 else if (ImageEditing && ctrl && (e.Key == Key.Left || e.Key == Key.Right)) Turn(e.Key == Key.Left ? -90 : 90);
                 else if (ImageEditing && e.Key == Key.Delete && !(Keyboard.FocusedElement is TextBox) && ImageView.DeleteSelected()) { }
+                // 幅などの欄に打っている間は、その欄の Ctrl+Z に任せる
+                else if (ImageEditing && ctrl && (e.Key == Key.Z || e.Key == Key.Y) && !(Keyboard.FocusedElement is TextBox)) StepImage(e.Key == Key.Y);
                 else if (e.Key == Key.Enter && ctrl) FinishEdit();
                 else if (e.Key == Key.S && ctrl && shift) EditNewPressed();
                 else if (e.Key == Key.S && ctrl) { if (_both) SaveRegistered(); else if (_editingSnippet) FinishEdit(); else SaveEdit(); }
@@ -2238,7 +2240,9 @@ namespace Coppe.UI
         {
             if (!ImageEditing) return;
             ImageView.CancelDrag();
+            _image.Commit();        // 幅を打っている途中だったら、そこまでを1回と数える
             _image.Rotate(degrees);
+            _image.Commit();
             ImageView.Refresh();
             ShowImageEdit(null);
         }
@@ -2266,10 +2270,45 @@ namespace Coppe.UI
             (mark.Color == MarkColor.White ? InkWhite : mark.Color == MarkColor.Black ? InkBlack : InkRed).IsChecked = true;
         }
 
+        private bool _scaleGrabbed;
+
+        /// <summary>つまみを動かしている間は、離すまでをまとめて1回と数える。</summary>
+        private void OnScaleGrabbed(object sender, DragStartedEventArgs e) => _scaleGrabbed = true;
+
+        private void OnScaleDropped(object sender, DragCompletedEventArgs e)
+        {
+            _scaleGrabbed = false;
+            _image?.Commit();
+            ShowImageEdit(null);
+        }
+
+        /// <summary>幅や高さの欄を離れたら、打った数字を1回と数える。</summary>
+        private void OnSizeLeft(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            _image?.Commit();
+            ShowImageEdit(null);
+        }
+
+        private void OnImageUndo(object sender, RoutedEventArgs e) => StepImage(false);
+
+        /// <summary>1つ取り消すか、やり直す。</summary>
+        private void StepImage(bool redo)
+        {
+            if (!ImageEditing || _naming || !ImageView.IsEnabled) return;       // 仕上げを作っている間は、変えない
+            ImageView.CancelDrag();
+            if (redo ? _image.Redo() : _image.Undo())
+            {
+                ImageView.Reload();
+                ShowImageEdit(null);
+            }
+            ImageView.Focus();      // ボタンが押せなくなっても、続けて Ctrl+Z や Ctrl+Y が効くように
+        }
+
         private void OnScaleChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_sizing || !ImageEditing) return;
             _image.SetShrink(ScaleSlider.Value / 100);
+            if (!_scaleGrabbed) _image.Commit();
             ShowImageEdit(ScaleSlider);
         }
 
@@ -2284,6 +2323,16 @@ namespace Coppe.UI
             ShowImageEdit(box);
         }
 
+        /// <summary>欄に数字を入れる。欄の中の Ctrl+Z が、打つ前の古い数字まで戻らないように、欄の控えは消しておく。</summary>
+        private static void ShowSize(TextBox box, int size)
+        {
+            string text = size.ToString();
+            if (box.Text == text) return;
+            box.IsUndoEnabled = false;
+            box.Text = text;
+            box.IsUndoEnabled = true;
+        }
+
         private DispatcherTimer _imageLater;
 
         /// <summary>
@@ -2292,7 +2341,7 @@ namespace Coppe.UI
         /// </summary>
         private void OnImageEdited()
         {
-            if (!ImageView.Dragging) { _imageLater?.Stop(); ShowImageEdit(null); return; }
+            if (!ImageView.Dragging) { _imageLater?.Stop(); _image?.Commit(); ShowImageEdit(null); return; }
             if (_imageLater == null)
             {
                 _imageLater = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(80) };
@@ -2310,8 +2359,9 @@ namespace Coppe.UI
             {
                 if (skip != ScaleSlider) ScaleSlider.Value = Math.Max(5, Math.Round(_image.Shrink * 20) * 5);
                 ScaleText.Text = Math.Round(_image.Shrink * 100) + "%";
-                if (skip != WidthBox) WidthBox.Text = _image.OutWidth.ToString();
-                if (skip != HeightBox) HeightBox.Text = _image.OutHeight.ToString();
+                if (skip != WidthBox) ShowSize(WidthBox, _image.OutWidth);
+                if (skip != HeightBox) ShowSize(HeightBox, _image.OutHeight);
+                ImageUndo.IsEnabled = _image.CanUndo;
                 WholeButton.IsEnabled = _image.Crop != null;
                 AutomationProperties.SetName(ImageView, "直した画像 " + _image.OutWidth + " × " + _image.OutHeight);
                 int boxes = _image.Marks.Count(m => m.Kind == MarkTool.Box);

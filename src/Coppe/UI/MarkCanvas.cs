@@ -57,6 +57,7 @@ namespace Coppe.UI
             public Spot Start;          // 押した所（回した後の座標）
             public bool Moved;
             public Mark Mark;           // 動かしている四角か矢印。描き始めなら、できるまで null
+            public Mark Before;         // 始める前の形（元の画像の座標）。やめたときに、これに戻す
             public Spot A, B;           // 始める前の形（回した後の座標）
             public Frame? Crop;         // 始める前の切り抜き（元の画像の座標）
             public Frame Old;           // 始める前の切り抜き（回した後の座標）
@@ -144,6 +145,13 @@ namespace Coppe.UI
             Fit();
         }
 
+        /// <summary>取り消したときなど、直した中身が入れ替わったので、選ぶのをやめて描き直す。</summary>
+        public void Reload()
+        {
+            Select(null);
+            Fit();
+        }
+
         public void ClearCrop()
         {
             if (_edit?.Crop == null) return;
@@ -172,7 +180,7 @@ namespace Coppe.UI
             if (drag.Mark != null)
             {
                 if (drag.New) _edit.Marks.Remove(drag.Mark);
-                else Put(drag.Mark, drag.A, drag.B);
+                else { drag.Mark.A = drag.Before.A; drag.Mark.B = drag.Before.B; }      // 座標を回して戻すと、ごくわずかにずれて、変えたことになってしまう
             }
             else if (_tool == MarkTool.Crop) _edit.SetCrop(drag.Crop);
             Changed();
@@ -493,7 +501,7 @@ namespace Coppe.UI
                     if (!_view.Contains(p)) return;
                     drag.New = true;
                 }
-                if (drag.Mark != null) { drag.A = _edit.ToTurned(drag.Mark.A); drag.B = _edit.ToTurned(drag.Mark.B); }
+                if (drag.Mark != null) { drag.Before = drag.Mark.Copy(); drag.A = _edit.ToTurned(drag.Mark.A); drag.B = _edit.ToTurned(drag.Mark.B); }
             }
             if (!CaptureMouse()) return;
             _drag = drag;

@@ -1423,6 +1423,55 @@ internal static class Tests
         Equal("0,0 28,14 28,3 100,3 100,-3 28,-3 28,-14", string.Join(" ", arrow.Select(At)));
     }
 
+    public static void 画像を直すときの取り消しとやり直し(string dir)
+    {
+        var e = new ImageEdit(400, 300);
+        string Now() => e.Turn + " " + e.OutWidth + "x" + e.OutHeight + " " + string.Join(",", e.Marks.Select(m => m.Color + "@" + m.A.X));
+        True(!e.CanUndo && !e.CanRedo && !e.Undo() && !e.Redo(), "はじめは、戻すものがない");
+        e.Commit();
+        True(!e.CanUndo, "変えていなければ、区切っても増えない");
+
+        var mark = new Mark { Kind = MarkTool.Box, A = new Spot(10, 10), B = new Spot(50, 50) };
+        e.Marks.Add(mark);
+        e.Commit();
+        mark.A = new Spot(20, 10);          // 動かす
+        e.Commit();
+        mark.Color = MarkColor.White;       // 色を変える
+        e.Commit();
+        e.Rotate(90);
+        e.Commit();
+        e.SetCrop(new Frame(0, 0, 200, 300));
+        e.Commit();
+        e.SetShrink(0.5);
+        e.Commit();
+        e.Marks.Clear();                    // 消す
+        e.Commit();
+
+        string[] steps = { "90 150x100 ", "90 150x100 White@20", "90 300x200 White@20", "90 300x400 White@20", "0 400x300 White@20", "0 400x300 Red@20", "0 400x300 Red@10", "0 400x300 " };
+        Equal(steps[0], Now());
+        for (int i = 1; i < steps.Length; i++) { True(e.Undo(), "戻せる " + i); Equal(steps[i], Now()); }
+        True(!e.CanUndo && !e.Undo(), "全部戻した");
+        True(!e.Changed, "全部戻したら、変えていないのと同じ");
+        for (int i = steps.Length - 2; i >= 0; i--) { True(e.Redo(), "やり直せる " + i); Equal(steps[i], Now()); }
+        True(!e.CanRedo, "全部やり直した");
+
+        // 戻してから別のことをしたら、やり直しはなくなる。控えは、後から動かしても変わらない
+        e.Undo();
+        e.Marks[0].A = new Spot(99, 0);
+        e.Commit();
+        True(!e.CanRedo, "やり直しはなくなる");
+        e.Undo();
+        Equal("90 150x100 White@20", Now());
+
+        // 区切っていない分（打っている途中の数字）も、1回と数えて戻す
+        e.SetShrink(0.25);
+        True(e.CanUndo && !e.CanRedo, "区切っていない分がある");
+        e.Undo();
+        Equal("90 150x100 White@20", Now());
+        e.Redo();
+        Equal("90 75x50 White@20", Now());
+    }
+
     public static void 画像を直す間だけパネルを広げる(string dir)
     {
         string At(Box b) => b.Left + "," + b.Top + " " + b.Width + "x" + b.Height;
