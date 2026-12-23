@@ -163,7 +163,7 @@ namespace Coppe.Core
         public int OutWidth => Math.Max(1, (int)Math.Round(FullWidth * Shrink));
         public int OutHeight => Math.Max(1, (int)Math.Round(FullHeight * Shrink));
 
-        /// <summary>何か変えたか。描いて消した、切り抜いて全体に戻した、のように元どおりなら false。</summary>
+        /// <summary>何か変えたか。描いて消した、切り抜いて外した、のように元どおりなら false。</summary>
         public bool Changed => Turn != 0 || Crop != null || Marks.Count > 0 || Resized;
 
         public bool Resized => OutWidth != FullWidth || OutHeight != FullHeight;

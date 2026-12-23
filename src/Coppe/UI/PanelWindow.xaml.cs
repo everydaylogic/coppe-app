@@ -1791,7 +1791,7 @@ namespace Coppe.UI
             _naming = false;
             bool image = clip.HasThumb;
             if (!image || (snippet && !both)) CloseImage();      // 新しく登録する画像は、名前とカテゴリだけ
-            ImageFields.Visibility = ImageView.Visibility = ImageKeys.Visibility = ImageEditing ? Visibility.Visible : Visibility.Collapsed;
+            ImageFields.Visibility = ImageView.Visibility = ImageKeys.Visibility = ImageOriginal.Visibility = ImageEditing ? Visibility.Visible : Visibility.Collapsed;
             EditExtras.Visibility = ImageEditing ? Visibility.Collapsed : Visibility.Visible;
 
             BlankButton.Visibility = InsertButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
@@ -2228,7 +2228,7 @@ namespace Coppe.UI
             ImageView.Open(_image, _imagePreview);
             ToolBoxButton.IsChecked = true;
             InkRed.IsChecked = true;
-            ImageOriginal.Text = "元 " + _image.Width + " × " + _image.Height;
+            ImageOriginal.Text = "元の大きさ " + _image.Width + " × " + _image.Height;
             ShowImageEdit(null);
         }
 
@@ -2250,7 +2250,7 @@ namespace Coppe.UI
         private void OnToolPicked(object sender, RoutedEventArgs e)
         {
             MarkTool tool = sender == ToolCropButton ? MarkTool.Crop : sender == ToolArrowButton ? MarkTool.Arrow : MarkTool.Box;
-            // 切り抜きに色はないので、色の代わりに「全体に戻す」を出す
+            // 切り抜きに色はないので、色の代わりに「切り抜きを外す」を出す
             Inks.Visibility = tool == MarkTool.Crop ? Visibility.Collapsed : Visibility.Visible;
             WholeButton.Visibility = tool == MarkTool.Crop ? Visibility.Visible : Visibility.Collapsed;
             if (ImageEditing) ImageView.Tool = tool;
@@ -2290,6 +2290,7 @@ namespace Coppe.UI
         }
 
         private void OnImageUndo(object sender, RoutedEventArgs e) => StepImage(false);
+        private void OnImageRedo(object sender, RoutedEventArgs e) => StepImage(true);
 
         /// <summary>1つ取り消すか、やり直す。</summary>
         private void StepImage(bool redo)
@@ -2362,6 +2363,7 @@ namespace Coppe.UI
                 if (skip != WidthBox) ShowSize(WidthBox, _image.OutWidth);
                 if (skip != HeightBox) ShowSize(HeightBox, _image.OutHeight);
                 ImageUndo.IsEnabled = _image.CanUndo;
+                ImageRedo.IsEnabled = _image.CanRedo;
                 WholeButton.IsEnabled = _image.Crop != null;
                 AutomationProperties.SetName(ImageView, "直した画像 " + _image.OutWidth + " × " + _image.OutHeight);
                 int boxes = _image.Marks.Count(m => m.Kind == MarkTool.Box);

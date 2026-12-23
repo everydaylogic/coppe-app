@@ -490,7 +490,10 @@
             </Grid.RowDefinitions>
             <Border Background="{DynamicResource Paper}" Padding="18,18,18,12" MouseLeftButtonDown="OnDragBar">
                 <StackPanel>
-                    <TextBlock x:Name="EditTitle" FontSize="16" FontWeight="Bold"/>
+                    <DockPanel>
+                        <TextBlock x:Name="ImageOriginal" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Sub}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        <TextBlock x:Name="EditTitle" FontSize="16" FontWeight="Bold"/>
+                    </DockPanel>
                     <TextBlock x:Name="EditNote" FontSize="13" Foreground="{DynamicResource Ink2}" Margin="0,4,0,0"/>
                 </StackPanel>
             </Border>
@@ -539,35 +542,37 @@
                             <RadioButton x:Name="InkWhite" Style="{StaticResource InkColor}" GroupName="ImageInk" Background="White" Checked="OnInkPicked">白</RadioButton>
                         </StackPanel>
                         <Button x:Name="WholeButton" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Margin="10,0,0,0" Click="OnWhole" Visibility="Collapsed"
-                                ToolTip="切り抜くのをやめます。描いた四角や矢印は残ります">全体に戻す</Button>
-                        <Button x:Name="TurnRight" DockPanel.Dock="Right" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Margin="8,0,0,0" Click="OnTurnRight"
-                                AutomationProperties.Name="右に回す" ToolTip="Ctrl+→ でも回せます">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="⟳" FontWeight="Bold" Foreground="{DynamicResource Sub}" Margin="0,0,6,0"/>
-                                <TextBlock Text="右に回す"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="TurnLeft" DockPanel.Dock="Right" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Click="OnTurnLeft"
+                                ToolTip="切り抜きだけを外します。描いた四角や矢印は残ります">切り抜きを外す</Button>
+                        <!-- 取り消す・やり直すは、字だけにする。よくある曲がった矢印の絵は、「左に回す」と見分けにくい -->
+                        <Button x:Name="ImageRedo" DockPanel.Dock="Right" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Margin="8,0,0,0" Click="OnImageRedo"
+                                ToolTip="取り消したのを、元に戻します（Ctrl+Y）" ToolTipService.ShowOnDisabled="True">やり直す</Button>
+                        <Button x:Name="ImageUndo" DockPanel.Dock="Right" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Click="OnImageUndo"
+                                ToolTip="1つ前に戻します（Ctrl+Z）" ToolTipService.ShowOnDisabled="True">取り消す</Button>
+                    </DockPanel>
+                    <!-- ここは、画像全体を変えるもの -->
+                    <DockPanel Margin="0,10,0,0">
+                        <Button x:Name="TurnLeft" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Click="OnTurnLeft"
                                 AutomationProperties.Name="左に回す" ToolTip="Ctrl+← でも回せます">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="⟲" FontWeight="Bold" Foreground="{DynamicResource Sub}" Margin="0,0,6,0"/>
                                 <TextBlock Text="左に回す"/>
                             </StackPanel>
                         </Button>
-                        <!-- 字だけにする。よくある曲がった矢印の絵は、「左に回す」と見分けにくい -->
-                        <Button x:Name="ImageUndo" DockPanel.Dock="Right" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Margin="0,0,8,0" Click="OnImageUndo"
-                                ToolTip="1つ前に戻します（Ctrl+Z）。Ctrl+Y でやり直せます">取り消す</Button>
-                    </DockPanel>
-                    <DockPanel Margin="0,10,0,0">
+                        <Button x:Name="TurnRight" Style="{StaticResource Plain}" FontSize="12" Padding="10,5" Margin="8,0,20,0" Click="OnTurnRight"
+                                AutomationProperties.Name="右に回す" ToolTip="Ctrl+→ でも回せます">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⟳" FontWeight="Bold" Foreground="{DynamicResource Sub}" Margin="0,0,6,0"/>
+                                <TextBlock Text="右に回す"/>
+                            </StackPanel>
+                        </Button>
                         <TextBlock Text="大きさ" FontSize="13" Foreground="{DynamicResource Ink2}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ImageOriginal" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Sub}" Margin="14,0,0,0" VerticalAlignment="Center"/>
                         <TextBox x:Name="HeightBox" DockPanel.Dock="Right" Style="{StaticResource Field}" FontSize="13" Padding="6,4" Width="62" TextChanged="OnSizeTyped" LostKeyboardFocus="OnSizeLeft" AutomationProperties.Name="高さ"/>
                         <TextBlock DockPanel.Dock="Right" Text="×　高さ" FontSize="13" Foreground="{DynamicResource Ink2}" Margin="8,0" VerticalAlignment="Center"/>
                         <TextBox x:Name="WidthBox" DockPanel.Dock="Right" Style="{StaticResource Field}" FontSize="13" Padding="6,4" Width="62" TextChanged="OnSizeTyped" LostKeyboardFocus="OnSizeLeft" AutomationProperties.Name="幅"/>
                         <TextBlock DockPanel.Dock="Right" Text="幅" FontSize="13" Foreground="{DynamicResource Ink2}" Margin="16,0,8,0" VerticalAlignment="Center"/>
                         <TextBlock x:Name="ScaleText" DockPanel.Dock="Right" Width="40" TextAlignment="Right" FontSize="13" VerticalAlignment="Center"/>
                         <Slider x:Name="ScaleSlider" Minimum="5" Maximum="100" Value="100" SmallChange="5" LargeChange="25" TickFrequency="5"
-                                IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="OnScaleChanged"
+                                IsSnapToTickEnabled="True" MinWidth="80" VerticalAlignment="Center" ValueChanged="OnScaleChanged"
                                 Thumb.DragStarted="OnScaleGrabbed" Thumb.DragCompleted="OnScaleDropped" AutomationProperties.Name="大きさ"/>
                     </DockPanel>
                 </StackPanel>

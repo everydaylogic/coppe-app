@@ -1387,7 +1387,7 @@ internal static class Tests
         e.SetShrink(1);
         e.SetCrop(new Frame(0, 0, 400, 300));
         Equal("全体", In(e.Crop));
-        True(!e.Changed, "全体に戻したら、変えていない");
+        True(!e.Changed, "全体を選び直したら、変えていない");
         e.SetCrop(new Frame(400, 300, 400, 300));
         Equal("399,299-400,300", In(e.Crop));           // 必ず1点は残す
         e.SetCrop(null);

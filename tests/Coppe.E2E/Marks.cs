@@ -93,6 +93,31 @@ internal static partial class Program
         return new Point((int)Math.Round(area.Left + area.Width / 2 + (x - width / 2.0) * scale), (int)Math.Round(area.Top + area.Height / 2 + (y - height / 2.0) * scale));
     }
 
+    /// <summary>画像の下のボタンや欄を、上の段から、左から順に。段の区切りは /。重なっていたり、パネルからはみ出していたりしたら、そう書く。</summary>
+    private static string ImageRows(Rectangle panel)
+    {
+        // 後ろに隠れている一覧にも「登録」などがあるので、名前ではなく、部品の名前で選ぶ
+        string[] parts = { "ToolBoxButton", "ToolArrowButton", "ToolCropButton", "InkRed", "InkBlack", "InkWhite", "WholeButton", "ImageUndo", "ImageRedo", "TurnLeft", "TurnRight",
+            "ScaleSlider", "WidthBox", "HeightBox", "EditNew", "EditSave", "EditOk" };
+        AutomationElement root = AutomationElement.FromHandle(FindWindow(null, "coppe パネル"));
+        var found = new List<KeyValuePair<string, System.Windows.Rect>>();
+        foreach (ControlType type in new[] { ControlType.RadioButton, ControlType.Button, ControlType.Slider, ControlType.Edit })
+            foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, type)))
+                if (parts.Contains(e.Current.AutomationId) && !e.Current.IsOffscreen && !e.Current.BoundingRectangle.IsEmpty)
+                    found.Add(new KeyValuePair<string, System.Windows.Rect>(e.Current.Name, e.Current.BoundingRectangle));
+        string line = "";
+        System.Windows.Rect last = System.Windows.Rect.Empty;
+        foreach (var f in found.OrderBy(f => Math.Round((f.Value.Top + f.Value.Height / 2) / 14)).ThenBy(f => f.Value.Left))
+        {
+            bool same = !last.IsEmpty && f.Value.Top < last.Bottom - 6;
+            line += (line == "" ? "" : same ? " " : " / ") + f.Key;
+            if (same && f.Value.Left < last.Right - 1) line += "（重なる）";
+            if (f.Value.Left < panel.Left + 10 || f.Value.Right > panel.Right - 10 || f.Value.Bottom > panel.Bottom) line += "（はみ出す）";
+            last = f.Value;
+        }
+        return line;
+    }
+
     private static void DragOn(double x1, double y1, double x2, double y2, int width, int height)
     {
         Drag(OnImage(x1, y1, width, height), OnImage(x2, y2, width, height));
@@ -165,6 +190,11 @@ internal static partial class Program
         int x = Math.Max(screen.Left, Math.Min(list.Left + 220 - 350, screen.Right - 700)), y = Math.Max(screen.Top, Math.Min(list.Top + 235 - 295, screen.Bottom - 590));
         Report("今のパネルの真ん中を中心に広がり、画面からはみ出さない", x + "," + y, wide.Left + "," + wide.Top);
         Report("開いたときは、四角と赤", "True True", Picked("四角") + " " + Picked("赤"));
+        Report("道具の段と、画像全体の段に分かれて、重ならずに並ぶ", "四角 矢印 切り抜く 赤 黒 白 取り消す やり直す / 左に回す 右に回す 大きさ 幅 高さ / 登録 保存 貼り付け", ImageRows(wide));
+        PickTool("切り抜く");
+        Report("（切り抜くのとき）", "四角 矢印 切り抜く 切り抜きを外す 取り消す やり直す / 左に回す 右に回す 大きさ 幅 高さ / 登録 保存 貼り付け", ImageRows(wide));
+        PickTool("四角");
+        Report("元の大きさは、右上に出る", true, PanelTexts().Contains("元の大きさ 1920 × 1080"));
         Report("大きな画像が、横いっぱいに見える", true, ImageArea().Current.BoundingRectangle.Width >= 660);
         Tap(ESC); Sleep(600);
         Report("何もせず戻ると、確かめずに、元の場所と大きさに戻る", list.ToString() + " False", PanelBox() + " " + (TryFind("保存せずに戻る", ControlType.Button, 200) != null));
@@ -303,8 +333,8 @@ internal static partial class Program
         Point line = OnImage(550, 250, W, H);
         Click(line.X, line.Y); Sleep(300);
         PickTool("切り抜く");
-        Report("切り抜くを選ぶと、色の代わりに「全体に戻す」が出る（まだ押せない）", "True False False",
-            (TryFind("赤", ControlType.RadioButton, 200) == null) + " " + (TryFind("全体に戻す", ControlType.Button, 500) == null) + " " + Find("全体に戻す", ControlType.Button).Current.IsEnabled);
+        Report("切り抜くを選ぶと、色の代わりに「切り抜きを外す」が出る（まだ押せない）", "True False False",
+            (TryFind("赤", ControlType.RadioButton, 200) == null) + " " + (TryFind("切り抜きを外す", ControlType.Button, 500) == null) + " " + Find("切り抜きを外す", ControlType.Button).Current.IsEnabled);
         DragOn(300, 200, 306, 205, W, H);
         Report("小さすぎる枠は、無視する", "四角 1、矢印 0", MarkCount());
         DragOn(300, 200, 900, 500, W, H);
@@ -347,7 +377,7 @@ internal static partial class Program
                 }
             }));
 
-        // 外を引けば引き直し、「全体に戻す」では描いたものを消さない
+        // 外を引けば引き直し、「切り抜きを外す」では描いたものを消さない
         CopyPlaces(Path.Combine(_data, "描く画像.png"));
         OpenPictureEdit();
         DragOn(400, 250, 700, 450, W, H);
@@ -355,8 +385,8 @@ internal static partial class Program
         DragOn(300, 200, 500, 300, W, H);
         DragOn(700, 400, 1100, 600, W, H);
         Report("暗い所を引くと、枠を引き直せる", true, Math.Abs(int.Parse(FieldValue("幅")) - 400) <= 3);
-        Invoke("全体に戻す"); Sleep(300);
-        Report("全体に戻しても、描いたものは残る", "四角 1、矢印 0 1200 False", MarkCount() + " " + FieldValue("幅") + " " + Find("全体に戻す", ControlType.Button).Current.IsEnabled);
+        Invoke("切り抜きを外す"); Sleep(300);
+        Report("切り抜きを外しても、描いたものは残る", "四角 1、矢印 0 1200 False", MarkCount() + " " + FieldValue("幅") + " " + Find("切り抜きを外す", ControlType.Button).Current.IsEnabled);
         LeaveAll();
     }
 
@@ -387,7 +417,7 @@ internal static partial class Program
     {
         const int W = 1200, H = 700;
         void Ctrl(int key) { Down(CTRL); Tap(key); Up(CTRL); Sleep(300); }
-        string State() => MarkCount() + " " + FieldValue("幅") + "x" + FieldValue("高さ") + (Find("取り消す", ControlType.Button).Current.IsEnabled ? " 戻せる" : " 戻せない");
+        string State() => MarkCount() + " " + FieldValue("幅") + "x" + FieldValue("高さ") + (Find("取り消す", ControlType.Button).Current.IsEnabled ? " 戻せる" : " 戻せない") + (Find("やり直す", ControlType.Button).Current.IsEnabled ? " やり直せる" : "");
         CopyPlaces(Path.Combine(_data, "描く画像.png"));
         OpenPictureEdit();
         Report("開いたときは、取り消すが押せない", "四角 0、矢印 0 1200x700 戻せない", State());
@@ -414,15 +444,23 @@ internal static partial class Program
         string b = State();
         Ctrl('Z');
         Report("Ctrl+Z で、縮める、回す、切り抜く、の順に1つずつ戻る", "500x600 600x500 1200x700", string.Join(" ", new[] { a, b, State() }.Select(t => t.Split(' ').First(x => x.Contains("x")))));
-        Report("（切り抜きを戻すと）切り抜いていない", "四角 0、矢印 0 1200x700 戻せる", State());
+        Report("（切り抜きを戻すと）切り抜いていない", "四角 0、矢印 0 1200x700 戻せる やり直せる", State());
         Invoke("取り消す"); Sleep(300);
-        Report("ボタンでも戻せて、消した四角が戻る", "四角 1、矢印 0 1200x700 戻せる", State());
+        Report("ボタンでも戻せて、消した四角が戻る", "四角 1、矢印 0 1200x700 戻せる やり直せる", State());
         Ctrl('Z'); Ctrl('Z');
-        Report("動かした分、描いた分も戻る", "四角 0、矢印 0 1200x700 戻せない", State());
+        Report("動かした分、描いた分も戻る", "四角 0、矢印 0 1200x700 戻せない やり直せる", State());
         Report("（全部戻したら）保存は押せない", false, Find("保存", ControlType.Button).Current.IsEnabled);
         Ctrl('Z');
-        Ctrl('Y'); Ctrl('Y');
-        Report("Ctrl+Y でやり直せる", "四角 1、矢印 0 1200x700 戻せる", State());
+        Ctrl('Y');
+        // マウスだけでも。ボタンを押してやり直し、取り消し、またやり直す
+        void Press(string name) { System.Windows.Rect b = Find(name, ControlType.Button).Current.BoundingRectangle; Click((int)(b.Left + b.Width / 2), (int)(b.Top + b.Height / 2)); Sleep(700); }
+        Press("やり直す");
+        string redone = State();
+        Press("取り消す"); Press("取り消す");
+        string undone = State();
+        Press("やり直す"); Press("やり直す");
+        Report("Ctrl+Y でも、ボタンでもやり直せる", "四角 1、矢印 0 1200x700 戻せる やり直せる|四角 0、矢印 0 1200x700 戻せない やり直せる|四角 1、矢印 0 1200x700 戻せる やり直せる", redone + "|" + undone + "|" + State());
+        Shot("marks-redo");
         // 動かした後の場所に描かれているか、貼って見る
         Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(1500);
         Report("やり直したものを貼ると、動かした後の場所にある", "1200x700 赤 地", Pasted(p => ColorAt(p, 450, 300) + " " + ColorAt(p, 450, 200)));
@@ -439,7 +477,7 @@ internal static partial class Program
         Report("幅の欄の Ctrl+Z では、描いたものは消えない", "四角 1、矢印 0", MarkCount());
         Ctrl('A'); Tap('6'); Tap('0'); Tap('0'); Sleep(300);
         Invoke("取り消す"); Sleep(300);
-        Report("打った数字は、ボタンでまとめて1回で戻る", "四角 1、矢印 0 1200x700 戻せる", State());
+        Report("打った数字は、ボタンでまとめて1回で戻る", "四角 1、矢印 0 1200x700 戻せる やり直せる", State());
         LeaveAll();
     }
 
@@ -458,8 +496,8 @@ internal static partial class Program
         Click(line.X, line.Y); Sleep(300); Tap(0x2E); Sleep(300);
         PickTool("切り抜く");
         DragOn(300, 200, 900, 500, W, H);
-        Invoke("全体に戻す"); Sleep(300);
-        Report("描いて消し、切り抜いて全体に戻したら、保存は押せない", false, Find("保存", ControlType.Button).Current.IsEnabled);
+        Invoke("切り抜きを外す"); Sleep(300);
+        Report("描いて消し、切り抜いて外したら、保存は押せない", false, Find("保存", ControlType.Button).Current.IsEnabled);
         Tap(ESC); Sleep(600);
         Report("（元どおりなら）確かめずに戻る", "False 440", (TryFind("保存せずに戻る", ControlType.Button, 300) != null) + " " + PanelBox().Width);
         LeaveAll();
@@ -560,6 +598,8 @@ internal static partial class Program
             CopyPlaces(Path.Combine(_data, "描く画像.png"));
             OpenPictureEdit();
             Shot("marks-bigtext");
+            string rows = ImageRows(PanelBox());
+            Report("文字を大きくしていても、ボタンが重ならない", false, rows.Contains("（"));
             Report("文字を大きくしていると、広げたパネルも大きい（画面の 95% まで）", true, PanelBox().Width > 800 && PanelBox().Bottom <= Screen.PrimaryScreen.WorkingArea.Bottom);
             System.Windows.Rect area = ImageArea().Current.BoundingRectangle;
             // 1.2 倍なので、余白も画像も 1.2 倍で見えている
@@ -593,6 +633,8 @@ internal static partial class Program
                 Report("入らない画面では、画面の中に収まり、下のボタンが切れず、画像も見える", "収まる 95%まで ボタン 画像",
                     (wide.Left >= area.Left && wide.Top >= area.Top && wide.Right <= area.Right && wide.Bottom <= area.Bottom ? "収まる" : "はみ出す")
                     + (wide.Height <= (area.Bottom - area.Top) * 95 / 100 + 1 ? " 95%まで" : " 大きい") + (ok.Bottom <= wide.Bottom && ok.Right <= wide.Right ? " ボタン" : " ボタンが切れる") + (image.Height > 100 ? " 画像" : " 画像が小さい"));
+                string rows = ImageRows(wide);
+                Report("（収めても）ボタンが重ならない", false, rows.Contains("（"));
             }
             finally { SetThreadDpiAwarenessContext(usual); }
             Tap(ESC); Sleep(500);
