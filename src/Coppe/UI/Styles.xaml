@@ -51,9 +51,10 @@
     <SolidColorBrush x:Key="Tint29" Color="#2917202B"/>
     <SolidColorBrush x:Key="Tint30" Color="#3017202B"/>
     <SolidColorBrush x:Key="Tint40" Color="#4017202B"/>
-    <!-- 行の左のアイコン。地（Tile）と絵（Glyph）。種類ごとに色を変えて、絵を覚えなくても見分けられるようにする -->
-    <SolidColorBrush x:Key="TileText" Color="#E8EEF6"/>
-    <SolidColorBrush x:Key="GlyphText" Color="#3F5F8A"/>
+    <!-- 行の左のアイコン。地（Tile）と絵（Glyph）。種類ごとに色を変えて、絵を覚えなくても見分けられるようにする。
+         いちばん多い文字は灰色にして、色の付いたほかの種類が目に入るようにする -->
+    <SolidColorBrush x:Key="TileText" Color="#ECECEB"/>
+    <SolidColorBrush x:Key="GlyphText" Color="#4A4A4C"/>
     <SolidColorBrush x:Key="TileUrl" Color="#E3F0F9"/>
     <SolidColorBrush x:Key="GlyphUrl" Color="#1F6FA8"/>
     <SolidColorBrush x:Key="TileFiles" Color="#FBEFD9"/>
@@ -64,13 +65,17 @@
     <SolidColorBrush x:Key="GlyphImage" Color="#3D7A4A"/>
 
     <!-- アイコンの絵。20×20 の中に描く。色と違って明るい画面と暗い画面で変わらないので、固めて（Freeze）StaticResource で使う -->
-    <Geometry x:Key="IconText" po:Freeze="True">M5.8,3.5 L11.4,3.5 L14.4,6.5 L14.4,16.5 L5.8,16.5 Z M11.2,3.5 L11.2,6.7 L14.4,6.7 M8,8.6 L10,8.6 M8,11.2 L12.2,11.2 M8,13.8 L12.2,13.8</Geometry>
+    <Geometry x:Key="IconText" po:Freeze="True">M5.5,6.8 L5.5,5.2 L14.5,5.2 L14.5,6.8 M10,5.2 L10,15.2 M7.8,15.2 L12.2,15.2</Geometry>
     <Geometry x:Key="IconUrl" po:Freeze="True">M8.8,11.2 A2.6,2.6 0 0 0 12.5,11.2 L14.7,9 A2.6,2.6 0 0 0 11,5.3 L10.2,6.1 M11.2,8.8 A2.6,2.6 0 0 0 7.5,8.8 L5.3,11 A2.6,2.6 0 0 0 9,14.7 L9.8,13.9</Geometry>
     <Geometry x:Key="IconFiles" po:Freeze="True">M3.8,6.2 A1.2,1.2 0 0 1 5,5 L8.4,5 L10,6.8 L15,6.8 A1.2,1.2 0 0 1 16.2,8 L16.2,14.8 A1.2,1.2 0 0 1 15,16 L5,16 A1.2,1.2 0 0 1 3.8,14.8 Z M3.8,8.6 L16.2,8.6</Geometry>
     <Geometry x:Key="IconSnippet" po:Freeze="True">M10,4.6 L11.6,7.9 L15.2,8.4 L12.6,10.9 L13.2,14.5 L10,12.8 L6.8,14.5 L7.4,10.9 L4.8,8.4 L8.4,7.9 Z</Geometry>
     <Geometry x:Key="IconImage" po:Freeze="True">M6,5.5 L14,5.5 A1.5,1.5 0 0 1 15.5,7 L15.5,13 A1.5,1.5 0 0 1 14,14.5 L6,14.5 A1.5,1.5 0 0 1 4.5,13 L4.5,7 A1.5,1.5 0 0 1 6,5.5 Z M5,13 L8.2,10 L10.5,12 L12.1,10.6 L15,13 M11.4,8.2 A0.9,0.9 0 1 0 13.2,8.2 A0.9,0.9 0 1 0 11.4,8.2</Geometry>
     <Geometry x:Key="IconGrip" po:Freeze="True">M7.5,4.6 L7.5,5.4 M12.5,4.6 L12.5,5.4 M7.5,9.6 L7.5,10.4 M12.5,9.6 L12.5,10.4 M7.5,14.6 L7.5,15.4 M12.5,14.6 L12.5,15.4</Geometry>
     <Geometry x:Key="IconPin" po:Freeze="True">M7.5,4 L12.5,4 M8.5,4 L8.5,8.5 L6,11 L14,11 L11.5,8.5 L11.5,4 M10,11 L10,16</Geometry>
+    <!-- 画像を直すときの道具の絵。16×16 の中に描く -->
+    <Geometry x:Key="ToolBox" po:Freeze="True">M3,4 L13,4 L13,12 L3,12 Z</Geometry>
+    <Geometry x:Key="ToolArrow" po:Freeze="True">M3.5,12.5 L12.5,3.5 M6.5,3.5 L12.5,3.5 L12.5,9.5</Geometry>
+    <Geometry x:Key="ToolCrop" po:Freeze="True">M4.5,1.5 L4.5,11.5 L14.5,11.5 M1.5,4.5 L11.5,4.5 L11.5,14.5</Geometry>
     <!-- BIZ UDPゴシックは、WPF だと p や g の下が欠けるので使わない -->
     <FontFamily x:Key="UiFont">Yu Gothic UI, Meiryo UI, Segoe UI</FontFamily>
     <!-- かんたんモードの大きな文字。UI 用の文字はひらがなが細長く、大きくするとつぶれて見える。Noto は古い Windows にはない -->
@@ -471,6 +476,67 @@
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="ui:Press.Hover" Value="#22FFFFFF"/>
         <Setter Property="ui:Press.Down" Value="#99000000"/>
+    </Style>
+
+    <!-- 画像を直すときの道具（四角・矢印・切り抜く）。1つの枠の中に並べて、選んでいる1つだけ浮かせる -->
+    <Style x:Key="Tool" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="5" Padding="9,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{TemplateBinding Tag}" Width="16" Height="16" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" Margin="0,0,5,0"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center"/>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Tint11}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Paper}"/>
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Brand}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 描く色。丸だけでなく字も付けて、色の見分けが苦手でも分かるようにする -->
+    <Style x:Key="InkColor" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource Ink2}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Margin" Value="0,0,5,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Face" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="5" Padding="7,4,8,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="13" Height="13" Fill="{TemplateBinding Background}" Stroke="{DynamicResource Outline}" StrokeThickness="1" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Outline}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Pick}"/>
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Brand}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="Field" TargetType="TextBox">

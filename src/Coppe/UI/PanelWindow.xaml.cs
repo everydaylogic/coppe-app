@@ -129,6 +129,8 @@ namespace Coppe.UI
             Native.DwmSetWindowAttribute(_hwnd, 33, ref round, sizeof(int));
             PaintFrame();
             Theme.Changed += PaintFrame;
+            ImageView.Edited += OnImageEdited;
+            ImageView.Picked += OnMarkPicked;
             // 中の画像も、初めて出るときに同じ知らせを上げてくる。パネルそのものの拡大率が変わったときだけ
             DpiChanged += (s, e) => { if (e.OriginalSource == this) DropReorder(); };
             SetActivatable(false);
@@ -501,6 +503,8 @@ namespace Coppe.UI
             _editing = null;
             SetText(BodyBox, "");
             BodyImage.Source = null;
+            CloseImage();
+            _wide = false;      // 次に開くときは、いつもの大きさで出し直す
             ClearFill();
             CloseEasyViews();
             Items.ItemsSource = null;   // 画像などを手放す
@@ -1003,10 +1007,14 @@ namespace Coppe.UI
             if (_mode == Mode.Edit)
             {
                 bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
-                if (e.Key == Key.Escape) CancelEdit();
+                if (ImageEditing && ImageView.Dragging) { if (e.Key == Key.Escape) ImageView.CancelDrag(); }     // 動かしている間は、やめるだけ
+                else if (e.Key == Key.Escape) CancelEdit();
                 else if (_naming && (e.Key == Key.Enter || (e.Key == Key.S && ctrl))) FinishNaming();
                 else if (_naming) return;
                 else if (ImageEditing && ctrl && (e.Key == Key.Left || e.Key == Key.Right)) Turn(e.Key == Key.Left ? -90 : 90);
+                else if (ImageEditing && e.Key == Key.Delete && !(Keyboard.FocusedElement is TextBox) && ImageView.DeleteSelected()) { }
+                // 幅などの欄に打っている間は、その欄の Ctrl+Z に任せる
+                else if (ImageEditing && ctrl && (e.Key == Key.Z || e.Key == Key.Y) && !(Keyboard.FocusedElement is TextBox)) StepImage(e.Key == Key.Y);
                 else if (e.Key == Key.Enter && ctrl) FinishEdit();
                 else if (e.Key == Key.S && ctrl && shift) EditNewPressed();
                 else if (e.Key == Key.S && ctrl) { if (_both) SaveRegistered(); else if (_editingSnippet) FinishEdit(); else SaveEdit(); }
@@ -1753,10 +1761,8 @@ namespace Coppe.UI
                 // 上書き保存すると登録が変わり、新しく登録なら別の1件、貼り付けなら今回だけ。画像も回したり縮めたりできる
                 bool image = clip.Kind == ClipKind.Image;
                 if (image && !LoadImage(clip)) return;
-                _snippetNote = ok + "だけなら、登録は変わりません。";
+                _snippetNote = EditNote.Text = ok + "だけなら、登録は変わりません。";
                 StartEdit(clip, true, "登録したものを編集", ok, true);
-                EditNote.Text = _snippetNote;
-                if (image) ShowImageEdit(null);
                 return;
             }
             bool read = clip == _readClip;
@@ -1784,8 +1790,9 @@ namespace Coppe.UI
             _both = both;
             _naming = false;
             bool image = clip.HasThumb;
-            if (!image || (snippet && !both)) _imageFull = _imagePreview = null;      // 新しく登録する画像は、名前とカテゴリだけ
-            ImageFields.Visibility = image && _imageFull != null ? Visibility.Visible : Visibility.Collapsed;
+            if (!image || (snippet && !both)) CloseImage();      // 新しく登録する画像は、名前とカテゴリだけ
+            ImageFields.Visibility = ImageView.Visibility = ImageKeys.Visibility = ImageOriginal.Visibility = ImageEditing ? Visibility.Visible : Visibility.Collapsed;
+            EditExtras.Visibility = ImageEditing ? Visibility.Collapsed : Visibility.Visible;
 
             BlankButton.Visibility = InsertButton.Visibility = snippet && !image ? Visibility.Visible : Visibility.Collapsed;
             EditTitle.Text = title;
@@ -1808,14 +1815,17 @@ namespace Coppe.UI
             FolderBox.ItemsSource = _store.Folders.ToList();
             FolderBox.Text = clip.Folder;
             BodyBox.Visibility = image ? Visibility.Collapsed : Visibility.Visible;
-            BodyImage.Visibility = image ? Visibility.Visible : Visibility.Collapsed;
-            BodyImage.Source = image ? new ClipRow(clip, _store).Thumb : null;
+            bool thumb = image && !ImageEditing;
+            BodyImage.Visibility = thumb ? Visibility.Visible : Visibility.Collapsed;
+            BodyImage.Source = thumb ? new ClipRow(clip, _store).Thumb : null;
             SetText(BodyBox, image ? "" : clip.Text);
             _startTitle = TitleBox.Text;
             _startFolder = FolderBox.Text;
             _startBody = BodyBox.Text;
+            if (ImageEditing) OpenImage();
             CheckChanged();
             EditView.Visibility = Visibility.Visible;
+            FitImagePanel();
 
             ActivatePanel();
             FocusField(!image ? BodyBox : snippet ? (FrameworkElement)TitleBox : ScaleSlider);
@@ -2141,7 +2151,7 @@ namespace Coppe.UI
                 target = _store.AddImage(bits.Hash, bits.Width, bits.Height, bits.Png, bits.Thumb, DateTime.UtcNow);
             }
             _editing = null;
-            _imageFull = _imagePreview = null;
+            CloseImage();
             EditSnippet(_store.ToSnippet(target), "登録する");
         }
 
@@ -2158,26 +2168,27 @@ namespace Coppe.UI
         // ---- 画像を直す ----
 
         private BitmapSource _imageFull, _imagePreview;
-        private int _turn, _outWidth, _outHeight;
+        private ImageEdit _image;
         private bool _sizing;
 
         /// <summary>画像（画像ファイルも、登録したものの画像も）を直している。新しく登録する画像は、名前とカテゴリだけ。</summary>
-        private bool ImageEditing => _editing != null && _editing.HasThumb && _imageFull != null;
+        private bool ImageEditing => _editing != null && _editing.HasThumb && _image != null;
 
-        /// <summary>回したか、大きさを変えたか。</summary>
-        private bool ImageChanged => ImageEditing && (_turn != 0 || _outWidth != Turned.Width || _outHeight != Turned.Height);
+        /// <summary>回す、大きさを変える、描く、切り抜く、のどれかをしたか。</summary>
+        private bool ImageChanged => ImageEditing && _image.Changed;
 
-        /// <summary>回した後の、元の大きさ。</summary>
-        private Size Turned => _turn % 180 == 0
-            ? new Size(_imageFull.PixelWidth, _imageFull.PixelHeight)
-            : new Size(_imageFull.PixelHeight, _imageFull.PixelWidth);
+        private void CloseImage()
+        {
+            _imageFull = _imagePreview = null;
+            _image = null;
+            ImageView.Open(null, null);
+        }
 
         private void EditImage(Clip clip, string ok)
         {
             if (!LoadImage(clip)) return;
-            StartEdit(clip, false, "画像を直す", ok);
             EditNote.Text = "元の画像も、一覧に残ります。";
-            ShowImageEdit(null);
+            StartEdit(clip, false, "画像を直す", ok);
         }
 
         /// <summary>直すために、元の大きさで読む。画像ファイルは元のファイルから。読めなければ知らせて false。</summary>
@@ -2205,35 +2216,100 @@ namespace Coppe.UI
                 return false;
             }
             _imageFull = full;
-            _imagePreview = ImageTools.Shrink(full, 900, 900);
-            _turn = 0;
-            _outWidth = full.PixelWidth;
-            _outHeight = full.PixelHeight;
+            // 画面で見せる分。広げたパネルを、細かい画面（200%）で見ても粗くならない大きさ
+            _imagePreview = ImageTools.Shrink(full, 1400, 1400);
+            _image = new ImageEdit(full.PixelWidth, full.PixelHeight);
             return true;
+        }
+
+        /// <summary>直す画面を、はじめの状態にする。いつも四角と赤から始める（前に使った道具だと、引き方の違いに戸惑う）。</summary>
+        private void OpenImage()
+        {
+            ImageView.Open(_image, _imagePreview);
+            ToolBoxButton.IsChecked = true;
+            InkRed.IsChecked = true;
+            ImageOriginal.Text = "元の大きさ " + _image.Width + " × " + _image.Height;
+            ShowImageEdit(null);
         }
 
         private void OnTurnLeft(object sender, RoutedEventArgs e) => Turn(-90);
         private void OnTurnRight(object sender, RoutedEventArgs e) => Turn(90);
 
-        /// <summary>回す。大きさの割合はそのまま、幅と高さが入れ替わる。</summary>
+        /// <summary>回す。大きさの割合はそのまま、幅と高さが入れ替わる。描いたものと切り抜きも、一緒に回る。</summary>
         private void Turn(int degrees)
         {
             if (!ImageEditing) return;
-            double scale = (double)_outWidth / Turned.Width;
-            _turn = ((_turn + degrees) % 360 + 360) % 360;
-            Size size = Turned;
-            _outWidth = Math.Max(1, (int)Math.Round(size.Width * scale));
-            _outHeight = Math.Max(1, (int)Math.Round(size.Height * scale));
+            ImageView.CancelDrag();
+            _image.Commit();        // 幅を打っている途中だったら、そこまでを1回と数える
+            _image.Rotate(degrees);
+            _image.Commit();
+            ImageView.Refresh();
             ShowImageEdit(null);
+        }
+
+        private void OnToolPicked(object sender, RoutedEventArgs e)
+        {
+            MarkTool tool = sender == ToolCropButton ? MarkTool.Crop : sender == ToolArrowButton ? MarkTool.Arrow : MarkTool.Box;
+            // 切り抜きに色はないので、色の代わりに「切り抜きを外す」を出す
+            Inks.Visibility = tool == MarkTool.Crop ? Visibility.Collapsed : Visibility.Visible;
+            WholeButton.Visibility = tool == MarkTool.Crop ? Visibility.Visible : Visibility.Collapsed;
+            if (ImageEditing) ImageView.Tool = tool;
+        }
+
+        private void OnInkPicked(object sender, RoutedEventArgs e)
+        {
+            if (ImageEditing) ImageView.MarkColor = sender == InkWhite ? MarkColor.White : sender == InkBlack ? MarkColor.Black : MarkColor.Red;
+        }
+
+        private void OnWhole(object sender, RoutedEventArgs e) => ImageView.ClearCrop();
+
+        /// <summary>選んだものの色に、色のボタンを合わせる。次に描く色も、それになる。</summary>
+        private void OnMarkPicked()
+        {
+            if (!(ImageView.Selected is Mark mark)) return;
+            (mark.Color == MarkColor.White ? InkWhite : mark.Color == MarkColor.Black ? InkBlack : InkRed).IsChecked = true;
+        }
+
+        private bool _scaleGrabbed;
+
+        /// <summary>つまみを動かしている間は、離すまでをまとめて1回と数える。</summary>
+        private void OnScaleGrabbed(object sender, DragStartedEventArgs e) => _scaleGrabbed = true;
+
+        private void OnScaleDropped(object sender, DragCompletedEventArgs e)
+        {
+            _scaleGrabbed = false;
+            _image?.Commit();
+            ShowImageEdit(null);
+        }
+
+        /// <summary>幅や高さの欄を離れたら、打った数字を1回と数える。</summary>
+        private void OnSizeLeft(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            _image?.Commit();
+            ShowImageEdit(null);
+        }
+
+        private void OnImageUndo(object sender, RoutedEventArgs e) => StepImage(false);
+        private void OnImageRedo(object sender, RoutedEventArgs e) => StepImage(true);
+
+        /// <summary>1つ取り消すか、やり直す。</summary>
+        private void StepImage(bool redo)
+        {
+            if (!ImageEditing || _naming || !ImageView.IsEnabled) return;       // 仕上げを作っている間は、変えない
+            ImageView.CancelDrag();
+            if (redo ? _image.Redo() : _image.Undo())
+            {
+                ImageView.Reload();
+                ShowImageEdit(null);
+            }
+            ImageView.Focus();      // ボタンが押せなくなっても、続けて Ctrl+Z や Ctrl+Y が効くように
         }
 
         private void OnScaleChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_sizing || !ImageEditing) return;
-            double scale = ScaleSlider.Value / 100;
-            Size size = Turned;
-            _outWidth = Math.Max(1, (int)Math.Round(size.Width * scale));
-            _outHeight = Math.Max(1, (int)Math.Round(size.Height * scale));
+            _image.SetShrink(ScaleSlider.Value / 100);
+            if (!_scaleGrabbed) _image.Commit();
             ShowImageEdit(ScaleSlider);
         }
 
@@ -2244,41 +2320,95 @@ namespace Coppe.UI
             var box = (TextBox)sender;
             string digits = new string(box.Text.Trim().Select(c => c >= '０' && c <= '９' ? (char)(c - '０' + '0') : c).ToArray());     // 全角の数字でも
             if (!int.TryParse(digits, out int typed) || typed < 1) return;
-            Size size = Turned;
-            bool width = box == WidthBox;
-            double scale = Math.Min(1.0, typed / (width ? size.Width : size.Height));
-            _outWidth = width ? Math.Min(typed, (int)size.Width) : Math.Max(1, (int)Math.Round(size.Width * scale));
-            _outHeight = width ? Math.Max(1, (int)Math.Round(size.Height * scale)) : Math.Min(typed, (int)size.Height);
+            _image.SetShrink(typed / (double)(box == WidthBox ? _image.FullWidth : _image.FullHeight));
             ShowImageEdit(box);
         }
 
-        /// <summary>直した様子を見せる。skip は、今さわっている欄（打っている途中の数字を書き換えないように）。</summary>
+        /// <summary>欄に数字を入れる。欄の中の Ctrl+Z が、打つ前の古い数字まで戻らないように、欄の控えは消しておく。</summary>
+        private static void ShowSize(TextBox box, int size)
+        {
+            string text = size.ToString();
+            if (box.Text == text) return;
+            box.IsUndoEnabled = false;
+            box.Text = text;
+            box.IsUndoEnabled = true;
+        }
+
+        private DispatcherTimer _imageLater;
+
+        /// <summary>
+        /// 画像の上で何かが変わった。つかんで動かしている間は、数字の欄などは少し遅れてまとめて直す。
+        /// 動くたびに直すと、切り抜きで1回 12ms ほどかかり、つかんだ所がマウスに遅れやすくなる。
+        /// </summary>
+        private void OnImageEdited()
+        {
+            if (!ImageView.Dragging) { _imageLater?.Stop(); _image?.Commit(); ShowImageEdit(null); return; }
+            if (_imageLater == null)
+            {
+                _imageLater = new DispatcherTimer(DispatcherPriority.Input, Dispatcher) { Interval = TimeSpan.FromMilliseconds(80) };
+                _imageLater.Tick += (s, e) => { _imageLater.Stop(); ShowImageEdit(null); };
+            }
+            if (!_imageLater.IsEnabled) _imageLater.Start();
+        }
+
+        /// <summary>直した大きさなどを見せる。skip は、今さわっている欄（打っている途中の数字を書き換えないように）。</summary>
         private void ShowImageEdit(FrameworkElement skip)
         {
+            if (!ImageEditing) return;
             _sizing = true;
             try
             {
-                Size size = Turned;
-                double scale = _outWidth / size.Width;
-                if (skip != ScaleSlider) ScaleSlider.Value = Math.Max(5, Math.Round(scale * 20) * 5);
-                ScaleText.Text = Math.Round(scale * 100) + "%";
-                if (skip != WidthBox) WidthBox.Text = _outWidth.ToString();
-                if (skip != HeightBox) HeightBox.Text = _outHeight.ToString();
-                ImageOriginal.Text = "元の大きさ " + _imageFull.PixelWidth + " × " + _imageFull.PixelHeight;
-                BitmapSource shown = _imagePreview;
-                if (_turn != 0)
-                {
-                    shown = new TransformedBitmap(_imagePreview, new RotateTransform(_turn));
-                    shown.Freeze();
-                }
-                BodyImage.Source = shown;
-                AutomationProperties.SetName(BodyImage, "直した画像 " + _outWidth + " × " + _outHeight);
-                // 登録したものを小さくして上書きすると、元の大きさには戻せない
+                if (skip != ScaleSlider) ScaleSlider.Value = Math.Max(5, Math.Round(_image.Shrink * 20) * 5);
+                ScaleText.Text = Math.Round(_image.Shrink * 100) + "%";
+                if (skip != WidthBox) ShowSize(WidthBox, _image.OutWidth);
+                if (skip != HeightBox) ShowSize(HeightBox, _image.OutHeight);
+                ImageUndo.IsEnabled = _image.CanUndo;
+                ImageRedo.IsEnabled = _image.CanRedo;
+                WholeButton.IsEnabled = _image.Crop != null;
+                AutomationProperties.SetName(ImageView, "直した画像 " + _image.OutWidth + " × " + _image.OutHeight);
+                int boxes = _image.Marks.Count(m => m.Kind == MarkTool.Box);
+                AutomationProperties.SetHelpText(ImageView, "四角 " + boxes + "、矢印 " + (_image.Marks.Count - boxes) + (_image.Crop != null ? "、切り抜きあり" : ""));
+                // 登録したものを上書きすると、縮めた分、切った所、描いた下は、元に戻せない
                 if (_editingSnippet && _both && !_naming)
-                    EditNote.Text = _snippetNote + (_outWidth < size.Width ? "\n上書きすると、元の大きさには戻せません。" : "");
+                    EditNote.Text = _snippetNote + (_image.Marks.Count > 0 || _image.Crop != null ? "　上書きすると、元の画像には戻せません。" : _image.Resized ? "　上書きすると、元の大きさには戻せません。" : "");
             }
             finally { _sizing = false; }
             CheckChanged();
+        }
+
+        // ---- 画像を直す間だけ、パネルを広げる ----
+
+        private bool _wide;
+        private Box _beforeWide, _wideBox;
+        private double _beforeScale;
+
+        /// <summary>
+        /// 画像を直している間だけ広げ、終わったら戻す。中身を入れ替えた後、画面に出る前に呼ぶ。
+        /// 場所と大きさは SetWindowPos で一度に変える（Left や Width を1つずつ変えると、途中の形が見える）。
+        /// </summary>
+        private void FitImagePanel()
+        {
+            if (_wide == ImageEditing || _hwnd == IntPtr.Zero) return;
+            Native.GetWindowRect(_hwnd, out Native.RECT r);
+            var now = new Box(r.Left, r.Top, r.Right, r.Bottom);
+            Box area = ForegroundWindow.WorkArea(new Box((now.Left + now.Right) / 2, (now.Top + now.Bottom) / 2, (now.Left + now.Right) / 2 + 1, (now.Top + now.Bottom) / 2 + 1), out double scale);
+            _wide = !_wide;
+            Box box;
+            if (_wide)
+            {
+                _beforeWide = now;
+                _beforeScale = scale;
+                box = Placement.Widen(now, area, scale, _bigText);
+            }
+            // 直している間に手で動かしていたら、その場所で縮める。動かしていなければ、広げる前の場所へ
+            else if (now.Left != _wideBox.Left || now.Top != _wideBox.Top)
+                box = Placement.Around(now, (int)Math.Round(_beforeWide.Width * scale / _beforeScale), (int)Math.Round(_beforeWide.Height * scale / _beforeScale), area);
+            else box = _beforeWide;
+            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, box.Left, box.Top, box.Width, box.Height, Native.SWP_NOACTIVATE);
+            UpdateLayout();
+            if (!_wide) return;
+            Native.GetWindowRect(_hwnd, out r);
+            _wideBox = new Box(r.Left, r.Top, r.Right, r.Bottom);
         }
 
         private sealed class EditedImage
@@ -2291,13 +2421,13 @@ namespace Coppe.UI
         /// <summary>直した画像を作る。作っている間は、ボタンをもう一度押せないようにする。作れなければ知らせて null。</summary>
         private async Task<EditedImage> BuildEdited()
         {
-            BitmapSource full = _imageFull;
-            int turn = _turn, width = _outWidth, height = _outHeight;
+            ImageView.CancelDrag();
             EditOk.IsEnabled = EditSave.IsEnabled = EditNew.IsEnabled = false;
+            ImageFields.IsEnabled = ImageView.IsEnabled = false;       // 作っている間に描いても、できあがりには入らない
             try
             {
                 // 回して縮めるのは、読み込んだ画面の側で。できあがった画像を、別の所で PNG にする
-                BitmapSource result = ImageTools.TurnAndResize(full, turn, width, height);
+                BitmapSource result = MarkPainter.Build(_imageFull, _image);
                 return await Task.Run(() => new EditedImage
                 {
                     Hash = ImageTools.PixelHash(result),
@@ -2314,7 +2444,11 @@ namespace Coppe.UI
                 CheckChanged();
                 return null;
             }
-            finally { ImageTools.ReleaseMemoryLater(); }
+            finally
+            {
+                ImageFields.IsEnabled = ImageView.IsEnabled = true;
+                ImageTools.ReleaseMemoryLater();
+            }
         }
 
         /// <summary>直した画像を新しく履歴に入れて、貼るか、一覧に戻る。元の画像はそのまま残す。</summary>
@@ -2325,7 +2459,7 @@ namespace Coppe.UI
             {
                 if (!paste) return;
                 _editing = null;
-                _imageFull = _imagePreview = null;
+                CloseImage();
                 Paste(editing);
                 return;
             }
@@ -2333,7 +2467,7 @@ namespace Coppe.UI
             if (bits == null) return;
             Clip made = _store.AddImage(bits.Hash, bits.Width, bits.Height, bits.Png, bits.Thumb, DateTime.UtcNow);
             if (_editing != editing) return;        // 作っている間に、ほかの操作に移った（直したものは一覧に入っている）
-            _imageFull = _imagePreview = null;
+            CloseImage();
             if (paste)
             {
                 _editing = null;
@@ -2353,7 +2487,7 @@ namespace Coppe.UI
         /// <summary>編集をやめて、元の一覧（検索の途中ならその続き）に戻る。</summary>
         private void BackToList()
         {
-            _imageFull = _imagePreview = null;
+            CloseImage();
             if (_editing != null && _editingSnippet) _store.DiscardSnippet(_editing);
             _editing = null;
             ClearFill();
@@ -2365,6 +2499,7 @@ namespace Coppe.UI
             Clip keep = Selected;
             Reload(_filter, keep != null && (_store.Clips.Contains(keep) || _store.Snippets.Contains(keep)) ? keep : null);
             UpdateHints();
+            FitImagePanel();
             FocusField(ListFocus);
         }
 
