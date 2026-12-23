@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies, read, fine, easy, pins, mouse]
+        suite: [extra, look, odd, trouble, stress, apps, ime, password, copies, read, fine, easy, pins, mouse, lift]
         os: [windows-latest]
         include:
           - suite: ''
