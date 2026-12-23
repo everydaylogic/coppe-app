@@ -1346,6 +1346,100 @@ internal static class Tests
         True(!PointerLook.IsStandard(32, @"C:\Windows\cursors\arrow_r.cur"), "黒の配色");
     }
 
+    public static void 画像を直すときの座標(string dir)
+    {
+        string At(Spot p) => Math.Round(p.X, 3) + "," + Math.Round(p.Y, 3);
+        string In(Frame? f) => f is Frame r ? r.Left + "," + r.Top + "-" + r.Right + "," + r.Bottom : "全体";
+        var e = new ImageEdit(400, 300);
+        True(!e.Changed, "はじめは、変えていない");
+        Equal("400x300", e.OutWidth + "x" + e.OutHeight);
+
+        // 左上に近い点が、回すと右上、右下、左下へ
+        var p = new Spot(10, 20);
+        var seen = new List<string>();
+        for (int i = 0; i < 4; i++)
+        {
+            Equal("10,20", At(e.FromTurned(e.ToTurned(p))));
+            seen.Add(At(e.ToTurned(p)));
+            e.Rotate(90);
+        }
+        Equal("10,20 280,10 390,280 20,390", string.Join(" ", seen));
+        True(!e.Changed, "4回まわしたら、変えていないのと同じ");
+        e.Rotate(-90);
+        Equal(270, e.Turn);
+        Equal("300x400", e.OutWidth + "x" + e.OutHeight);
+        e.Rotate(90);
+
+        // 切り抜き。点の境目にそろえ、画像からはみ出さない
+        e.SetCrop(new Frame(new Spot(300.4, 250.2), new Spot(99.6, -5)));
+        Equal("100,0-300,250", In(e.Crop));
+        Equal("200x250", e.OutWidth + "x" + e.OutHeight);
+        e.Rotate(90);
+        Equal("250x200", e.OutWidth + "x" + e.OutHeight);
+        Equal("50,100-300,300", In(e.TurnedCrop));
+        for (int i = 0; i < 40; i++) e.Rotate(90);
+        Equal("100,0-300,250", In(e.Crop));
+        e.Rotate(-90);
+        e.SetShrink(0.5);
+        Equal("100x125", e.OutWidth + "x" + e.OutHeight);
+        e.SetCrop(new Frame(0, 0, 100, 100));
+        Equal("50x50", e.OutWidth + "x" + e.OutHeight);      // 枠を変えても、割合はそのまま
+        e.SetShrink(1);
+        e.SetCrop(new Frame(0, 0, 400, 300));
+        Equal("全体", In(e.Crop));
+        True(!e.Changed, "全体に戻したら、変えていない");
+        e.SetCrop(new Frame(400, 300, 400, 300));
+        Equal("399,299-400,300", In(e.Crop));           // 必ず1点は残す
+        e.SetCrop(null);
+        var mark = new Mark { Kind = MarkTool.Arrow, A = p, B = new Spot(100, 100) };
+        e.Marks.Add(mark);
+        True(e.Changed, "描いた");
+        e.Marks.Remove(mark);
+        True(!e.Changed, "描いて消した");
+        e.SetShrink(3);
+        Equal(400, e.OutWidth);     // 元より大きくしない
+        e.SetShrink(0);
+        Equal(1, e.OutWidth);
+
+        // 幅を打ったとき、打ったとおりになる
+        foreach (int w in new[] { 1, 7, 333, 1919 })
+        {
+            var wide = new ImageEdit(1920, 1080);
+            wide.SetShrink(w / 1920.0);
+            Equal(w, wide.OutWidth);
+        }
+
+        // 太さの基準。小さい画像は 1、大きい画像は見える割合に合わせる
+        Equal(1.0, new ImageEdit(400, 300).Unit);
+        Equal("2.892", new ImageEdit(1920, 1080).Unit.ToString("0.000"));
+        Equal("5.134", new ImageEdit(1080, 1920).Unit.ToString("0.000"));
+
+        Equal(5.0, ImageEdit.Distance(new Spot(5, 5), new Spot(0, 0), new Spot(10, 0)));
+        Equal(5.0, ImageEdit.Distance(new Spot(13, 4), new Spot(0, 0), new Spot(10, 0)));
+        Equal("5,-3", At(ImageEdit.KeepInside(new Frame(10, 3, 95, 50), 40, -40, 100, 100)));
+
+        // 矢印は、先から根元まで同じ太さ
+        Spot[] arrow = ImageEdit.ArrowShape(new Spot(0, 0), new Spot(100, 0), 2);
+        Equal("0,0 28,14 28,3 100,3 100,-3 28,-3 28,-14", string.Join(" ", arrow.Select(At)));
+    }
+
+    public static void 画像を直す間だけパネルを広げる(string dir)
+    {
+        string At(Box b) => b.Left + "," + b.Top + " " + b.Width + "x" + b.Height;
+        var screen = new Box(0, 0, 1920, 1040);
+        var panel = new Box(800, 300, 1240, 770);
+        Equal("670,240 700x590", At(Placement.Widen(panel, screen, 1, false)));          // 真ん中を中心に
+        Equal("0,0 700x590", At(Placement.Widen(new Box(0, 0, 440, 470), screen, 1, false)));      // 左上の端で止まる
+        Equal("1220,450 700x590", At(Placement.Widen(new Box(1480, 570, 1920, 1040), screen, 1, false)));
+        Equal("600,181 840x708", At(Placement.Widen(panel, screen, 1, true)));           // 文字を大きく
+        // 隣の画面（左が 1920 から）では、その画面の中に収まる
+        Equal("1920,240 700x590", At(Placement.Widen(new Box(1930, 300, 2370, 770), new Box(1920, 0, 3840, 1040), 1, false)));
+        // 小さい画面の 150%。95% まで。ただし、今より狭くはしない
+        Equal("105,8 1050x705", At(Placement.Widen(new Box(300, 8, 960, 713), new Box(0, 0, 1366, 728), 1.5, false)));
+        // 縮めるときも、真ん中を中心に
+        Equal("800,300 440x470", At(Placement.Around(new Box(670, 240, 1370, 830), 440, 470, screen)));
+    }
+
     public static void 一万件でも検索が速い(string dir)
     {
         using (var s = new ClipStore(dir, Key))

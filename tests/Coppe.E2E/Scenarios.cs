@@ -35,6 +35,7 @@ internal static partial class Program
             case "pins": Pins(); break;
             case "mouse": MouseOnly(); break;
             case "lift": Lift(); break;
+            case "marks": Marks(); break;
             case "copies": StartCoppe(); Copies(200); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);

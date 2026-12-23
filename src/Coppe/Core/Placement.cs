@@ -42,7 +42,7 @@ namespace Coppe.Core
     {
         public const int Width = 440, Height = 470, MinHeight = 320;
 
-        private const int LargeWidth = 600, LargeHeight = 660, EasyWidth = 540, EasyHeight = 556;
+        private const int LargeWidth = 600, LargeHeight = 660, EasyWidth = 540, EasyHeight = 556, ImageWidth = 700, ImageHeight = 590;
 
         /// <summary>かんたんモードの「もっと大きい」で、文字も画面も何倍にするか。</summary>
         public const double EasyLargeScale = 1.25;
@@ -82,6 +82,28 @@ namespace Coppe.Core
             height = Math.Min(height, area.Height);
             x = Math.Max(area.Left, Math.Min(x, area.Right - width));
             y = Math.Max(area.Top, Math.Min(y, area.Bottom - height));
+            return new Box(x, y, x + width, y + height);
+        }
+
+        /// <summary>
+        /// 「画像を直す」の間の、広げたパネル。今のパネル（now）の真ん中を中心に広げ、画面からはみ出す分だけ内側へ寄せる。
+        /// 画面の 95% までにして、小さい画面でも下のボタンが切れないようにする（足りない分は、画像を見せる所が縮む）。
+        /// </summary>
+        public static Box Widen(Box now, Box area, double scale, bool bigText)
+        {
+            double more = bigText ? scale * BigTextScale : scale;
+            int width = Math.Min((int)Math.Round(ImageWidth * more), area.Width * 95 / 100), height = Math.Min((int)Math.Round(ImageHeight * more), area.Height * 95 / 100);
+            // 画面がとても小さくても、今より狭くはしない
+            return Around(now, Math.Max(width, now.Width), Math.Max(height, now.Height), area);
+        }
+
+        /// <summary>now の真ん中を中心に、width × height にする。画面（area）からはみ出さない所まで寄せる。</summary>
+        public static Box Around(Box now, int width, int height, Box area)
+        {
+            width = Math.Min(width, area.Width);
+            height = Math.Min(height, area.Height);
+            int x = Math.Max(area.Left, Math.Min((now.Left + now.Right - width) / 2, area.Right - width));
+            int y = Math.Max(area.Top, Math.Min((now.Top + now.Bottom - height) / 2, area.Bottom - height));
             return new Box(x, y, x + width, y + height);
         }
     }

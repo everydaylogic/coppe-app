@@ -6,7 +6,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>coppe</AssemblyName>
     <RootNamespace>Coppe</RootNamespace>
-    <Version>0.23.0</Version>
+    <Version>0.24.0</Version>
     <Product>coppe</Product>
     <AssemblyTitle>coppe</AssemblyTitle>
     <ApplicationIcon>coppe.ico</ApplicationIcon>
