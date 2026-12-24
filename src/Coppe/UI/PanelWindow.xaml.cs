@@ -739,10 +739,10 @@ namespace Coppe.UI
         }
 
         /// <summary>開いている間に新しいコピーが入った。</summary>
-        private void OnAdded()
+        private void OnAdded(IReadOnlyList<Clip> clips)
         {
             // 自分でコピーし直したものは、前に登録したものの仕上がりと同じ文でも、{コピー中} に使う
-            if (_watcher.Current != null) _filled.Remove(_watcher.Current);
+            foreach (Clip clip in clips) _filled.Remove(clip);
             if (_mode == Mode.Hold && !_usedKey) Reload(_filter);
             else if (_mode == Mode.Hold || _mode == Mode.Open) Reload(_filter, Selected);
         }
@@ -1500,6 +1500,7 @@ namespace Coppe.UI
             try
             {
                 await _pasting;     // C で貼っている途中なら、終わってから
+                _watcher.Flush();
                 // 画像ファイルは、エクスプローラーがコピーしたままだとファイルしか入っていない。画像としても入れるため、置き直す
                 alreadyThere = !plain && _watcher.IsCurrent(clip) && !clip.IsImageFile;
                 // 他のアプリが使っていれば、固まらずに少し待つ
@@ -1576,6 +1577,7 @@ namespace Coppe.UI
             _staying = open;
             try
             {
+                _watcher.Flush();
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
                 clip = Expand(clip, out _);     // 続けて貼るときは、カーソルは戻さない（後ろに改行が付くため）
                 Clip line = clip;
@@ -1978,6 +1980,7 @@ namespace Coppe.UI
             await before;
             try
             {
+                _watcher.Flush();
                 for (int i = 0; i < 60 && !ClipboardWatcher.IsFree(); i++) await Task.Delay(25);
                 await ClipboardWriter.SetAsync(_hwnd, clip, _store);
             }

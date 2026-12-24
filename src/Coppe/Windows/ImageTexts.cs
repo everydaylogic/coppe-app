@@ -23,7 +23,7 @@ namespace Coppe.Windows
             _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(10) };
             _timer.Tick += (s, e) => Run();
             // コピーした直後は使っている最中なので、少し間を置く
-            watcher.Added += () => Later(1.5);
+            watcher.Added += clips => Later(1.5);
         }
 
         /// <summary>起動が落ち着いてから、前からある画像も読む。</summary>

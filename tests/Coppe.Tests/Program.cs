@@ -139,6 +139,119 @@ internal static class Tests
         using (var s = new ClipStore(dir, Key)) Equal("pin,after", Texts(s));
     }
 
+    private static readonly DateTime Noon = new DateTime(2026, 12, 24, 3, 0, 0, DateTimeKind.Utc);
+
+    private static Copied CopiedText(string text, int second, int round = 0) =>
+        new Copied { Kind = ClipKind.Text, Text = text, AtUtc = Noon.AddSeconds(second), Round = round };
+
+    private static Copied CopiedImage(string hash, int second, int size = 10) =>
+        new Copied { Kind = ClipKind.Image, Hash = hash, Width = 3, Height = 2, Png = new byte[size], Thumb = new byte[1], AtUtc = Noon.AddSeconds(second) };
+
+    /// <summary>入れて、残った数、入った数、あきらめた数を返す。</summary>
+    private static string SaveAll(CopyInbox inbox, ClipStore s, double second, bool last = false)
+    {
+        int saved = 0, failed = 0;
+        int left = inbox.Save(s, Noon.AddSeconds(second), last, (item, clip) => saved++, e => failed++);
+        return left + " " + saved + " " + failed;
+    }
+
+    public static void ためたコピーはコピーした順に入る(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            var inbox = new CopyInbox(1000);
+            foreach (string t in new[] { "a", "b", "c" }) inbox.Add(CopiedText(t, t[0]));
+            Equal("0 3 0", SaveAll(inbox, s, 200));
+            Equal("0 0 0", SaveAll(inbox, s, 200));
+            Equal("c,b,a", Texts(s));
+            // 準備に時間がかかった画像も、コピーした順の所に入る
+            inbox.Add(CopiedImage("絵", 'b'));
+            SaveAll(inbox, s, 200);
+            Equal(1, s.Clips.ToList().FindIndex(c => c.Kind == ClipKind.Image));
+        }
+    }
+
+    public static void 消す前のコピーは消した後に入らない(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            var inbox = new CopyInbox(1000);
+            s.Clearing += inbox.Forget;
+            Copied reading = CopiedText("読んでいる途中", 1, inbox.Round);
+            inbox.Add(CopiedText("待っている", 2, inbox.Round));
+            s.ClearHistory();
+            inbox.Add(reading);
+            inbox.Add(CopiedText("消した後", 3, inbox.Round));
+            Equal("0 1 0", SaveAll(inbox, s, 4));
+            Equal("消した後", Texts(s));
+        }
+    }
+
+    public static void ためすぎたら古いものから捨てる(string dir)
+    {
+        using (var s = new ClipStore(dir, Key))
+        {
+            var inbox = new CopyInbox(100);
+            for (int i = 0; i < 3; i++) Equal(0, inbox.Add(CopiedText(new string((char)('a' + i), 16), i)));   // 32バイトずつ
+            Equal(1, inbox.Add(CopiedText(new string('d', 16), 3)));
+            Equal("0 3 0", SaveAll(inbox, s, 4));
+            Equal("dddddddddddddddd,cccccccccccccccc,bbbbbbbbbbbbbbbb", Texts(s));
+            // 1件で上限を超えるものは、捨てない
+            Equal(0, inbox.Add(CopiedImage("大", 5, 500)));
+            Equal("0 1 0", SaveAll(inbox, s, 6));
+        }
+    }
+
+    public static void 保存に失敗したコピーはやり直して残る(string dir)
+    {
+        string images = Path.Combine(dir, "images"), away = images + "2";
+        using (var s = new ClipStore(dir, Key))
+        {
+            var inbox = new CopyInbox(1000);
+            Directory.Move(images, away);
+            inbox.Add(CopiedImage("絵", 0));
+            inbox.Add(CopiedText("後の文字", 1));
+            Equal("1 1 0", SaveAll(inbox, s, 10));      // 画像だけが残り、文字は待たずに入る
+            Equal("1 0 0", SaveAll(inbox, s, 12.9));
+            Directory.Move(away, images);
+            Equal("0 1 0", SaveAll(inbox, s, 12.95));
+            Equal(ClipKind.Image, s.Clips[1].Kind);
+
+            // 3秒たってもだめなら、あきらめて知らせる。終わるときは待たない
+            Directory.Move(images, away);
+            inbox.Add(CopiedImage("だめ", 20));
+            Equal("1 0 0", SaveAll(inbox, s, 20));
+            Equal("0 0 1", SaveAll(inbox, s, 23));
+            inbox.Add(CopiedImage("終わり", 30));
+            Equal("0 0 1", SaveAll(inbox, s, 30, true));
+            Directory.Move(away, images);
+        }
+        using (var s = new ClipStore(dir, Key)) Equal(2, s.Clips.Count);
+    }
+
+    public static void 保存の失敗ややり直しで前からあるものを失わない(string dir)
+    {
+        string images = Path.Combine(dir, "images"), away = images + "2";
+        using (var s = new ClipStore(dir, Key))
+        {
+            Clip pinned = s.AddImageFile("C:\\写真.png", 3, 2, new byte[1], Noon);
+            s.SetPinned(pinned, true);
+            Directory.Move(images, away);
+            bool threw = false;
+            try { s.AddImageFile("C:\\写真.png", 3, 2, new byte[1], Noon.AddSeconds(5)); }
+            catch (IOException) { threw = true; }
+            True(threw, "書けないのに失敗しない");
+            Equal(pinned, s.Clips.Single());
+            Directory.Move(away, images);
+
+            // 後のコピーが先に入っていたら、前のコピーのやり直しで古い所へ戻さない
+            s.AddText(ClipKind.Text, "同じ", Noon.AddSeconds(30));
+            s.AddText(ClipKind.Text, "間", Noon.AddSeconds(20));
+            s.AddText(ClipKind.Text, "同じ", Noon.AddSeconds(10));
+            Equal("同じ", s.Clips[0].Text);
+        }
+    }
+
     public static void 削除は再起動後も効く(string dir)
     {
         using (var s = new ClipStore(dir, Key))
@@ -1419,8 +1532,8 @@ internal static class Tests
         Equal("5,-3", At(ImageEdit.KeepInside(new Frame(10, 3, 95, 50), 40, -40, 100, 100)));
 
         // 矢印は、先から根元まで同じ太さ
-        Spot[] arrow = ImageEdit.ArrowShape(new Spot(0, 0), new Spot(100, 0), 2);
-        Equal("0,0 28,14 28,3 100,3 100,-3 28,-3 28,-14", string.Join(" ", arrow.Select(At)));
+        Spot[] arrow = ImageEdit.ArrowShape(new Spot(0, 0), new Spot(100, 0), 4);
+        Equal("0,0 42,21 42,4 100,4 100,-4 42,-4 42,-21", string.Join(" ", arrow.Select(At)));
     }
 
     public static void 画像を直すときの取り消しとやり直し(string dir)

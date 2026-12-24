@@ -27,9 +27,10 @@ namespace Coppe.Windows
         public uint Sequence;
 
         /// <summary>他のアプリが使っているか、あるはずの中身を受け取れなければ ExternalException。時間を置いてやり直す。</summary>
-        public static ClipboardReader Read()
+        /// <param name="owner">呼んだスレッドのウィンドウ。coppe の中のほかのスレッドと、同時に開いてしまわないように渡す。</param>
+        public static ClipboardReader Read(IntPtr owner)
         {
-            if (!Native.OpenClipboard(IntPtr.Zero)) throw new ExternalException("クリップボードを開けない");
+            if (!Native.OpenClipboard(owner)) throw new ExternalException("クリップボードを開けない");
             try
             {
                 var found = new ClipboardReader();
