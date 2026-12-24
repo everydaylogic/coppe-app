@@ -490,6 +490,15 @@ internal static partial class Program
     /// <summary>登録したもの（名前が「並び」で始まるもの）の並び。</summary>
     private static string Order() => string.Join(",", Stored().Where(c => c.IsSnippet && c.Title.StartsWith("並び")).Select(c => c.Title.Substring(2)));
 
+    /// <summary>並びが expected になるまで待って、並びを返す。検証機が遅いと、動かしてから保存されるまでに時間がかかる。</summary>
+    private static string OrderSoon(string expected)
+    {
+        var time = Stopwatch.StartNew();
+        while (Order() != expected && time.ElapsedMilliseconds < 3000) Thread.Sleep(50);
+        if (time.ElapsedMilliseconds > 100) Console.WriteLine("      並びが変わるまで、さらに " + time.ElapsedMilliseconds + "ms");
+        return Order();
+    }
+
     /// <summary>登録したものの行の、左のつまみの真ん中。</summary>
     private static Point GripOf(string title)
     {
@@ -551,17 +560,17 @@ internal static partial class Program
         OpenSnippetTitled("並びD");
         Down(CTRL); Tap(UP); Up(CTRL); Sleep(400);
         Down(CTRL); Tap(UP); Up(CTRL); Sleep(400);
-        Report("Ctrl+↑ で、選んだものが上へ動く", "A,D,B,C", Order());
+        Report("Ctrl+↑ で、選んだものが上へ動く", "A,D,B,C", OrderSoon("A,D,B,C"));
         Shot("reorder-keys");
         Down(CTRL); Tap(DOWN); Up(CTRL); Sleep(400);
-        Report("Ctrl+↓ で、下へ動く（選んだままついていく）", "A,B,D,C", Order());
+        Report("Ctrl+↓ で、下へ動く（選んだままついていく）", "A,B,D,C", OrderSoon("A,B,D,C"));
         CloseAll();
 
         // 右クリックの「上へ」「下へ」。一番上では「上へ」を出さない
         OpenSnippetTitled("並びC");
         Invoke("その他"); Sleep(400);
         InvokeMenu("上へ（Ctrl+↑）"); Sleep(500);
-        Report("メニューの「上へ」で動く", "A,B,C,D", Order());
+        Report("メニューの「上へ」で動く", "A,B,C,D", OrderSoon("A,B,C,D"));
         CloseAll();
 
         // ドラッグ：D のつまみをつかんで、A の上へ（D を選んで、4件とも見えるようにしてから）

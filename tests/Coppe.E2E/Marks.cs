@@ -145,6 +145,10 @@ internal static partial class Program
         return Near(0xE5, 0x28, 0x1F) ? "赤" : Near(0x11, 0x11, 0x11) ? "黒" : Near(255, 255, 255) ? "白" : Math.Abs(c.R - 200) < 8 ? "地" : "ほか" + c.R + "," + c.G + "," + c.B;
     }
 
+    /// <summary>そこに線があるか。引いた所は、画面の点に合わせて1〜2px ずれるので、すぐ隣まで見る。</summary>
+    private static string LineAt(Bitmap b, int x, int y) =>
+        Enumerable.Range(-1, 3).Any(dx => Enumerable.Range(-1, 3).Any(dy => ColorAt(b, x + dx, y + dy) == "赤")) ? "赤" : "線がない";
+
     private static string CursorKind()
     {
         uint mine = GetCurrentThreadId(), panel = GetWindowThreadProcessId(FindWindow(null, "coppe パネル"), IntPtr.Zero);
@@ -263,7 +267,14 @@ internal static partial class Program
         Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(1800);
         Report("貼ると、描いたとおりに焼き付いている", "1200x700 四角の線:赤 四角の中:地 矢の先:黒 矢の先の外:地 根元:黒 白い四角:白 そのふち:黒",
             Pasted(b => "四角の線:" + ColorAt(b, 350, 150) + " 四角の中:" + ColorAt(b, 350, 250) + " 矢の先:" + ColorAt(b, 706, 207) + " 矢の先の外:" + ColorAt(b, 692, 190)
-                + " 根元:" + ColorAt(b, 944, 493) + " 白い四角:" + ColorAt(b, 900, 560) + " そのふち:" + (Enumerable.Range(552, 7).Any(y => ColorAt(b, 900, y) == "黒") ? "黒" : "なし")));
+                + " 根元:" + ColorAt(b, 944, 493) + " 白い四角:" + ColorAt(b, 900, 560) + " そのふち:" + (Enumerable.Range(552, 7).Any(y => b.GetPixel(900, y).R < 110) ? "黒" : "なし")));
+        // 1200×700 では、編集画面の 2px が仕上がりの 3.7px になる。端の薄い所を除いた、はっきり赤い所を数える
+        Report("線は太すぎない", "1200x700 True", Pasted(b =>
+        {
+            int red = Enumerable.Range(140, 21).Count(y => ColorAt(b, 350, y) == "赤");
+            Console.WriteLine("      線の太さ " + red);
+            return (red == 2 || red == 3).ToString();
+        }));
         Report("元の画像は、一覧に残っていて、描かれていない", true, Stored().Count(c => c.Kind == ClipKind.Image && c.Width == W && c.Height == H) >= 2);
 
         // 半分に縮めて貼る。線も一緒に細くなり、位置は合ったまま
@@ -272,7 +283,7 @@ internal static partial class Program
         DragOn(200, 150, 500, 350, W, H);
         ((RangeValuePattern)Find("大きさ", ControlType.Slider).GetCurrentPattern(RangeValuePattern.Pattern)).SetValue(50); Sleep(300);
         Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(1500);
-        Report("縮めても、四角の位置が合っている", "600x350 赤 赤 地", Pasted(b => ColorAt(b, 175, 75) + " " + ColorAt(b, 100, 120) + " " + ColorAt(b, 175, 120)));
+        Report("縮めても、四角の位置が合っている", "600x350 赤 赤 地", Pasted(b => LineAt(b, 175, 75) + " " + LineAt(b, 100, 120) + " " + ColorAt(b, 175, 120)));
     }
 
     private static void MarksPick()
@@ -610,7 +621,7 @@ internal static partial class Program
             Point On(double x, double y) => new Point((int)(area.Left + area.Width / 2 + (x - W / 2.0) * scale), (int)(area.Top + area.Height / 2 + (y - H / 2.0) * scale));
             Drag(On(200, 150), On(500, 350)); Sleep(150); Drop(); Sleep(300);
             Down(CTRL); Tap(ENTER); Up(CTRL); Sleep(1500);
-            Report("（文字を大きくしていても）引いた所に描ける", "1200x700 赤 赤 地", Pasted(b => ColorAt(b, 350, 150) + " " + ColorAt(b, 500, 250) + " " + ColorAt(b, 350, 250)));
+            Report("（文字を大きくしていても）引いた所に描ける", "1200x700 赤 赤 地", Pasted(b => LineAt(b, 350, 150) + " " + LineAt(b, 500, 250) + " " + ColorAt(b, 350, 250)));
         }
         finally { SetBigText(false); }
         CopyPlaces(Path.Combine(_data, "描く画像.png"));

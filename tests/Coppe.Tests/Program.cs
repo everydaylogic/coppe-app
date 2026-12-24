@@ -1532,8 +1532,8 @@ internal static class Tests
         Equal("5,-3", At(ImageEdit.KeepInside(new Frame(10, 3, 95, 50), 40, -40, 100, 100)));
 
         // 矢印は、先から根元まで同じ太さ
-        Spot[] arrow = ImageEdit.ArrowShape(new Spot(0, 0), new Spot(100, 0), 2);
-        Equal("0,0 28,14 28,3 100,3 100,-3 28,-3 28,-14", string.Join(" ", arrow.Select(At)));
+        Spot[] arrow = ImageEdit.ArrowShape(new Spot(0, 0), new Spot(100, 0), 4);
+        Equal("0,0 42,21 42,4 100,4 100,-4 42,-4 42,-21", string.Join(" ", arrow.Select(At)));
     }
 
     public static void 画像を直すときの取り消しとやり直し(string dir)

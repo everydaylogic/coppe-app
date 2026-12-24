@@ -235,7 +235,7 @@ namespace Coppe.Core
         public static Spot[] ArrowShape(Spot tip, Spot tail, double unit)
         {
             double dx = tail.X - tip.X, dy = tail.Y - tip.Y, length = Math.Max(0.001, Math.Sqrt(dx * dx + dy * dy));
-            double u = dx / length, v = dy / length, head = Math.Min(14 * unit, length * 0.7), wide = Math.Min(7 * unit, head * 0.5), thin = Math.Min(1.5 * unit, wide);
+            double u = dx / length, v = dy / length, head = Math.Min(10.5 * unit, length * 0.7), wide = Math.Min(5.25 * unit, head * 0.5), thin = Math.Min(unit, wide);
             Spot At(double along, double side) => new Spot(tip.X + u * along - v * side, tip.Y + v * along + u * side);
             return new[] { tip, At(head, wide), At(head, thin), At(length, thin), At(length, -thin), At(head, -thin), At(head, -wide) };
         }

@@ -11,7 +11,8 @@ namespace Coppe.UI
     /// <summary>四角と矢印を描く。画面で見せるときと、画像に焼き付けるときで同じものを使い、見たとおりに仕上げる。</summary>
     internal static class MarkPainter
     {
-        private const double Line = 3, Edge = 1.25;
+        // 編集画面で見たときの太さ（px）。画面の一部を切り取った画像なら、仕上がりで2〜3pxになる。3 だと、画面全体の画像では太すぎた
+        private const double Line = 2, Edge = 0.8;
 
         private static readonly Brush Red = Solid(0xE5, 0x28, 0x1F), Black = Solid(0x11, 0x11, 0x11), White = Solid(0xFF, 0xFF, 0xFF);
 
