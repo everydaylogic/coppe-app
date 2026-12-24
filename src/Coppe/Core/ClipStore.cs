@@ -53,6 +53,9 @@ namespace Coppe.Core
             Load();
         }
 
+        /// <summary>履歴をすべて消す直前。</summary>
+        public event Action Clearing;
+
         public IReadOnlyList<Clip> Clips => _clips;
         public IReadOnlyList<Clip> Snippets => _snippets;
 
@@ -111,22 +114,32 @@ namespace Coppe.Core
             if (index >= 0)
             {
                 Clip existing = _clips[index];
-                _clips.RemoveAt(index);
-                existing.CopiedUtc = clip.CopiedUtc;
+                // 書けないときに一覧から消えたままにならないよう、書いてから動かす
                 if (existing.Kind == ClipKind.Files && thumb != null)
                 {
                     File.WriteAllBytes(ThumbPath(existing.Id), thumb);
                     existing.Width = clip.Width;
                     existing.Height = clip.Height;
                 }
+                _clips.RemoveAt(index);
+                // 保存をやり直したときなど、後のコピーが先に入っていることがある。新しい方に合わせる
+                if (clip.CopiedUtc > existing.CopiedUtc) existing.CopiedUtc = clip.CopiedUtc;
                 InsertByTime(existing);
                 _staleRecords++;
                 Append(OpPut, existing);
                 return existing;
             }
 
-            if (png != null) File.WriteAllBytes(ImagePath(clip.Id), png);
-            if (thumb != null) File.WriteAllBytes(ThumbPath(clip.Id), thumb);
+            try
+            {
+                if (png != null) File.WriteAllBytes(ImagePath(clip.Id), png);
+                if (thumb != null) File.WriteAllBytes(ThumbPath(clip.Id), thumb);
+            }
+            catch (Exception)
+            {
+                DeleteImageFiles(clip);     // やり直すたびに、書きかけがたまらないように
+                throw;
+            }
             InsertByTime(clip);
             Append(OpPut, clip);
             return clip;
@@ -388,6 +401,7 @@ namespace Coppe.Core
         /// <summary>ピン留めと登録したもの以外の履歴をすべて消す。</summary>
         public int ClearHistory()
         {
+            Clearing?.Invoke();
             int count = RemoveAll(c => !c.Pinned);
             // 消すものがなくても、前に直した文などの古い記録がファイルに残っていれば、書き直して消す
             if (count == 0 && _staleRecords > 0) Compact();

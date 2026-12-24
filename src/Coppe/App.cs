@@ -132,9 +132,8 @@ namespace Coppe
             _screenText = new ScreenText(_store, _messages.Handle, _tray.Notify, _panel.ShowRead);
             _imageTexts = new ImageTexts(_store, _watcher, Dispatcher);
             _panel.Warm();
-            _watcher.Warm();
 
-            if (!Native.AddClipboardFormatListener(_messages.Handle)) throw new InvalidOperationException("コピーを見張れませんでした");
+            if (!_watcher.Start()) throw new InvalidOperationException("コピーを見張れませんでした");
             bool ready = RegisterHotkey();
             UpdateTip();
 
@@ -205,8 +204,7 @@ namespace Coppe
 
         private IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == Native.WM_CLIPBOARDUPDATE) _watcher?.OnClipboardChanged();
-            else if (msg == Native.WM_HOTKEY) _panel.OnHotkey();
+            if (msg == Native.WM_HOTKEY) _panel.OnHotkey();
             else if (msg == TrayIcon.CallbackMessage) _tray.OnMessage(lParam);
             else if (msg == (int)_openMessage) _panel?.OpenAtMouse();
             else if (msg == (int)_quitMessage) Dispatcher.BeginInvoke(new Action(Shutdown));
@@ -260,12 +258,9 @@ namespace Coppe
 
         protected override void OnExit(ExitEventArgs e)
         {
-            if (_messages != null)
-            {
-                Native.RemoveClipboardFormatListener(_messages.Handle);
-                Native.UnregisterHotKey(_messages.Handle, HotkeyId);
-            }
+            if (_messages != null) Native.UnregisterHotKey(_messages.Handle, HotkeyId);
             _tray?.Dispose();
+            _watcher?.Dispose();
             _store?.Dispose();
             base.OnExit(e);
         }

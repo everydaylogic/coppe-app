@@ -31,7 +31,11 @@ namespace Coppe.Core
         public int Modifiers { get; set; } = ModAlt;
         public char Key { get; set; } = 'V';
         public int RetentionDays { get; set; } = 30;
-        public List<string> ExcludedApps { get; set; } = DefaultExcludedApps.ToList();
+
+        /// <summary>コピーを見張るスレッドからも読む。中身を書き換えずに、一覧ごと入れ替えること。</summary>
+        public List<string> ExcludedApps { get => _excludedApps; set => _excludedApps = value; }
+        private volatile List<string> _excludedApps = DefaultExcludedApps.ToList();
+
         public PanelPosition Position { get; set; } = PanelPosition.Auto;
 
         /// <summary>かんたんモード。大きな文字で、押すだけで貼り付ける。</summary>

@@ -549,8 +549,11 @@ internal static partial class Program
         Down(CTRL); Tap(ENTER); Up(CTRL);
         while (PanelVisible() && sw.ElapsedMilliseconds < 8000) Thread.Sleep(5);
         Console.WriteLine("      4Kの画像を、描いて切り抜いて貼るまで " + sw.ElapsedMilliseconds + "ms");
-        Sleep(800);
-        Report("4Kの画像も、切り抜いて貼れる", true, sw.ElapsedMilliseconds < 5000 && Ui(() => Clipboard.GetImage() is Image i && i.Width > 200 && i.Width < 3840));
+        // パネルが閉じた後で、画像がクリップボードに置かれる。何秒かかるかは検証機によるので、置かれるまで待つ
+        bool cut = false;
+        while (!(cut = Ui(() => Clipboard.GetImage() is Image i && i.Width > 200 && i.Width < 3840)) && sw.ElapsedMilliseconds < 5000) Sleep(100);
+        Console.WriteLine("      クリップボードに置かれるまで " + sw.ElapsedMilliseconds + "ms");
+        Report("4Kの画像も、切り抜いて貼れる", true, cut);
     }
 
     private static void SetBigText(bool on)

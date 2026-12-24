@@ -1,12 +1,9 @@
 using System;
-using System.ComponentModel;
-using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime;
-using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -15,43 +12,48 @@ using Coppe.Core;
 
 namespace Coppe.Windows
 {
-    /// <summary>コピーを見張り、履歴に入れる。</summary>
-    internal sealed class ClipboardWatcher
+    /// <summary>
+    /// コピーを見張り、履歴に入れる。見張って読むのは ClipboardListener が専用のスレッドで行い、ここでは読み終えたものを履歴に入れる。
+    /// IsFree と HasStyle のほかは、UIスレッドから呼ぶこと。
+    /// </summary>
+    internal sealed class ClipboardWatcher : IDisposable
     {
-        // パスワード管理アプリなどが付ける「記録しないで」の目印
-        private static readonly uint[] IgnoreFormats =
-        {
-            Native.RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"),
-            Native.RegisterClipboardFormat("Clipboard Viewer Ignore"),
-        };
-        private static readonly uint OwnFormat = Native.RegisterClipboardFormat(ClipboardWriter.OwnFormat);
+        /// <summary>画面が固まっている間に、読み終えたコピーをためておく上限。</summary>
+        private const long MaxWaitingBytes = 100 * 1024 * 1024;
+
+        /// <summary>読み終わるのを待つ時間。コピー元の返事が遅いときに、画面まで固まらないように短くする。</summary>
+        private const int WaitForRead = 100;
 
         private readonly ClipStore _store;
-        private readonly Settings _settings;
-        private readonly DispatcherTimer _timer;
-        private int _waitStart;
+        private readonly Dispatcher _dispatcher;
+        private readonly CopyInbox _inbox = new CopyInbox(MaxWaitingBytes);
+        private readonly ClipboardListener _listener;
+        private readonly DispatcherTimer _again;
+        private Clip _currentClip;
+        private uint _currentSequence;
+        private bool _closed;
 
-        /// <summary>履歴に1件入った。</summary>
-        public event Action Added;
+        /// <summary>コピーが履歴に入った。古い順。</summary>
+        public event Action<IReadOnlyList<Clip>> Added;
 
         /// <summary>コピーを履歴に保存できなかった（ディスクがいっぱいなど）。</summary>
         public event Action SaveFailed;
 
-        private Clip _currentClip;
-        private uint _currentSequence;
-
         public ClipboardWatcher(ClipStore store, Settings settings, Dispatcher dispatcher)
         {
             _store = store;
-            _settings = settings;
-            _timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher);      // 描画などに後回しにされない
-            _timer.Tick += (s, e) => Capture();
+            _dispatcher = dispatcher;
+            // Normal なら、描画などに後回しにされない
+            _listener = new ClipboardListener(_inbox, settings, store.EncryptImage, () => _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(Save)));
+            _again = new DispatcherTimer(DispatcherPriority.Normal, dispatcher) { Interval = TimeSpan.FromMilliseconds(200) };
+            _again.Tick += (s, e) => Save();
+            store.Clearing += Forget;
         }
 
-        /// <summary>今クリップボードにあるのが、この1件そのものか。</summary>
-        /// <summary>自分でコピーして、今クリップボードにあるもの。coppe が貼るために入れたものや、まだ読んでいなければ null。</summary>
-        public Clip Current => _currentClip;
+        /// <summary>見張り始める。見張れなければ false。</summary>
+        public bool Start() => _listener.Start();
 
+        /// <summary>今クリップボードにあるのが、この1件そのものか。</summary>
         public bool IsCurrent(Clip clip)
         {
             return clip == _currentClip && _currentSequence == Native.GetClipboardSequenceNumber();
@@ -76,194 +78,56 @@ namespace Coppe.Windows
         /// <summary>今クリップボードにあるものに、書式（色や太さ、表など）が付いているか。</summary>
         public static bool HasStyle() => StyleFormats.Any(Native.IsClipboardFormatAvailable);
 
-        /// <summary>WM_CLIPBOARDUPDATE を受け取ったときに呼ぶ。</summary>
-        public void OnClipboardChanged()
-        {
-            _timer.Stop();
-            _currentClip = null;
-            // 記録しないものは、中身を読む前にここで弾く
-            if (Native.IsClipboardFormatAvailable(OwnFormat)) return;
-            foreach (uint format in IgnoreFormats)
-                if (Native.IsClipboardFormatAvailable(format)) return;
-            if (_settings.IsExcluded(ProcessName(Native.GetClipboardOwner()))) return;
-            if (_settings.IsExcluded(ProcessName(Native.GetForegroundWindow()))) return;
-
-            // 少し待ってから読む。1回のコピーで何度か通知が来るアプリがあるため。
-            // 早く読みすぎると、まだ書き終えていないコピー元のアプリの邪魔をしてしまう（20ミリ秒では実際に起きた）。
-            _waitStart = Environment.TickCount;
-            _timer.Interval = TimeSpan.FromMilliseconds(50);
-            _timer.Start();
-        }
-
         /// <summary>
-        /// 読む手順を一度通しておく。初回は準備に時間がかかり、その間に次のコピーがあると、
-        /// 起動して最初の1件を取りこぼすため。読んだ内容は記録しない。
+        /// まだ履歴に入れていないコピーがあれば、すぐに読んで入れる。コピーした直後に開いても間に合うように。
+        /// coppe がクリップボードに置く前にも呼ぶこと。上書きすると、読む前のコピーが消えてしまう。
         /// </summary>
-        public void Warm()
-        {
-            // 暗号化と、同じ内容かどうかの計算も、初回は準備に時間がかかる
-            _store.EncryptImage(new byte[1]);
-            ClipStore.HashBytes(new byte[1]);
-            try
-            {
-                ClipText.IsUrl(ClipboardReader.Read().Text ?? "");
-                ProcessName(Native.GetForegroundWindow());
-            }
-            catch (ExternalException) { }   // 準備なので、読めなくても構わない
-        }
-
-        /// <summary>まだ読んでいないコピーがあれば、すぐに読む。コピーした直後に開いても間に合うように。</summary>
         public void Flush()
         {
-            if (_timer.IsEnabled) Capture();
+            if (_closed) return;
+            _listener.ReadNow(WaitForRead);
+            Save();
         }
 
-        private void Capture()
+        private void Save()
         {
-            _timer.Stop();
-            int waited = unchecked(Environment.TickCount - _waitStart);
-            try
+            if (_closed) return;
+            _again.Stop();
+            var added = new List<Clip>();
+            int left = _inbox.Save(_store, DateTime.UtcNow, false, (item, clip) =>
             {
-                Record(ClipboardReader.Read());
-            }
-            catch (ExternalException e)
-            {
-                // 他のアプリが使っている。次のコピーで上書きされる前に読めるよう、初めは短い間隔でやり直す
-                if (waited < 10000) Retry(waited < 1000 ? 30 : 200);
-                else Log.Write(e);
-            }
-            catch (Exception e) when (e is OutOfMemoryException || e is OverflowException || e is NotSupportedException
-                || e is ArgumentException || e is IOException)
-            {
-                // 保存に失敗したなど。少し待ってやり直す
-                if (waited < 3000) { Retry(200); return; }
-                Log.Write(e);
-                if (e is IOException) SaveFailed?.Invoke();
-            }
-        }
-
-        private void Retry(int milliseconds)
-        {
-            _timer.Interval = TimeSpan.FromMilliseconds(milliseconds);
-            _timer.Start();
-        }
-
-        private void Record(ClipboardReader found)
-        {
-            if (found.Png != null || found.Bitmap != null)
-            {
-                StoreImage(found.Png, found.Bitmap, DateTime.UtcNow, found.Sequence);
-            }
-            else if (found.Files != null)
-            {
-                if (found.Files.Length == 1 && Clip.LooksLikeImageFile(found.Files[0]))
-                    StoreImageFile(found.Files[0], DateTime.UtcNow, found.Sequence);
-                else if (found.Files.Length > 0)
-                    SetCurrent(_store.AddText(ClipKind.Files, string.Join("\n", found.Files), DateTime.UtcNow), found.Sequence);
-            }
-            else if (!string.IsNullOrWhiteSpace(found.Text) && found.Text.Length <= ClipStore.MaxTextLength)
-            {
-                ClipKind kind = ClipText.IsUrl(found.Text) ? ClipKind.Url : ClipKind.Text;
-                SetCurrent(_store.AddText(kind, found.Text, DateTime.UtcNow), found.Sequence);
-            }
-        }
-
-        private async void StoreImage(byte[] png, BitmapSource bitmap, DateTime copied, uint sequence)
-        {
-            try
-            {
-                ImageData image = await Task.Run(() => Prepare(png, bitmap));
-                Clip clip = _store.AddImage(image.Hash, image.Width, image.Height, image.Png, image.Thumb, copied);
-                SetCurrent(clip, sequence);
-            }
-            catch (Exception e)
+                added.Add(clip);
+                // 画像の準備をしている間に、別のコピーがあったかもしれない
+                if (item.Sequence != Native.GetClipboardSequenceNumber()) return;
+                _currentClip = clip;
+                _currentSequence = item.Sequence;
+            }, e =>
             {
                 Log.Write(e);
-                if (e is IOException) SaveFailed?.Invoke();
-            }
-            finally
-            {
-                ImageTools.ReleaseMemoryLater();
-            }
+                if (CopyInbox.IsDisk(e)) SaveFailed?.Invoke();
+            });
+            if (left > 0) _again.Start();
+            if (added.Count > 0) Added?.Invoke(added);
         }
 
-        /// <summary>
-        /// 1つだけコピーした画像ファイル。サムネイルを作って、画像タブにも出す。中身は元の場所から読むので、保存しない。
-        /// 大きすぎる、読めないなど、サムネイルを作れなければ、ふつうのファイルとして入れる。
-        /// </summary>
-        private async void StoreImageFile(string path, DateTime copied, uint sequence)
+        /// <summary>履歴をすべて消すとき。読んでいる途中のものや、保存の準備をしている画像が、消した後に入らないようにする。</summary>
+        private void Forget()
         {
-            ImageData image = null;
-            try
-            {
-                image = await Task.Run(() =>
-                {
-                    var info = new FileInfo(path);
-                    if (!info.Exists || info.Length == 0 || info.Length > Clip.MaxImageFileBytes) return null;
-                    BitmapSource thumb = ImageTools.ThumbFromFile(path, 240, 160, out int width, out int height);
-                    return new ImageData { Width = width, Height = height, Thumb = _store.EncryptImage(ImageTools.ToPng(thumb)) };
-                });
-            }
-            catch (Exception e)
-            {
-                Log.Write(e);       // 壊れた画像や、対応していない形式。ふつうのファイルとして入れる
-            }
-            finally
-            {
-                ImageTools.ReleaseMemoryLater();
-            }
-            try
-            {
-                SetCurrent(image == null ? _store.AddText(ClipKind.Files, path, copied) : _store.AddImageFile(path, image.Width, image.Height, image.Thumb, copied), sequence);
-            }
-            catch (IOException e)
-            {
-                Log.Write(e);
-                SaveFailed?.Invoke();
-            }
+            if (_closed) return;
+            _listener.ReadNow(WaitForRead);
+            _inbox.Forget();
         }
 
-        private void SetCurrent(Clip clip, uint sequence)
+        /// <summary>終わるとき。読み終えたものは入れてから終わる。インストーラーは4秒までしか待たないので、長くは待たない。</summary>
+        public void Dispose()
         {
-            _currentClip = clip;
-            _currentSequence = sequence;
-            Added?.Invoke();
-        }
-
-        private sealed class ImageData
-        {
-            public string Hash;
-            public int Width, Height;
-            public byte[] Png, Thumb;
-        }
-
-        private ImageData Prepare(byte[] png, BitmapSource bitmap)
-        {
-            if (png == null) png = ImageTools.ToPng(bitmap);
-            else bitmap = ImageTools.FromPng(png);
-            return new ImageData
-            {
-                Hash = ImageTools.PixelHash(bitmap),
-                Width = bitmap.PixelWidth,
-                Height = bitmap.PixelHeight,
-                Png = _store.EncryptImage(png),
-                Thumb = _store.EncryptImage(ImageTools.ToPng(ImageTools.Shrink(bitmap, 240, 160))),
-            };
-        }
-
-        private static string ProcessName(IntPtr hwnd)
-        {
-            if (hwnd == IntPtr.Zero) return null;
-            Native.GetWindowThreadProcessId(hwnd, out uint pid);
-            if (pid == 0) return null;
-            try
-            {
-                using (Process p = Process.GetProcessById((int)pid)) return p.ProcessName;
-            }
-            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is Win32Exception)
-            {
-                return null;    // すでに終了している
-            }
+            if (_closed) return;
+            _closed = true;
+            _again.Stop();
+            _store.Clearing -= Forget;
+            _listener.ReadNow(200);
+            _listener.Stop(300);
+            _inbox.Save(_store, DateTime.UtcNow, true, (item, clip) => { }, Log.Write);
         }
     }
 

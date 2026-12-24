@@ -36,7 +36,7 @@ internal static partial class Program
             case "mouse": MouseOnly(); break;
             case "lift": Lift(); break;
             case "marks": Marks(); break;
-            case "copies": StartCoppe(); Copies(200); break;
+            case "copies": StartCoppe(); Copies(200); CopiesWhileStuck(); break;
             case "password": Password(); break;
             default: throw new ArgumentException("知らない場面: " + suite);
         }
@@ -1319,6 +1319,118 @@ internal static partial class Program
                 foreach (string f in files) File.Delete(f);
                 Report("ファイルも抜けない", 0, lostFiles);
             });
+        });
+    }
+
+    [DllImport("kernel32.dll")] private static extern IntPtr OpenThread(uint access, bool inherit, uint id);
+    [DllImport("kernel32.dll")] private static extern uint SuspendThread(IntPtr thread);
+    [DllImport("kernel32.dll")] private static extern uint ResumeThread(IntPtr thread);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("user32.dll", EntryPoint = "RegisterWindowMessageW", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
+
+    /// <summary>coppe の画面を動かしている所だけを止めている間に、act を行う。ディスクが待たされたときと同じように、画面が固まる。</summary>
+    private static void WithUiStopped(Action act)
+    {
+        IntPtr thread = OpenThread(2, false, GetWindowThreadProcessId(FindWindow(null, "coppe パネル"), out _));     // THREAD_SUSPEND_RESUME
+        if (thread == IntPtr.Zero || SuspendThread(thread) == uint.MaxValue) throw new Exception("coppe の画面を止められない");
+        try { act(); }
+        finally { ResumeThread(thread); CloseHandle(thread); }
+    }
+
+    private static void CopyPicture(int width, int height, bool noise)
+    {
+        using (var b = new System.Drawing.Bitmap(width, height))
+        {
+            if (noise)      // 縮みにくい絵にして、保存の準備に時間がかかるようにする
+            {
+                BitmapData data = b.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+                var bytes = new byte[data.Stride * height];
+                new Random(1).NextBytes(bytes);
+                Marshal.Copy(bytes, 0, data.Scan0, bytes.Length);
+                b.UnlockBits(data);
+            }
+            CopyHard(b);
+        }
+    }
+
+    private static int Pictures() => Stored().Count(c => c.Kind == ClipKind.Image && !c.IsSnippet);
+
+    /// <summary>coppe の画面が固まっている間や、保存の途中に、コピー、すべて消す、終了が重なったとき。</summary>
+    private static void CopiesWhileStuck()
+    {
+        Try("画面が固まっている間のコピー", () =>
+        {
+            Copy("固まる前"); Sleep(1000);
+            int pictures = Pictures();
+            WithUiStopped(() =>
+            {
+                for (int i = 0; i < 6; i++) CopyHard("固まっている間" + i);
+                CopyPicture(77, 33, false); Sleep(250);
+                for (int i = 6; i < 12; i++) CopyHard("固まっている間" + i);
+            });
+            Sleep(2000);
+            List<Clip> stored = Stored();
+            Report("画面が固まっている間のコピーも、全部コピーした順で残る",
+                string.Join(",", Enumerable.Range(0, 12).Select(i => 11 - i)),
+                string.Join(",", stored.Where(c => c.Text.StartsWith("固まっている間")).Select(c => c.Text.Substring(7))));
+            Report("画面が固まっている間の画像も残る", 1, Pictures() - pictures);
+            List<Clip> order = stored.Where(c => c.Text.StartsWith("固まっている間") || c.Kind == ClipKind.Image).ToList();
+            Report("画像も、コピーした順の所に入る", 6, order.FindIndex(c => c.Kind == ClipKind.Image));
+        });
+
+        Try("固まりが解けた直後に開く", () =>
+        {
+            Focus();
+            Check("固まっている間にコピーしてすぐ開いても、最新が貼れる", "固まりの最後", () =>
+            {
+                CopyHard("固まりの前");      // クリップボードの持ち主を、coppe でなくしておく（止めている間は返事ができない）
+                WithUiStopped(() => { CopyHard("固まりの途中"); CopyHard("固まりの最後"); });
+                Down(ALT); Tap('V'); WaitPanel(true); Sleep(700); Up(ALT);
+            });
+        });
+
+        Try("保存できない間のコピー", () =>
+        {
+            int pictures = Pictures();
+            string images = Path.Combine(_data, "images"), away = images + "-よけた";
+            Directory.Move(images, away);
+            try { CopyPicture(91, 41, false); Sleep(900); }
+            finally { Directory.Move(away, images); }
+            Sleep(2500);
+            Report("一時的に保存できなくても、やり直して残る", 1, Pictures() - pictures);
+        });
+
+        Try("画像を保存する前にすべて消す", () =>
+        {
+            IntPtr settings = OpenSettingsWindow();
+            Press(settings, "履歴をすべて消す");
+            CopyPicture(5000, 4000, true);
+            int before = Pictures();
+            Press(settings, "すべて消す");
+            int just = Pictures();
+            Sleep(6000);
+            Console.WriteLine("      消す前 " + before + " 直後 " + just);
+            Report("保存の準備をしていた画像が、消した後に戻ってこない", 0, Pictures());
+            Press(settings, "戻る"); Sleep(500); CloseAll();
+            CopyPicture(55, 44, false); Copy("消した後のコピー"); Sleep(1000);
+            Report("消した後のコピーは残る", "1 消した後のコピー", Pictures() + " " + Top());
+        });
+
+        Try("コピーした直後に終わる", () =>
+        {
+            CopyHard("終わる前"); Sleep(500);
+            // インストーラーが coppe を終わらせるときと同じ知らせ（App.Main と合わせる）
+            uint quit = RegisterWindowMessage("coppe-" + ClipStore.HashBytes(Encoding.UTF8.GetBytes(Path.GetFullPath(_data).ToUpperInvariant())).Replace('\\', '_').Replace('/', '_') + "-quit");
+            while (!OpenClipboard(IntPtr.Zero)) Thread.Sleep(1);
+            EmptyClipboard();
+            SetClipboardData(13, Marshal.StringToHGlobalUni("終わる直前"));
+            CloseClipboard();
+            PostMessage((IntPtr)0xFFFF, quit, IntPtr.Zero, IntPtr.Zero);
+            var time = Stopwatch.StartNew();
+            bool ended = _coppe.WaitForExit(4000);
+            Console.WriteLine("      終わるまで " + time.ElapsedMilliseconds + "ms");
+            Report("コピーした直後に終わっても、残ってから終わる", "True 終わる直前", ended + " " + Top());
+            StartCoppe();
         });
     }
 
